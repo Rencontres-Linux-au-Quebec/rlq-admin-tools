@@ -12,7 +12,7 @@
 #   * A file missing in a guest is installed there (same content, same mode: a file in mode 600 stays private).
 #   * A file that exists in a guest is MERGED: the entries of the host that the guest does not have (KEY=value lines, or the addresses of a
 #     list such as nginx-tools-white-list.conf) are added at its end; the values of the guest are kept (database name, local settings).
-#     --force: the file of the guest is replaced by the one of the host. Every changed file is kept first as FILE.bak-YYYYMMDD-HHMMSS.
+#     --force: the file of the guest is replaced by the one of the host. Every changed file is kept first as old-cfg/FILE.bak-YYYYMMDD-HHMMSS.
 #   * Reached through pct exec (containers) and the QEMU guest agent (VMs); stopped guests, templates and Windows VMs are left out.
 #   * When a list of nginx-tools changed in a guest, the command that applies it there (APPLY_COMMAND, nginx-hardening.sh --update) is run.
 #   * Every change is kept in /var/lib/pve-config-sync/history.tsv (--history).
@@ -39,7 +39,7 @@ import signal
 import socket
 import sys
 
-__version__ = "1.4.20261224.170836"
+__version__ = "1.5.20261228.231628"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]

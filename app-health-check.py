@@ -32,7 +32,7 @@
 #                        (-d of the systemd unit, otherwise db_name of odoo.conf); EXPECT_GOOGLE_OAUTH (current state of
 #                        /web/login). Passwords, SMTP and recipients are left commented out, never guessed.
 #                        Permissions 600. If several names serve a site: a question on a terminal, otherwise the first one.
-#   --force            : with --create-config, replaces an existing file (.before-create-config copy made).
+#   --force            : with --create-config, replaces an existing file (dated copy made, in /etc/default/old-cfg for a file of /etc/default).
 #   -v/--verbose       : also shows, at the start of the analysis, the detected Odoo version and the configured database
 #                        name, as well as every HTTP request made during the checks.
 #
@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.50.20261222.140038"
+__version__ = "2.51.20261228.231628"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1530,8 +1530,7 @@ def detect_google_oauth(host, verbose=False):
 def create_config(path, force=False, verbose=False, profile=None):
     print(f"Creating the configuration file: {path}")
     if os.path.exists(path) and not force:
-        print(f"ERROR: {path} already exists — nothing was modified. Run again with --force to replace it (a backup copy "
-              f"{path}.before-create-config will be made).", file=sys.stderr)
+        print(f"ERROR: {path} already exists: nothing was modified. Run again with --force to replace it (a dated backup copy will be made).", file=sys.stderr)
         return 1
     detected = []
 
@@ -1578,8 +1577,9 @@ def create_config(path, force=False, verbose=False, profile=None):
 {'ODOO_DB=' + db if db else '#ODOO_DB='}\n# DEDICATED test user, minimal rights (read-only) — to create in Odoo, never an administrator account.\n# Without these two values, the JSON-RPC functional tests are simply ignored.\n#ODOO_TEST_USER=sanity.check@example.org\n#ODOO_TEST_PASSWORD=\nODOO_SMOKE_MODELS=res.partner,event.event\n\n# --- Expected behaviors ---\n# Database manager: do NOT set in normal times. The expectation depends on the mode: open locally (127.0.0.1 is\n# on the nginx allow list), closed in external. A value here would apply to BOTH modes (false failure locally).\n#EXPECT_DB_MANAGER_OPEN=\n# Detected: {"Google link present today — its disappearance will be reported" if google else "Google link absent today"}.
 EXPECT_GOOGLE_OAUTH={google_val}\n\n# --- E-mail notification (optional — never guessed) ---\n#SMTP_HOST=\n#SMTP_PORT=587\n#SMTP_USER=\n#SMTP_PASSWORD=\n#NOTIFY_EMAIL_FROM=\n#NOTIFY_EMAIL_TO=\n#SMTP_SECURITY=        # starttls (587, default), ssl (465) or none (local relay without TLS) — see doc/email-setup.md\n#DKIM_SELECTOR=        # DKIM selector provided by the relay (checked by --check-email-dns)\n\n# --- Notification in Odoo Discuss (optional) ---\n#ODOO_DISCUSS_CHANNEL=Sanity Check\n#ODOO_DISCUSS_MODEL=discuss.channel\n"""
     if os.path.exists(path):
-        migrate_path(path + ".avant-create-config", path + ".before-create-config")      # English name (2.1)
-        backup = path + ".before-create-config"
+        sys.path.insert(0, os.path.join(SCRIPT_DIR, "apps"))
+        import _config
+        backup = _config.old_copy_path(path)                 # 2.51: dated, in /etc/default/old-cfg for a file of /etc/default
         with open(path, "rb") as src_f, open(backup, "wb") as dst_f:
             dst_f.write(src_f.read())
         os.chmod(backup, 0o600)

@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.186.20261228.141649"
+readonly SCRIPT_VERSION="2.187.20261228.231628"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -3100,7 +3100,7 @@ else
     if [[ -n "${ODOO_CONF:-}" && -r "$ODOO_CONF" ]] && grep -Eq "$rn_limite" "$ODOO_CONF" 2>/dev/null; then
         warn "$ODOO_CONF mentionne encore $RENAME_FROM (dbfilter ? ligne : $(grep -En "$rn_limite" "$ODOO_CONF" | head -n 1 | cut -c1-80)) — à adapter, puis redémarrer Odoo."
     fi
-    rn_defaut=$(grep -lE "$rn_limite" "/etc/default/"* 2>/dev/null | tr '\n' ' ') || rn_defaut=""
+    rn_defaut=$(grep -d skip -lE "$rn_limite" "/etc/default/"* 2>/dev/null | tr '\n' ' ') || rn_defaut=""
     [[ -z "$rn_defaut" ]] || warn "Fichiers de /etc/default qui mentionnent encore $RENAME_FROM : $rn_defaut— à adapter (programmes de surveillance, courriel…)."
     echo "    - Anciens certificat et configuration : « certbot certificates » puis « certbot delete --cert-name $RENAME_FROM » quand $RENAME_FROM n'est plus servi."
     echo "    - HSTS : les navigateurs qui ont visité $RENAME_FROM continueront d'exiger HTTPS pour lui ; garder $RENAME_FROM avec un certificat valide et une redirection 301 vers $RENAME_TO."

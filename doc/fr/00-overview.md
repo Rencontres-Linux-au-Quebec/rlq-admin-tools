@@ -119,7 +119,7 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 |---|---|---|
 | `--changelog` | Affiche la section du programme dans `CHANGELOG.md`, version la plus récente en premier ; numéros de version en couleur dans un terminal seulement | aucune |
 | `-c, --config FICHIER` | Lit ce fichier de configuration SEUL (au lieu de `/etc/default/NOM.conf` et `~/.NOM.conf`) | aucune |
-| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord), puis quitte. Pour tous les programmes à la fois : `rlq.sh --config-merge` | aucune |
+| `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord, dans `/etc/default/old-cfg` pour un fichier de `/etc/default`), puis quitte. Pour tous les programmes à la fois : `rlq.sh --config-merge` | aucune |
 | `-h, --help` | Affiche l'aide : options par ordre alphabétique, en couleur dans un terminal | aucune |
 | `--lang LANG` | Langue des messages : `fr` ou `en` | `LANGUAGE` |
 | `--menu` | Menu interactif des opérations courantes du programme (`dialog` s'il est installé, sinon texte ; terminal requis) | aucune |

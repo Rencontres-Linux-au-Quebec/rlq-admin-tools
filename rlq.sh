@@ -3,7 +3,7 @@
 # Options (all start with --): --applicable (the programs that can run on this machine), --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
 # is accepted too), --fetch (update
 # to origin/main), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
-# versions), --menu (dialog menu, also the default on a terminal), --status, --version.
+# versions), --menu (dialog menu, also the default on a terminal), --move-old-config (old versions of the files of /etc/default to old-cfg), --status, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG,
 # RLQ_BASH_COMPLETION_DIR, RLQ_ZSH_COMPLETION_DIR.
 #
@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.22.20261224.174209"
+SCRIPT_VERSION="1.23.20261228.231628"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -36,8 +36,8 @@ Options:
   --applicable        the programs of the repository that can run here (installed software only, nothing is started)
   --changelog         show the change log of this script
   --config-merge      rlq.sh has no configuration of its own: --config-merge of every program of the repository that
-                      has it (root for /etc/default; each program keeps a copy FICHIER.bak-... before it writes, and
-                      writes nothing when it refuses). --config-merge-all is accepted too.
+                      has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it
+                      writes, and writes nothing when it refuses). --config-merge-all is accepted too.
   --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
@@ -47,6 +47,8 @@ Options:
   --lang LANG         the language of the messages: en or fr (default: LANGUAGE of app-default.conf, else the locale)
   --list              the administration programs of the repository and their versions (admin-menu.sh --list)
   --menu              the dialog menu of the everyday commands (also the default on a terminal)
+  --move-old-config   move the old versions of the configuration files of /etc/default (*.conf.bak-DATE...) to
+                      /etc/default/old-cfg (root; nothing is deleted; --config-merge does it too)
   --status            show the branch, the last commit and the local changes
   --version           the version of this script and the commit of the repository
 
@@ -345,11 +347,20 @@ lancer_config_merge() {       # lancer_config_merge PROGRAMME: its exit code, it
     esac
 }
 
+# move-old-config: the old versions left in /etc/default by the programs go to /etc/default/old-cfg (apps/_config.py --move-old).
+cmd_move_old_config() {
+    local folder="${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}"
+    [ -f "$REPO_DIR/apps/_config.py" ] || die "$(t "$REPO_DIR/apps/_config.py introuvable (mettre le dépôt à jour : rlq.sh --fetch)" "$REPO_DIR/apps/_config.py not found (update the repository: rlq.sh --fetch)")"
+    [ -w "$folder" ] || die "$(t "--move-old-config demande les droits root (il écrit dans $folder)" "--move-old-config needs root (it writes in $folder)")"
+    python3 "$REPO_DIR/apps/_config.py" --move-old --lang "$LANGUE"
+}
+
 cmd_config_merge_all() {
     local f name rc out n_ok=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
     echo "--config-merge : $REPO_DIR"
+    if [ -f apps/_config.py ] && [ -w "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}" ]; then cmd_move_old_config || true; fi
     # 1.12: every program of the repository (.sh, .py, and the programs without extension whose first line is a shell or Python
     # interpreter), in alphabetical order (C locale). A program without --config-merge is listed too: nothing is silently left out.
     local programmes=() name
@@ -465,6 +476,7 @@ while [ $# -gt 0 ]; do
         --lang=*) langue_option="${arg#--lang=}" ;;
         --list) command_name="list" ;;
         --menu) command_name="menu" ;;
+        --move-old-config) command_name="move-old-config" ;;
         --status) command_name="status" ;;
         --version) command_name="version" ;;
         fetch|install|list|menu|status|version|changelog)          # words without --: still accepted, with a warning
@@ -486,6 +498,7 @@ fi
 
 case "$command_name" in
     menu) cmd_menu ;;
+    move-old-config) cmd_move_old_config ;;
     fetch) cmd_fetch "$force" ;;
     install) cmd_install ;;
     install-completions) cmd_install_completions ;;

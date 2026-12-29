@@ -3,7 +3,7 @@
 _arguments -s \
   '--applicable[the programs of the repository that can run here (installed software only, nothing is started)]' \
   '--changelog[show the change log of this script]' \
-  '--config-merge[rlq.sh has no configuration of its own - --config-merge of every program of the repository that has it (root for /etc/default; each program keeps a copy FICHIER.bak-... before it writes, and writes no]' \
+  '--config-merge[rlq.sh has no configuration of its own - --config-merge of every program of the repository that has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it writes, and w]' \
   '--fetch[update /opt/rlq-admin-tools to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)]' \
   '--force[with --fetch - also when the repository holds local changes (they are lost)]' \
   '--install[add /opt/rlq-admin-tools to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)]' \
@@ -11,5 +11,6 @@ _arguments -s \
   '--lang[the language of the messages - en or fr (default - LANGUAGE of app-default.conf, else the locale)]:LANG:' \
   '--list[the administration programs of the repository and their versions (admin-menu.sh --list)]' \
   '--menu[the dialog menu of the everyday commands (also the default on a terminal)]' \
+  '--move-old-config[move the old versions of the configuration files of /etc/default (*.conf.bak-DATE...) to /etc/default/old-cfg (root; nothing is deleted; --config-merge does it too)]' \
   '--status[show the branch, the last commit and the local changes]' \
   '--version[the version of this script and the commit of the repository]'

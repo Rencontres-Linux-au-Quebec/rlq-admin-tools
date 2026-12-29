@@ -392,9 +392,10 @@ class Canaux(EnvTest):
         self.assertNotIn("API_KEY=bonne", texte)
         self.assertIn("MEMBERS=etienne.berube.ing@exemple.org,tux-bot", texte)
         self.assertEqual(os.stat(os.path.join(self.etc, "odoo-chat-post.conf")).st_mode & 0o777, 0o600)
-        sauvegardes = [f for f in os.listdir(self.etc) if f.endswith(".bak")]
+        old = os.path.join(self.etc, "old-cfg")                                      # 1.17
+        sauvegardes = [f for f in os.listdir(old) if ".conf.bak-" in f]
         self.assertEqual(len(sauvegardes), 1)
-        self.assertEqual(os.stat(os.path.join(self.etc, sauvegardes[0])).st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat(os.path.join(old, sauvegardes[0])).st_mode & 0o777, 0o600)
         self.assertNotIn("CLE-SECRETE-DU-ROBOT", r.stdout + r.stderr)                  # never displayed
         self.assertEqual(len(self.faux.mots_de_passe), 2)                              # temporary password then discarded password
         self.assertNotEqual(self.faux.mots_de_passe[0], self.faux.mots_de_passe[1])

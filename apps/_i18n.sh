@@ -510,6 +510,19 @@ config_afficher() {
     return 0
 }
 
+# config_old_copy FILE [SYSTEM_FOLDER]: copies FILE before a change, and prints the path of the copy. A file of /etc/default is copied to
+# /etc/default/old-cfg/NAME.bak-YYYYMMDD-HHMMSS (folder of mode 700), any other file next to itself (same rule as old_copy_path of apps/_config.py).
+config_old_copy() {
+    local file="$1" system="${2:-${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}}" folder copy
+    folder="$(cd "$(dirname "$file")" && pwd -P)" || return 1
+    copy="$file.bak-$(date +%Y%m%d-%H%M%S)"
+    if [[ -d "$system" && "$folder" == "$(cd "$system" && pwd -P)" ]]; then
+        [[ -d "$system/old-cfg" ]] || mkdir -m 700 "$system/old-cfg" || return 1
+        copy="$system/old-cfg/$(basename "$copy")"
+    fi
+    cp -p "$file" "$copy" && printf '%s\n' "$copy"
+}
+
 # config_fusion_si_demande PROGRAM ARGUMENTS...: --config-merge (same rule as the Python programs, apps/_config.py fusionner). When --config-merge is among
 # the arguments: the configuration file (the last one of /etc/default/PROGRAM.conf then ~/.PROGRAM.conf, or the -c / --config FILE given) is rewritten from
 # the NEW default configuration of the current language, keeping its active values; the old file is copied to FILE.bak-YYYYMMDD-HHMMSS. Then EXIT

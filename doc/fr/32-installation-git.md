@@ -57,7 +57,7 @@ Après une mise à jour, les modèles de configuration peuvent avoir changé. `r
 sudo /opt/rlq-admin-tools/rlq.sh --config-merge
 ```
 
-Chaque programme garde une copie `FICHIER.bak-AAAAMMJJ-HHMMSS` avant d'écrire. Un programme qui refuse la fusion (valeur fausse, par exemple) n'écrit rien et ses problèmes sont affichés. Le code de sortie vaut 0 seulement si tous les programmes ont fusionné.
+Chaque programme garde une copie avant d'écrire : `/etc/default/old-cfg/FICHIER.bak-AAAAMMJJ-HHMMSS` pour un fichier de `/etc/default`, à côté du fichier ailleurs (`~/.PROGRAMME.conf`, `-c FICHIER`). Les anciennes copies laissées directement dans `/etc/default` par les versions précédentes sont déplacées dans `old-cfg` en même temps ; `rlq.sh --move-old-config` ne fait que cela. Rien n'est jamais effacé. Un programme qui refuse la fusion (valeur fausse, par exemple) n'écrit rien et ses problèmes sont affichés. Le code de sortie vaut 0 seulement si tous les programmes ont fusionné.
 
 ## Changer l'adresse du dépôt
 
