@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.208.20261227.100507"
+readonly SCRIPT_VERSION="2.209.20261228.202656"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3092,6 +3092,17 @@ ip_deja_bannie() {
 }
 
 # --- --ban-sqli (2.60) : contexte par adresse, pour ne pas bannir un internaute qui travaille normalement dans Odoo ---
+# pays_nom CODE (2.209): "RU (Russie)", full name from apps/_countries.py in the language of the program; the code alone when the module or
+# python3 is missing or the code is unknown. Investigations run in batch are written in French, then translated: they keep the language asked for.
+export NGINX_LOG_AUDIT_COUNTRY_LANG="${NGINX_LOG_AUDIT_COUNTRY_LANG:-${NGINX_TOOLS_I18N_LANGUE:-fr}}"
+pays_nom() {
+    local nom=""
+    if [[ "$1" =~ ^[A-Za-z][A-Za-z]$ && -r "$APPS_DIR/_countries.py" ]]; then
+        nom=$(python3 -c 'import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import _countries; print(_countries.label(sys.argv[2], sys.argv[3]))' \
+              "$APPS_DIR" "$1" "$NGINX_LOG_AUDIT_COUNTRY_LANG" 2>/dev/null) || nom=""
+    fi
+    echo "${nom:-$1}"
+}
 # proprietaire_ip IP : titulaire du bloc d'adresses et pays (RDAP via apps/_reseau.py) : souvent le fournisseur d'accès, pas toujours.
 proprietaire_ip() {
     local ip="$1" ligne="" org="" net="" pays="" t
@@ -3106,7 +3117,7 @@ proprietaire_ip() {
     fi
     IFS=$'\037' read -r org net _ pays _ _ _ <<< "$ligne" || true
     t="${org:-${net:-inconnu}}"
-    if [[ -n "$pays" ]]; then t="$t, pays $pays"; fi
+    if [[ -n "$pays" ]]; then t="$t, pays $(pays_nom "$pays")"; fi
     echo "$t"
 }
 # sqli_contexte IPS CONTEXTE BRUT FICHIER... : une ligne par adresse dans CONTEXTE, champs séparés par 0x1F :
@@ -3722,6 +3733,7 @@ infos_reseau() {
         return 0
     fi
     org="$RESEAU_ORG"; net="$RESEAU_NET"; plage="$RESEAU_PLAGE"; pays="$RESEAU_PAYS"; abus="$RESEAU_ABUS"; registre="$RESEAU_REGISTRE"; source="$RESEAU_SOURCE"
+    if [[ -n "$pays" ]]; then pays=$(pays_nom "$pays"); fi
     local genre="nom du réseau"
     if [[ -n "$org" && "$RESEAU_LABEL" == "$org" ]]; then genre="organisation"
     elif [[ -n "$org" ]]; then genre="nom du réseau ; organisation RDAP « $org », sans information"; fi      # 2.77
@@ -3807,7 +3819,8 @@ periode_activite() {
             if (n == 1 || cle < premier) premier = cle
             if (cle > dernier) dernier = cle
             jours[substr(cle, 1, 8)] = 1
-            statuts[substr(cle, 1, 8) "|" $9]++
+            split($0, q, "\""); split(q[3], st, " ")        # 2.209: status read after the request: a request without HTTP/1.1 (414, 400) shifts the fields
+            statuts[substr(cle, 1, 8) "|" st[1]]++
         }
         function fmt(c) { return substr(c, 1, 4) "-" substr(c, 5, 2) "-" substr(c, 7, 2) " " substr(c, 9, 2) ":" substr(c, 11, 2) ":" substr(c, 13, 2) }
         function jour(d) { return substr(d, 1, 4) "-" substr(d, 5, 2) "-" substr(d, 7, 2) }

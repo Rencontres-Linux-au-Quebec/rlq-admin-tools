@@ -1765,8 +1765,22 @@ class ChkNginxLogs(EnvTest):
         self.mock("curl", f'echo "$@" >> {self.d}/curl.log; [[ "$*" == *rdap.org/ip/11.42.88.181* ]] && cat {self.d}/rdap.json || exit 22')
         self.add(acc("11.42.88.181", "01/Oct/2026", "23:02:14", "/event", 200, "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"))
         _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", "11.42.88.181", "--no-prompt"])
-        self.assertIn("Propriétaire du bloc d'adresses : Videotron Ltee (organisation ; pas forcément un fournisseur d'accès) — pays CA", out)
+        self.assertIn("Propriétaire du bloc d'adresses : Videotron Ltee (organisation ; pas forcément un fournisseur d'accès) — pays CA (Canada)", out)
         self.assertIn("réseau VL-Q-RES (11.40.0.0/14) — source RDAP (whois.arin.net)", out)
+        # 2.209: name of the country in the language of the program; request without HTTP/1.1 (414): its real status, not the size
+        self.write("rdap.json", json.dumps({**rdap, "country": "RU"}))
+        with_414 = '11.42.88.181 - - [01/Oct/2026:23:02:15 -0400] "HEAD /en_ca/en_ca" 414 0 "-" "-"'
+        self.add(with_414)
+        cache = {"NGINX_TOOLS_IP_CACHE": "off"}
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", "11.42.88.181", "--no-prompt"], cache)
+        self.assertIn("— pays RU (Russie)", out)
+        self.assertIn("(200 = 1, 414 = 1)", out)
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", "11.42.88.181", "--no-prompt", "--lang", "en"], cache)
+        self.assertIn("country RU (Russia)", out)
+        self.write("rdap.json", json.dumps({**rdap, "country": "ZZ"}))                      # unknown code: the code alone
+        _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", "11.42.88.181", "--no-prompt"], cache)
+        self.assertRegex(out, r"— pays ZZ\s")
+        self.write("rdap.json", json.dumps(rdap))
         self.assertIn("signalement d'abus : abuse@videotron.ca", out)
         # --verbose est transmis au composant : ses commandes (curl) s'affichent
         _, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", "11.42.88.181", "--no-prompt", "--verbose"])
@@ -1776,7 +1790,7 @@ class ChkNginxLogs(EnvTest):
         self.mock_exit("curl", 22)
         self.mock("whois", 'printf "NetRange: 11.40.0.0 - 11.43.255.255\nNetName: VL-Q-RES\nOrgName: Videotron Ltee\nCountry: CA\nOrgAbuseEmail: abuse@videotron.ca\n"')
         _, out, _ = self.run_cmd(["bash", self.prog, "prod", "--investigate", "11.42.88.181", "--no-prompt"])
-        self.assertIn("Propriétaire du bloc d'adresses : Videotron Ltee (organisation ; pas forcément un fournisseur d'accès) — pays CA", out)
+        self.assertIn("Propriétaire du bloc d'adresses : Videotron Ltee (organisation ; pas forcément un fournisseur d'accès) — pays CA (Canada)", out)
         self.assertIn("source whois", out)
         # Ni l'un ni l'autre
         self.mock_exit("whois", 1)
