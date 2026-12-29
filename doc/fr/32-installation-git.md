@@ -51,7 +51,7 @@ Dans une session root, l'alias `rlq_fetch` fait la même chose. Avec `sudo`, uti
 
 ## Fusionner la configuration de tous les programmes
 
-Après une mise à jour, les modèles de configuration peuvent avoir changé. `rlq.sh --config-merge` lance `--config-merge` sur chaque programme du dépôt qui le gère (Python et Bash) :
+Après une mise à jour, les modèles de configuration peuvent avoir changé. `rlq.sh --config-merge` lance `--config-merge` sur chaque programme du dépôt qui le gère (Python et Bash). Un programme qui ne peut pas tourner sur ce serveur (voir `rlq.sh --applicable`) et qui n'a pas encore de configuration est laissé de côté : aucun fichier n'est créé pour lui. Un fichier existant est toujours mis à jour :
 
 ```bash
 sudo /opt/rlq-admin-tools/rlq.sh --config-merge

@@ -578,6 +578,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.26.20261229.183615 - --config-merge creates no configuration for a program that cannot run here
+
+- Title: --config-merge creates no configuration for a program that cannot run here.
+- Reason for the request: odoo-sql-maint.conf was created on the Proxmox host, which has no Odoo database.
+- Changes: config_a_creer(), used by cmd_config_merge_all(): line "[--]" with the missing platform, and their number in the summary; APPLICABLE_TABLE: odoo-sql-maint.sh added (Odoo), app-health-check.py and app-log-check.py also for BigBlueButton (they have its profile); help; doc/fr and doc/en 32-installation-git.md; test_rlq_applicable.py.
+- Bugs fixed: symptom: odoo-sql-maint.sh was "unclassified" in --applicable. Diagnosis: no entry in the table. Fix: entry added, and a test checks every program that has a configuration.
+- Safeguards and edge cases: an existing file (/etc/default, or the personal one) is always merged; a program without an entry in the table is merged as before; no file is deleted.
+- Checks performed: test_rlq_applicable, test_completions, test_docs, test_old_config; ShellCheck 0.11.0.
+- Action required: none.
+
 ### 1.25.20261229.113107 - The erase key works in every question
 
 - Title: The erase key works in every question.
