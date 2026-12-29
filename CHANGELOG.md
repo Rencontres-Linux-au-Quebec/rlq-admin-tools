@@ -3820,6 +3820,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.324.20261228.221410 - Country of an address: the registry of today first
+
+- Title: country of an address: the registry of today first.
+- Reason: remark of 2026-12-28: geoip-bin is already installed by our programs, so its absence does not explain two countries for the same block.
+- Changes: Resolver._isp(): the country given by RDAP replaces, in the session, the one of geoiplookup. Resolver.country_future(): the rule of 1.323 (geoiplookup first) is removed. Files: app-log-live.py, nginx-tools-tests/test_app_log_live_dashboard.py.
+- Bugs fixed: see apps/_cache_ip.py 1.7.
+- Safeguards and edge cases: geoiplookup still answers at once, without Internet, for the addresses whose owner is not asked (those with a DNS name) and when RDAP does not answer.
+- Checks: test_app_log_live_dashboard.py; see the pull request for the other tests.
+- Action required: update the suite, then start app-log-live.py again.
+
 ### 1.323.20261228.213938 - Dashboard: what to do first, nothing twice
 
 - Title: dashboard: what to do first, nothing twice.
@@ -17336,6 +17346,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.3.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_cache_ip.py
+
+### 1.7.20261228.221410 - The country of RDAP wins over the local database
+
+- Title: the country of RDAP wins over the local database.
+- Reason: same request as app-log-live.py 1.324.
+- Changes: ecrire_rdap() and ecrire_pays(): the country of RDAP is kept, whatever the order. COUNTRY_RULE_T: an owner stored before this version with a country of the local database is asked again (the date is 2027-01-05, to leave the time to install it everywhere).
+- Bugs fixed: symptom: 91.92.40.126 in Bulgaria on one server and in the Netherlands on two others. Diagnosis: the package geoip-database of Debian 13 holds the data of 2019 (version 20250401+really20191224), so a block given to somebody else since then has the wrong country; 1.6 wrongly gave it the priority. Fix: RDAP, which is up to date, wins.
+- Safeguards and edge cases: RDAP without a country: the one of the local database stays, and the address is not asked again and again. RDAP gives the country of the owner of the block, not always the place of the machine.
+- Checks: test_cache_ip.py.
+- Action required: none.
 
 ### 1.6.20261228.213938 - A registry is never the owner, one country for each address
 

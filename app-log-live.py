@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.323.20261228.213938"
+__version__ = "1.324.20261228.221410"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1984,9 +1984,6 @@ class People:
         return None, future
 
 
-GEOIP_PRESENT = bool(shutil.which("geoiplookup"))
-
-
 def geoip_country(ip):
     """Country code according to the local database (geoiplookup, geoip-bin package); None if absent or if it does not know the address."""
     code, output = lancer(["geoiplookup", ip], 5)
@@ -2153,8 +2150,6 @@ class Resolver:
                 f = self.pays[ip] = Future()
         if new:
             memorized = self.cache.pays(ip) if self.cache is not None else None
-            if memorized and GEOIP_PRESENT and hasattr(self.cache, "pays_source") and self.cache.pays_source(ip)[1] != "geoip":
-                memorized = None                                  # 1.323: kept from RDAP before geoiplookup was installed: asked again to the local database
             if memorized:                                         # country known from the cache: immediate
                 self.account("country_cache")
                 f.set_result(memorized)
@@ -2217,6 +2212,11 @@ class Resolver:
                 result = self.reseau.fournisseur(ip, cache=self.cache)
             except Exception:
                 result = None
+            if (result or {}).get("pays"):                # 1.324: the country of the registry replaces the one of the local database, shown until now
+                f = Future()
+                f.set_result(result["pays"])
+                with self.lock:
+                    self.pays[ip] = f
             future.set_result(result)
 
     def _country(self, file):
