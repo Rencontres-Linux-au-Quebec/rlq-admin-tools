@@ -11210,6 +11210,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-hardening.sh
 
+### 2.188.20261229.104509 - YunoHost: probes of shared relays closed without an answer, /.dev.vars refused
+
+- Title: YunoHost: probes of shared relays closed without an answer, /.dev.vars refused.
+- Reason for the request: request of 2026-12-29: sweeps of secret files on YunoHost come from addresses of Cloudflare (104.28.x.x) that cannot be banned because many visitors share them; limit these attacks in another way.
+- Changes: generer_ynh_probes_map(): new geo $nh_relay (104.28.0.0/16, exits of Cloudflare WARP and iCloud Private Relay) and map $nh_probe_relay; .dev.vars added to $nh_probe_path. generer_ynh_probes_server(): a probe of a shared relay gets 444 instead of 404. Files: nginx-hardening.sh, nginx-tools-tests/test_nginx_hardening_yunohost_probes.py, doc/fr and doc/en 01-nginx-hardening.md.
+- Bugs fixed: symptom: /.dev.vars (secrets of Cloudflare Workers) was redirected to the SSO (302) and never reached blocked-probes.log. Diagnosis: the name was missing from the list of hidden files. Fix: added; on Odoo, the rule on every hidden file (securite-commune.conf) already refuses it.
+- Safeguards and edge cases: only the probes are cut, every other request of these addresses is served as before; no ban is added and the gate still refuses to ban a CDN; the requests are still written to blocked-probes.log; the server itself, /.well-known/ and the WebDAV paths of Nextcloud are never refused. No request counter: nginx answers "return" before limit_req is evaluated, and a probe needs no tolerance. The default server (raw IP address) still only logs the probes.
+- Checks performed: test_nginx_hardening_yunohost_probes (new cases), test_conventions, test_docs, test_i18n, test_config_nginx, test_nginx_uri, test_fail2ban_porte, test_refused_and_served; ShellCheck 0.11.0. The complete run-all.sh was not run. Not tried with a real nginx: --update runs nginx -t and restores the previous files if it fails.
+- Action required from the user: nginx-hardening.sh --update on the YunoHost server.
+
 ### 2.187.20261228.231628 - The search in /etc/default accepts the folder old-cfg
 
 - Title: The search in /etc/default accepts the folder old-cfg.
