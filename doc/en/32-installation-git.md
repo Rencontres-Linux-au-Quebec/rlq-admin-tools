@@ -51,7 +51,7 @@ In a root session, the alias `rlq_fetch` does the same thing. With `sudo`, use t
 
 ## Merge the configuration of every program
 
-After an update, the configuration templates may have changed. `rlq.sh --config-merge` runs `--config-merge` on every program of the repository that handles it (Python and Bash):
+After an update, the configuration templates may have changed. `rlq.sh --config-merge` runs `--config-merge` on every program of the repository that handles it (Python and Bash). A program that cannot run on this server (see `rlq.sh --applicable`) and has no configuration yet is left out: no file is created for it. An existing file is always updated:
 
 ```bash
 sudo /opt/rlq-admin-tools/rlq.sh --config-merge

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 ENVIRONNEMENT = "commun"   # rlq.sh --applicable: runs on any server (fake nginx only)
 
@@ -45,6 +46,41 @@ class RlqApplicable(unittest.TestCase):
         options = ["--lang", langue] if langue else []
         r = subprocess.run(["bash", RLQ, *options, *args], env=env, capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout, r.stderr
+
+    @unittest.skipIf(pve_absent() is False, "Proxmox host")
+    def test_config_merge_creates_nothing_for_a_missing_platform(self):
+        """1.26: no configuration made for a program that cannot run here; an existing one is merged; a program without an entry too."""
+        etc, root = os.path.join(self.d, "etc-default"), os.path.join(self.d, "root")
+        os.makedirs(etc)
+        os.makedirs(root)
+        for name in ("nginx-hardening.sh", "pve-watch.py", "programme-inconnu.sh"):
+            with open(os.path.join(self.repo, name), "w", encoding="utf-8") as f:
+                conf = f"{etc}/{name.rsplit('.', 1)[0]}.conf"
+                f.write(f"import sys\nassert '--config-merge' in sys.argv\nopen({conf!r}, 'a').write('merged\\n')\n" if name.endswith(".py")
+                        else f"#!/bin/bash\n# --config-merge\necho merged >> '{conf}'\n")
+        env = {"NGINX_TOOLS_ETC_DEFAULT": etc}
+        with unittest.mock.patch.dict(os.environ, env):
+            rc, out, err = self.lancer("--config-merge", racine=root)
+            self.assertEqual(rc, 0, out + err)
+            self.assertIn("[--]     pve-watch.py : Proxmox absent, aucune configuration créée", out)
+            self.assertIn("2 fusionnée(s), 0 déjà à jour, 1 hors plateforme", out)
+            self.assertEqual(sorted(os.listdir(etc)), ["nginx-hardening.conf", "programme-inconnu.conf"])
+            with open(os.path.join(etc, "pve-watch.conf"), "w", encoding="utf-8") as f:
+                f.write("LANGUAGE=fr\n")
+            rc, out, err = self.lancer("--config-merge", langue="en", racine=root)
+            self.assertEqual(rc, 0, out + err)
+            self.assertIn("[OK]     pve-watch.py : configuration merged", out)
+            self.assertIn("0 off platform", out)
+
+    def test_every_program_with_a_configuration_is_in_the_table(self):
+        """1.26: odoo-sql-maint.sh was missing: its configuration was created on the Proxmox host."""
+        with open(RLQ, encoding="utf-8") as f:
+            table = f.read()
+        for name in sorted(os.listdir(RACINE)):
+            if name.endswith((".sh", ".py")) and name != "rlq.sh":
+                with open(os.path.join(RACINE, name), encoding="utf-8") as f:
+                    if "--config-merge" in f.read():
+                        self.assertIn(f'"{name}|', table)
 
     def test_nginx_installe_est_applicable(self):
         rc, out, err = self.lancer("--applicable")

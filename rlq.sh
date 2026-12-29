@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.25.20261229.113107"
+SCRIPT_VERSION="1.26.20261229.183615"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -42,7 +42,8 @@ Options:
   --changelog         show the change log of this script
   --config-merge      rlq.sh has no configuration of its own: --config-merge of every program of the repository that
                       has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it
-                      writes, and writes nothing when it refuses). --config-merge-all is accepted too.
+                      writes, and writes nothing when it refuses). No file is created for a
+                      program that cannot run here (--applicable). --config-merge-all is accepted too.
   --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
@@ -212,6 +213,7 @@ APPLICABLE_TABLE=(
     "nginx-log-audit.sh|nginx"
     "nginx-link-page.sh|nginx"
     "odoo-backup.sh|odoo"
+    "odoo-sql-maint.sh|odoo"
     "odoo-update-module.sh|odoo"
     "odoo-warmup.py|odoo"
     "odoo-mail-retry.py|odoo"
@@ -227,8 +229,8 @@ APPLICABLE_TABLE=(
     "sqli-investigate.py|nginx"
     "web-monitor.py|nginx"
     "zip-versions.py|odoo"
-    "app-health-check.py|odoo"
-    "app-log-check.py|odoo"
+    "app-health-check.py|odoo,bbb"
+    "app-log-check.py|odoo,bbb"
     "linux-scores.py|proxmox"
     "pve-security-audit.py|proxmox"
     "pve-watch.py|proxmox"
@@ -360,8 +362,25 @@ cmd_move_old_config() {
     python3 "$REPO_DIR/apps/_config.py" --move-old --lang "$LANGUE"
 }
 
+# config_a_creer PROGRAMME: prints the missing platforms and returns 1 when PROGRAMME has no configuration file yet and cannot run on this
+# machine (APPLICABLE_TABLE, same rule as --applicable): --config-merge then creates nothing. Otherwise 0: an existing file is always merged,
+# and so is the one of a program without an entry in the table.
+config_a_creer() {
+    local entry base="${1%.*}" f
+    for f in "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/$base.conf" "${HOME:-/root}/.$base.conf" "${HOME:-/root}/.$base.cfg"; do
+        [ -e "$f" ] && return 0
+    done
+    for entry in "${APPLICABLE_TABLE[@]}"; do
+        [ "${entry%%|*}" = "$1" ] || continue
+        plateformes_applicables "${entry#*|}" && return 0
+        libelles_plateformes "${entry#*|}"
+        return 1
+    done
+    return 0
+}
+
 cmd_config_merge_all() {
-    local f name rc out n_ok=0 n_same=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
+    local f name rc out absentes n_hors=0 n_ok=0 n_same=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
     echo "--config-merge : $REPO_DIR"
@@ -386,6 +405,11 @@ cmd_config_merge_all() {
             echo "[--]     $name : $(t "pas de --config-merge (aucune configuration à fusionner)" "no --config-merge (no configuration to merge)")"
             continue
         fi
+        if ! absentes="$(config_a_creer "$name")"; then       # 1.26
+            n_hors=$((n_hors + 1))
+            echo "[--]     $name : $(t "$absentes absent, aucune configuration créée" "$absentes not installed, no configuration created")"
+            continue
+        fi
         rc=0
         out="$(lancer_config_merge "$name" 2>&1)" || rc=$?
         if [ "$rc" -eq 0 ] && [[ "$out" == *"déjà à jour, rien n'est écrit"* || "$out" == *"already up to date, nothing written"* ]]; then
@@ -404,7 +428,7 @@ cmd_config_merge_all() {
             printf '%s\n' "$out" | sed 's/^/    /' >&2
         fi
     done
-    tl "Résumé : $n_ok fusionnée(s), $n_same déjà à jour, ${jaune}$n_refus refusée(s)${fin}, ${rouge}$n_erreur erreur(s)${fin}" "Summary: $n_ok merged, $n_same already up to date, ${jaune}$n_refus refused${fin}, ${rouge}$n_erreur error(s)${fin}"
+    tl "Résumé : $n_ok fusionnée(s), $n_same déjà à jour, $n_hors hors plateforme, ${jaune}$n_refus refusée(s)${fin}, ${rouge}$n_erreur erreur(s)${fin}" "Summary: $n_ok merged, $n_same already up to date, $n_hors off platform, ${jaune}$n_refus refused${fin}, ${rouge}$n_erreur error(s)${fin}"
     [ $((n_refus + n_erreur)) -eq 0 ]
 }
 
