@@ -7,6 +7,7 @@ import os
 import time
 import re
 import unittest
+import unittest.mock
 
 from helpers import sans_origine, EnvTest, script_path, ecrire_liste, sans_date
 
@@ -903,6 +904,72 @@ class Surveillance(EnvTest):
         out = sortie({"APP_NAME": "bbb", "APP_LABEL": "BigBlueButton", "ACCESS_LOGS": "bigbluebutton.access.log"})
         self.assertIn("1 participants, par ordre alphabétique", out)
         self.assertRegex(out, r"\n\n  Renée T\n    Connexions      : 1 \(première " + datetime.date.today().isoformat())
+
+    def _module(self):
+        spec = __import__("importlib.util").util.spec_from_file_location("wm", self.prog)
+        wm = __import__("importlib.util").util.module_from_spec(spec)
+        spec.loader.exec_module(wm)
+        return wm
+
+    def test_bbb_journaux_compares_a_la_base_greenlight(self):
+        """2.108: --list-users on BigBlueButton: last sign-in of the database, found or not in the nginx logs; a guest of the same name is not the account."""
+        import contextlib, io, json, time
+        wm = self._module()
+        now = int(time.time())
+        stamp = lambda s: time.strftime("%d/%b/%Y:%H:%M:%S +0000", time.gmtime(s))
+        line = lambda s, ip, req, code=200: f'{ip} - - [{stamp(s)}] "{req} HTTP/1.1" {code} 0 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/130.0"\n'
+        join = "GET /bigbluebutton/api/join?fullName=%s&meetingID=x&userID=%s"
+        self.write("nginx/bigbluebutton.access.log",
+                   line(now - 90000, "198.51.100.1", "GET /")
+                   + line(now - 5000, "198.51.100.4", "POST /api/v1/sessions.json")
+                   + line(now - 4990, "198.51.100.9", "POST /api/v1/sessions.json", 401)                # refused: not a sign-in
+                   + line(now - 4000, "198.51.100.4", join % ("Ren%C3%A9e+T", "gl-11111111-aaaa"), 302)
+                   + line(now - 3000, "203.0.113.7", join % ("renee+t%1B%5B31m", "gl-guest-abc"), 302)
+                   + line(now - 2000, "203.0.113.7", join % ("Ren%C3%A9e+T", "gl-guest-abc"), 302)
+                   + line(now - 1000, "203.0.113.8", join % ("Inconnu", "gl-guest-def"), 302))
+        rows = [{"id": "11111111-aaaa", "name": "Renée T", "role": "User", "created": now - 10 ** 6, "last": now - 4995.4},
+                {"id": "22222222-bbbb", "name": "Sans Trace", "role": "Administrator", "created": now - 10 ** 6, "last": now - 6000},
+                {"id": "33333333-cccc", "name": "Ancien", "role": "User", "created": now - 10 ** 7, "last": now - 10 ** 6},
+                {"id": "44444444-dddd", "name": "Jamais", "role": "User", "created": now - 10 ** 6, "last": None}]
+        self.write("rows.json", json.dumps(rows))
+        self.mock("docker", 'echo "$*" >> %s\ncase "$*" in *pg_database*) echo greenlight-v3-production ;; *) cat %s ;; esac' % (self.path("docker.log"), self.path("rows.json")))
+        wm.NGINX_DIR = os.path.dirname(self.path("nginx", "x"))
+        wm.PROFILE.update({"APP_NAME": "bbb", "APP_LABEL": "BigBlueButton", "ACCESS_LOGS": "bigbluebutton.access.log"})
+
+        def sortie(**options):
+            f = io.StringIO()
+            with unittest.mock.patch.dict(os.environ, {"PATH": self.env["PATH"]}), contextlib.redirect_stdout(f):
+                self.assertEqual(wm.list_users(**options), 0)
+            return f.getvalue()
+        for options in ({}, {"table_rows": True, "show_stats": True, "sort_order": "last", "fields": ["name", "last"]}):
+            out = sortie(**options)
+            section = out.split("comparés à la base de Greenlight", 1)[1]
+            ligne = {n: next(l for l in section.splitlines() if l.strip().startswith(n)) for n in ("Renée T", "Sans Trace", "Ancien", "Jamais")}
+            self.assertIn("198.51.100.4", ligne["Renée T"])
+            self.assertIn("[OK]", ligne["Renée T"])
+            self.assertEqual(ligne["Renée T"].count("(1)"), 2, ligne["Renée T"])                    # one meeting with the account, one by a guest of this name
+            self.assertIn("[ATTN]", ligne["Sans Trace"])
+            self.assertIn("plus ancienne", ligne["Ancien"])
+            self.assertIn("jamais connecté", ligne["Jamais"])
+            self.assertIn("1 par des comptes connectés, 3 par des invités (2 noms sans compte)", section)
+            self.assertNotIn("\x1b[31m", out)                                                      # the escape sequence typed in a name
+            self.assertNotIn("Domaines de courriel", out)
+        self.assertIn(time.strftime("%Y-%m-%d %H:%M", time.localtime(now - 1000)), out)             # the time of the last entry
+        with open(self.path("docker.log"), encoding="utf-8") as f:
+            appels = f.read()
+        self.assertIn("default_transaction_read_only=on", appels)
+        self.assertNotIn("email", appels)
+        self.assertNotIn("Greenlight", sortie(csv_path="-"))
+
+    def test_bbb_base_greenlight_illisible(self):
+        import contextlib, io
+        wm = self._module()
+        self.mock_exit("docker", 1)
+        f = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, {"PATH": self.env["PATH"]}), contextlib.redirect_stdout(f):
+            self.assertIsNone(wm.greenlight_accounts())
+            wm.show_greenlight_comparison([], [], None)
+        self.assertIn("Base de Greenlight non lue", f.getvalue())
 
     def test_statistiques_par_compte_et_part_des_connectes(self):
         """2.16 : pages vues, erreurs, modules Odoo, jour le plus actif par compte ; part du trafic des utilisateurs connectés."""

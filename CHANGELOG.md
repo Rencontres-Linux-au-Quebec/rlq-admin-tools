@@ -9602,6 +9602,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## web-monitor.py
 
+### 2.108.20261229.134840 - BigBlueButton: the logins of the logs compared with the Greenlight database
+
+- Title: BigBlueButton: the logins of the logs compared with the Greenlight database.
+- Reason for the request: request of 2026-12-29: --list-users does not show the last logins; compare the logins seen in the logs with those of the database of BigBlueButton.
+- Changes: --list-users on BigBlueButton: the time of the first and last entry, not only the day; new section with each Greenlight account: last sign-in of the database, address of this sign-in in the nginx logs, last meeting entered with the account, last meeting entered by a guest of the same name, and the result of the comparison. greenlight_accounts(), compare_greenlight(), show_greenlight_comparison(), log_epoch(), visible_text() (new), list_users(), users_table(), print_user_stats(). Files: web-monitor.py, lang/web-monitor.fr.po, doc/fr, doc/en, nginx-tools-tests/test_web_monitor.py.
+- Bugs fixed: symptom: the statistics listed the names of the participants as "E-mail domains". Diagnosis: the name was used when there is no address. Fix: this part is for Odoo only. Symptom: a control character in the name of a guest reached the terminal. Diagnosis: the name was displayed as typed. Fix: visible_text().
+- Safeguards and edge cases: the database is read only, without any e-mail address or password. An entry belongs to an account only when its userID holds the number of this account; a guest of the same name is shown apart. A sign-in older than the logs is not an alert. Without root or without Docker: a line says that there is no comparison. --csv -: no section, the CSV stays clean.
+- Checks performed: 2 new tests; test_web_monitor, test_web_monitor_enquete, test_web_monitor_historique, test_i18n, test_conventions, test_docs. The query was run on a real PostgreSQL 16 (throwaway cluster), not on a real Greenlight.
+- Action required: update the suite on the BigBlueButton server.
+
 ### 2.107.20261221.225221 - The start line names the file that gives the language
 
 - Title: The start line names the file that gives the language.

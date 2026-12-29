@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.107.20261221.225221"
+__version__ = "2.108.20261229.134840"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2890,7 +2890,7 @@ def users_table(order, accounts, infos, fields, bbb, compute_minutes, banned, so
         print(f"  Total: {len(records)} {'participants' if bbb else 'accounts'}, {sum(r['logins'] for r in records)} logins"
               + (f", {total_minutes} login minutes (≈ {total_minutes / 60:.1f} h)" if compute_minutes else ""))
         print("  (colors: last login today in green, account created today in cyan, the busiest accounts in yellow — bold: top 10 %; 0 in grey)")
-        if "created" in fields:
+        if "created" in fields and not bbb:
             print(f"  (account created: date of creation of the Odoo account; cyan: less than {NEW_ACCOUNT_DAYS} days)")
         if "ipcountry" in fields:
             print("  (IP country: country of the owner of the address block according to RDAP / whois — the registry, not a geolocation; main address first;")
@@ -3019,7 +3019,8 @@ def print_user_stats(records, bbb):
     if any(r["owners"] for r in records):                                   # 2.70: owners of the address blocks looked up
         section("Countries (main IP address, RDAP/whois)", collections.Counter((r["ipcountry"] or ["?"])[0] for r in records))
         section("VPN, Tor, relay, hosting", collections.Counter(f"{TR(r['vpn'][0])} {r['vpn'][1]}" for r in records if r["vpn"]))
-    section("E-mail domains", collections.Counter(((r["email"] or r["login"]).rpartition("@")[2].lower() or "?") for r in records))
+    if not bbb:                                                            # 2.108: a participant of BigBlueButton has a name, not an address
+        section("E-mail domains", collections.Counter(((r["email"] or r["login"]).rpartition("@")[2].lower() or "?") for r in records))
     section("Operating systems", collections.Counter(s for r in records for s in r["os"]))
     section("Browsers", collections.Counter(b for r in records for b in r["nav"]))
     print(f"  {color_code('1', 'Top 10 of the most active accounts')}")
@@ -3030,6 +3031,119 @@ def print_user_stats(records, bbb):
         top = sorted((r for r in records if r.get(key_value)), key=lambda r: (-r[key_value], r["login"]))[:10]
         if top:
             print(f"    {title}{' ' * (width - display_width(title))}  " + " · ".join(f"{r['name'] or r['login']} {color_code('36', fmt(r[key_value]))}" for r in top))
+
+
+# --- 2.108: BigBlueButton: the logins seen in the nginx logs compared with the accounts of the Greenlight database -----------------------------------
+GREENLIGHT_SIGN_IN_RE = re.compile(r"^/(?:api/v1/(?:sessions|users|verify_account/activate|reset_password/reset)(?:\.json)?|auth/[^/?]+/callback)(?:[/?]|$)")
+GREENLIGHT_MATCH_S = 15                 # seconds between the date of a sign-in in the database and its request in the nginx log
+LOG_SECOND_RE = re.compile(r"\[(\d{2}/\w{3}/\d{4}:\d{2}:\d{2}:\d{2}) ([+-]\d{4})\]")
+GREENLIGHT_QUERY = """SELECT coalesce(json_agg(json_build_object('id', u.id::text, 'other_id', to_jsonb(u)->>'external_id', 'name', u.name, 'role', r.name,
+ 'created', extract(epoch FROM u.created_at), 'last', extract(epoch FROM (to_jsonb(u)->>'last_login')::timestamp)) ORDER BY u.created_at), '[]')
+ FROM users u LEFT JOIN roles r ON r.id = u.role_id"""
+
+
+def visible_text(value):
+    """A name typed by a visitor, without any control character (an escape sequence must not reach the terminal)."""
+    return "".join(c if c.isprintable() else " " for c in str(value or ""))
+
+
+def log_epoch(text_line):
+    """Seconds since 1970 of an nginx access line, or None."""
+    m = LOG_SECOND_RE.search(text_line)
+    try:
+        return datetime.datetime.strptime(m.group(1) + " " + m.group(2), "%d/%b/%Y:%H:%M:%S %z").timestamp() if m else None
+    except ValueError:
+        return None
+
+
+def greenlight_accounts():
+    """The accounts of Greenlight, READ-ONLY, from its PostgreSQL container: [{id, other_id, name, role, created, last}] (dates in seconds since 1970, « last »: the
+    LAST sign-in, the only one the database keeps). No e-mail address nor password is asked for. None when it cannot be read."""
+    if not shutil.which("docker"):
+        return None
+    base = ["docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=15000", "postgres", "psql", "-U", "postgres", "-XAtq"]
+    code, out = run(base + ["-c", "SELECT datname FROM pg_database WHERE datname LIKE 'greenlight%' ORDER BY 1 LIMIT 1"], timeout=20)
+    database = out.strip()
+    if code or not re.fullmatch(r"greenlight[\w-]*", database):
+        return None
+    code, out = run(base + ["-d", database, "-c", GREENLIGHT_QUERY], timeout=20)
+    try:
+        rows = json.loads(out) if code == 0 else None
+    except ValueError:
+        return None
+    return rows if isinstance(rows, list) else None
+
+
+def compare_greenlight(rows, joins, sign_ins, first_log):
+    """Compares the accounts of the database (`rows`) with the logs. joins: [(epoch, address, name, userID)] of the entries into meetings; sign_ins:
+    [(epoch, address)] of the successful sign-ins to Greenlight; first_log: epoch of the oldest log line. Returns (accounts, summary).
+    An entry belongs to an account only when its userID holds the number of this account: a guest types the name he wants."""
+    known, guests, used, accounts = [], [], set(), []
+    for join in joins:
+        (guests if join[3].startswith("gl-guest") or not join[3] else known).append(join)
+    owned = set()
+    for row in rows:
+        ids = [i for i in (row.get("id"), row.get("other_id")) if i and len(str(i)) >= 6]
+        mine = [j for j in known if any(str(i) in j[3] for i in ids)]
+        owned.update(mine)
+        name = plain_text(row.get("name") or "")
+        same_name = [j for j in guests if name and plain_text(j[2]) == name]
+        last, trace, state = row.get("last"), None, "never"
+        if last:
+            near = [s for s in sign_ins if abs(s[0] - last) <= GREENLIGHT_MATCH_S]
+            if near:
+                trace = min(near, key=lambda s: abs(s[0] - last))
+                used.add(trace)
+                state = "seen"
+            else:
+                state = "missing" if first_log and last >= first_log else "older"
+        accounts.append({"name": visible_text(row.get("name")), "role": visible_text(row.get("role")), "created": row.get("created"), "last": last,
+                         "ip": trace[1] if trace else "", "state": state, "joins": sorted(mine), "guests": sorted(same_name)})
+    accounts.sort(key=lambda a: -(a["last"] or 0))
+    names = {plain_text(r.get("name") or "") for r in rows}
+    return accounts, {"guests": len(guests), "guest_names": len({plain_text(j[2]) for j in guests} - names), "signed": len(known), "unknown": len(set(known) - owned),
+                      "sign_ins": len(sign_ins), "other_sign_ins": len(set(sign_ins) - used)}
+
+
+def local_minute(epoch):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(epoch)) if epoch else "-"
+
+
+def show_greenlight_comparison(joins, sign_ins, first_log):
+    """--list-users on BigBlueButton: the section that compares the logs with the database of Greenlight."""
+    print()
+    print(color_code("1;36", "──── Logins: nginx logs compared with the Greenlight database ────"))
+    rows = greenlight_accounts()
+    if rows is None:
+        print(f"  {BAD}Greenlight database not read (root required, or no container « postgres »): no comparison{END_BAD}")
+        return
+    accounts, total = compare_greenlight(rows, joins, sign_ins, first_log)
+    states = {"seen": (TR("[OK] same sign-in in the logs"), "32"), "missing": (TR("[ATTN] sign-in not found in the logs"), "33"),
+              "older": (TR("older than the logs kept"), None), "never": (TR("never signed in"), "0;90")}
+    titles = [TR("Greenlight account"), TR("Role of the account"), TR("Last sign-in (database)"), TR("Address (logs)"), TR("Last meeting (account)"), TR("Last meeting (guest, same name)"), TR("Logs and database")]
+    lines, colors = [], []
+    for a in accounts:
+        def entry(items):
+            return f"{local_minute(items[-1][0])} ({len(items)})" if items else "-"
+        lines.append([a["name"], a["role"] or "-", local_minute(a["last"]), a["ip"] or "-", entry(a["joins"]), entry(a["guests"]), states[a["state"]][0]])
+        colors.append(states[a["state"]][1])
+    widths = [min(38, max(display_width(str(r[i])) for r in [titles] + lines)) for i in range(len(titles))]
+    print("  " + literal(color_code("1", "  ".join(truncate_column(t, w) for t, w in zip(titles, widths)).rstrip())))
+    for r, c in zip(lines, colors):
+        cells = [truncate_column(v, w) for v, w in zip(r, widths)]
+        cells[-1] = color_code(c, cells[-1].rstrip()) if c else cells[-1].rstrip()
+        print("  " + literal("  ".join(cells)))
+    print()
+    print("  " + literal(TR("Entries into meetings in the logs: {signed} by signed-in accounts, {guests} by guests ({names} names without an account).").format(
+        signed=total["signed"], guests=total["guests"], names=total["guest_names"])))
+    print("  " + literal(TR("Sign-ins to Greenlight in the logs: {n}, of which {other} are not the last one of an account (the database keeps only the last one).").format(
+        n=total["sign_ins"], other=total["other_sign_ins"])))
+    if total["unknown"]:
+        print("  " + literal(TR("[ATTN] {n} entries by signed-in accounts that are no longer in the database (deleted account?).").format(n=total["unknown"])))
+    if first_log:
+        print("  " + literal(TR("Oldest line of the logs read: {date}.").format(date=local_minute(first_log))))
+    print("  (a guest types the name he wants: the same name as an account is not a proof of identity;")
+    print("   [ATTN]: the logs cover this date, but no sign-in request within 15 seconds: rotated or erased log, or another way in)")
 
 
 def list_users(details=False, table_rows=False, sort_order="name", invert=False, fields=None, group=None, csv_path=None, repeat_header=False, show_stats=False):
@@ -3069,10 +3183,11 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
     activity, cached_minutes, nginx_logs_read = {}, {}, []
     rl_lines = [0]                        # 2.67: lines with "rl=" (size of the request): without any, "MB sent" cannot be known
     ip_agents = {}                        # --table: {address: {"os": {name: n}, "nav": {name: n}, "pages": n}} (User-Agent and pages of the accounts' addresses)
+    joins, sign_ins, first_log = [], [], None      # 2.108: BigBlueButton: entries into meetings, sign-ins to Greenlight, oldest line read
     bbb_agents = {}                       # BigBlueButton: {participant: same dict}, from the User-Agent of the join link
     if bbb or tracked_ips:                    # nginx logs: participants (BBB), traffic of the accounts (--details, --table)
         databases = sorted({b for pattern in PROFILE.get("ACCESS_LOGS", "*-access.log").split() for b in glob.glob(os.path.join(NGINX_DIR, pattern))})
-        nginx_logs_read = []
+        nginx_logs_read, dated_logs = [], set()
         for database in databases:
             for path in _rotations(database):
                 try:
@@ -3088,10 +3203,21 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
                         day = datetime.datetime.strptime(m.group(2), "%d/%b/%Y").date()
                         if DAYS_GIVEN and (datetime.date.today() - day).days >= DAYS:
                             continue
+                        moment = None
+                        if bbb and (path not in dated_logs or m.group(4).startswith(("/bigbluebutton/api/join?", "/api/v1/", "/auth/"))):
+                            dated_logs.add(path)
+                            moment = log_epoch(text_line)
+                            if moment and (first_log is None or moment < first_log):
+                                first_log = moment
+                            if moment and m.group(3) in ("POST", "GET") and m.group(5)[0] in "23" and GREENLIGHT_SIGN_IN_RE.match(m.group(4)) \
+                                    and (m.group(3) == "POST" or m.group(4).startswith("/auth/")):
+                                sign_ins.append((moment, m.group(1)))
                         if bbb and m.group(4).startswith("/bigbluebutton/api/join?") and m.group(5)[0] in "23":
                             q = urllib.parse.parse_qs(m.group(4).split("?", 1)[1])
-                            participant = (q.get("fullName") or ["(no name)"])[0][:40]
-                            note(participant, m.group(1), f"{day:%Y-%m-%d}")
+                            participant = visible_text((q.get("fullName") or ["(no name)"])[0][:40])
+                            note(participant, m.group(1), local_minute(moment) if moment else f"{day:%Y-%m-%d}")      # 2.108: with the time
+                            if moment:
+                                joins.append((moment, m.group(1), participant, (q.get("userID") or [""])[0][:80]))
                             if want_agents:
                                 tally_agent(bbb_agents, participant, m.group(7), False)
                         if m.group(9):
@@ -3135,6 +3261,8 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
     print()
     if not accounts:
         print("  no login in the available history")
+        if bbb and csv_path != "-":
+            show_greenlight_comparison(joins, sign_ins, first_log)
         return 0
     shared = shared_mark(accounts)
     needs_uid = (details or table_rows or csv_path or group or show_stats or sort_order in ("uid", "type", "events", "surveys", "created")) and not bbb
@@ -3213,8 +3341,11 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
     order = sorted(accounts, key=lambda n: (n.casefold(), n))                       # stable base: alphabetical, then the requested key
     order.sort(key=key_list[sort_order], reverse=(direction < 0) != bool(invert))
     if table_rows or csv_path or show_stats:
-        return users_table(order, accounts, infos, fields or DEFAULT_TABLE_FIELDS, bbb, compute_minutes, banned, sort_caption, invert,
+        code = users_table(order, accounts, infos, fields or DEFAULT_TABLE_FIELDS, bbb, compute_minutes, banned, sort_caption, invert,
                            table_rows, csv_path, repeat_header, show_stats, rl_lines[0], bool(logs_read), SORT_FIELD.get(sort_order))
+        if bbb and csv_path != "-" and not code:
+            show_greenlight_comparison(joins, sign_ins, first_log)
+        return code
     for display_name in order:
         v = accounts[display_name]
         ips = ", ".join(color_code("35", f"{i} (banned)") if i in banned else f"{i} (shared: {shared_text(shared[i])})" if i in shared else i
@@ -3239,6 +3370,8 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
     if banned_ips:
         print()
         print(f"  {BAD}⚠ banned address(es) of logged-in users: {', '.join(banned_ips)} — nginx-log-audit.sh --unban-check{END_BAD}")
+    if bbb:
+        show_greenlight_comparison(joins, sign_ins, first_log)
     return 0
 
 
