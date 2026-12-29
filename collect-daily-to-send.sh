@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.16.20261229.102401"
+readonly SCRIPT_VERSION="1.17.20261229.113042"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -835,6 +835,7 @@ collecter() {
     releve storage.txt 60 pvesm status
     releve storage.txt 60 zpool status -v
     releve storage.txt 60 zpool list
+    releve storage.txt 60 zfs get -t filesystem,volume -o name,property,value,source sync,atime      # 1.17: writes confirmed or not, and where it is set
     releve storage.txt 60 cat /proc/mdstat
     releve guests.txt 60 pct list
     releve guests.txt 60 qm list

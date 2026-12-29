@@ -7411,6 +7411,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.17.20261229.113042 - ZFS settings sync and atime in storage.txt
+
+- Title: ZFS settings sync and atime in storage.txt.
+- Reason for the request: request of 2026-12-29: the daily analysis could not tell whether sync=disabled and atime=off are in effect, nor on which dataset they are set.
+- Changes: host/storage.txt: "zfs get sync,atime" of every filesystem and volume, with the source (local, inherited, default). Files: collect-daily-to-send.sh, nginx-tools-tests/test_collect_daily_to_send.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: read only, 60 seconds at most; nothing is written on a host without ZFS.
+- Checks performed: test_collect_daily_to_send, test_conventions; ShellCheck 0.11.0.
+- Action required: none (the next daily file has it once the suite is updated on the host).
+
 ### 1.16.20261229.102401 - --setup: no copy when the answers change nothing
 
 - Title: --setup: no copy when the answers change nothing.
