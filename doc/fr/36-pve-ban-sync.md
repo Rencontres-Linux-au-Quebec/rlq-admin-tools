@@ -10,6 +10,7 @@ Une adresse bannie sur un serveur est bannie aussi sur les autres conteneurs LXC
 - [Pour commencer](#pour-commencer)
 - [Bannir pour vrai](#bannir-pour-vrai)
 - [Ce qui n'est jamais partagé](#ce-qui-nest-jamais-partagé)
+- [Protéger les webmestres sur tous les serveurs](#protéger-les-webmestres-sur-tous-les-serveurs)
 - [Levées](#levées)
 - [Configuration](#configuration)
 - [Limites](#limites)
@@ -51,6 +52,28 @@ Les invités doivent avoir `nginx-log-audit.sh` 2.201 ou plus récent. Un serveu
 
 Le serveur qui reçoit l'adresse refait ses propres vérifications (liste blanche, règles `allow` de nginx, CDN, propriétaire du bloc). Les refus sont écrits dans `/var/lib/pve-ban-sync/refusals.tsv` et chaque décision dans `history.tsv`, **avant** le premier bannissement. Si ces fichiers ne peuvent pas être écrits, ou si la liste blanche d'un serveur en marche ne peut pas être lue, aucun bannissement n'est envoyé.
 
+## Protéger les webmestres sur tous les serveurs
+
+Seul le serveur du site Odoo sait qu'une adresse est celle d'un webmestre connecté. Avec `TEAM_FROM`, ce programme envoie ces adresses aux autres invités, dont `nginx-log-audit.sh` ne les bannit alors jamais.
+
+```bash
+# dans /etc/default/pve-ban-sync.conf : numéro de l'invité du site Odoo en service
+TEAM_FROM=105
+```
+
+```bash
+sudo pve-ban-sync.py --check            # combien d'adresses seraient envoyées, rien n'est écrit
+sudo pve-ban-sync.py --install-timer    # envoi toutes les 15 minutes, même sans APPLY=yes
+```
+
+- Seuls les **utilisateurs internes** d'Odoo comptent, pas les membres du portail.
+- Aucun nom n'est envoyé : seulement l'adresse et son échéance, dans `/var/lib/nginx-tools/team-addresses.tsv`.
+- L'adresse est protégée 14 jours après la dernière activité de la personne (`TEAM_DAYS`), puis oubliée.
+- Ce n'est pas la liste blanche : aucun accès n'est donné.
+- Si le serveur du site est arrêté ou illisible, aucun bannissement n'est partagé, et la dernière liste reste valable jusqu'à son échéance.
+- Une adresse de l'équipe déjà bannie est signalée, avec la commande pour lever le bannissement. Rien n'est levé automatiquement.
+- Le serveur du site doit avoir `nginx-log-audit.sh` 2.210 ou plus récent, les autres 2.211.
+
 ## Levées
 
 | Levée | Effet |
@@ -64,10 +87,11 @@ Un serveur arrêté ou illisible ne provoque aucune levée.
 
 ## Configuration
 
-`/etc/default/pve-ban-sync.conf`, puis `~/.pve-ban-sync.conf`. Clés importantes : `APPLY` (bannir pour vrai), `MAX_BANS` et `MIN_SCORE` (combien, à partir de quel score), `GUESTS` et `EXCLUDE` (où).
+`/etc/default/pve-ban-sync.conf`, puis `~/.pve-ban-sync.conf`. Clés importantes : `APPLY` (bannir pour vrai), `MAX_BANS` et `MIN_SCORE` (combien, à partir de quel score), `GUESTS` et `EXCLUDE` (où), `TEAM_FROM` (adresses des webmestres).
 
 ## Limites
 
+- `TEAM_FROM` ne protège que des bannissements décidés par `nginx-log-audit.sh`. La jail `sshd` de fail2ban, elle, ne lit que la liste blanche.
 - Le programme lit le journal, pas le pare-feu : une règle retirée à la main par `iptables` ou `ufw`, sans `nginx-log-audit.sh --unban`, n'est pas vue comme une levée.
 - Un serveur compromis pourrait faire bannir ou lever des adresses sur les autres. La liste blanche et `MAX_BANS` limitent cet effet ; `EXCLUDE` retire un serveur du partage.
 - Un bannissement sans expiration est posé ailleurs avec la durée habituelle de ce serveur.
@@ -79,8 +103,8 @@ Un serveur arrêté ou illisible ne provoque aucune levée.
 usage : pve-ban-sync.py [--anonymize] [--apply] [--changelog] [--check] [-c FILE] [--config-merge]
                        [--exclude IDS] [--guests IDS] [-h] [--history [DAYS]] [--install-timer]
                        [--lang LANG] [--list] [--max-bans N] [--menu] [--min-score N]
-                       [--program FILE] [--report-err] [--theme N] [--uninstall-timer] [-v]
-                       [--version] [--yes]
+                       [--program FILE] [--report-err] [--team-days N] [--team-from ID]
+                       [--theme N] [--uninstall-timer] [-v] [--version] [--yes]
 
 Partage les adresses bannies entre les conteneurs LXC et les VM de l'hôte Proxmox : un
 bannissement décidé sur un serveur (score de nginx-log-audit.sh) est appliqué sur les autres avec
@@ -96,7 +120,7 @@ options :
                      configuration (comportement par défaut)
   -c, --config FILE  Fichier de configuration à lire SEUL (sinon : /etc/default/pve-ban-sync.conf,
                      puis le fichier personnel .pve-ban-sync.conf ; clés APPLY, EXCLUDE, GUESTS,
-                     LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)
+                     LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS, TEAM_FROM, VERBOSE)
   --config-merge     Réécrire le fichier de configuration d'après la NOUVELLE configuration par
                      défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu
                      jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS
@@ -122,6 +146,12 @@ options :
                      audit.sh) ; clé PROGRAM
   --report-err       Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
                      serveur, échecs, avertissements)
+  --team-days N      Avec --team-from : une adresse est protégée N jours après la dernière
+                     activité de la personne (1 à 100, défaut : 14) ; clé TEAM_DAYS
+  --team-from ID     Numéro de l'invité du site Odoo en service : les adresses de ses utilisateurs
+                     internes connectés (webmestres) sont envoyées à chaque passage aux autres
+                     invités, qui ne les bannissent jamais ; --check les compte seulement (défaut
+                     : aucun) ; clé TEAM_FROM
   --theme N          Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ;
                      2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste
                      élevé (THEME dans le fichier de configuration ou dans app-default.conf)

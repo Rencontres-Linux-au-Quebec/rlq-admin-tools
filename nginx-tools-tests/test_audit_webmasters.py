@@ -5,6 +5,7 @@ The sessions kept by Odoo (res_device_log) count as sign-ins, the images and the
 another server is refused for the address of an Odoo account. An address that only ASKS for the URLs of the back office proves nothing.
 """
 import os
+import shutil
 import time
 import unittest
 
@@ -77,6 +78,20 @@ class Webmasters(Gate):
         self.assertIn("[ ] Balayage systématique : non", self.investigate())
         self.probes(IP, 69, SITE, "/event?tags={i}", 200)
         self.assertIn("[✓] Balayage systématique", self.investigate())
+
+    def test_team_of_another_server(self):
+        """2.211: list written by pve-ban-sync.py --team-from: never banned until the expiry of the address."""
+        self.database()
+        self.probes(IP, 95)
+        self.env["NGINX_TOOLS_TEAM_FILE"] = os.path.join(self.d, "team.tsv")
+        self.write("team.tsv", f"# comment\n{IP}\t{int(time.time()) + 3600}\n")
+        self.assertIn("Verdict : NE PAS BANNIR", self.investigate())
+        self.assertNotEqual(self.ban(IP)[0], 0)
+        self.assertFalse(self.banned(IP))
+        self.write("team.tsv", f"{IP}\t{int(time.time()) - 60}\n{IP}0\t{int(time.time()) + 3600}\n")      # expired; another address
+        shutil.rmtree(self.state)                                                # the refusal of a moment ago is remembered (2.204)
+        self.assertEqual(self.ban(IP)[0], 0)
+        self.assertTrue(self.banned(IP))
 
     def test_shared_ban_refused(self):
         for sessions, refused in (((self.session(),), True), ((), False)):

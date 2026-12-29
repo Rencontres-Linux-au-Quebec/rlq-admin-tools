@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.210.20261228.225745"
+readonly SCRIPT_VERSION="2.211.20261229.110144"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -2257,6 +2257,7 @@ lieu_de_ip() {
     return 0
 }
 
+TEAM_SESSIONS_FILE="${NGINX_TOOLS_TEAM_FILE:-/var/lib/nginx-tools/team-addresses.tsv}"
 protected_ip_reason() {
     local ip="$1" a lieu lib opts plage
     case "$ip" in
@@ -2271,6 +2272,11 @@ protected_ip_reason() {
     for a in $TEAM_IPS; do
         if ip_dans "$ip" "$a"; then printf '%s\n%s\n' "IP de l'équipe$([[ "$a" == */* ]] && echo " (plage $a)")" avertissement; return 0; fi
     done
+    # 2.211: the team signed in to Odoo on ANOTHER server of the Proxmox host (list of pve-ban-sync.py --team-from: address, expiry). Not a white
+    # list: it gives no access, and each address expires by itself.
+    if [[ -r "$TEAM_SESSIONS_FILE" ]] && awk -F'\t' -v ip="$ip" -v now="$(date +%s)" '$1 == ip && $2 + 0 > now + 0 { f = 1 } END { exit !f }' "$TEAM_SESSIONS_FILE" 2>/dev/null; then
+        printf '%s\n%s\n' "adresse d'une personne de l'équipe, connectée à Odoo (liste de pve-ban-sync.py)" avertissement; return 0
+    fi
     lieu=$(lieu_de_ip "$ip")
     if [[ -n "$lieu" ]]; then
         IFS=$'\037' read -r lib opts plage <<< "$lieu"

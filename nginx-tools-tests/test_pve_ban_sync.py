@@ -209,7 +209,7 @@ class WholeProgram(unittest.TestCase):
     def test_french_display(self):
         self.bans("102", row(-5, "banni", "1.1.1.10", "score 4/7", expiry=when(48)) + row(-5, "banni", "1.1.3.10", "score 4/7", expiry=when(48)))
         code, out = self.run_sync(lang="fr")
-        for text in ("rapport seulement, rien n'est écrit", "bannissements en vigueur", "Liste partagée : 2 adresses en vigueur avec un score de 3/7 ou plus", "(échéance : ",
+        for text in ("rapport seulement, aucun bannissement n'est envoyé", "bannissements en vigueur", "Liste partagée : 2 adresses en vigueur avec un score de 3/7 ou plus", "(échéance : ",
                      "adresse protégée (liste blanche ou adresse de : odoo18)"):
             self.assertIn(text, out)
 
@@ -254,6 +254,69 @@ class WholeProgram(unittest.TestCase):
         self.bans("102", row(-5, "banni", "1.1.1.10", "score 4/7", expiry=when(48)) + row(-5, "banni", "1.1.1.11", "score 4/7", expiry=when(48)))
         code, out = self.run_sync("--yes", "-c", os.path.join(self.d, "etc", "pve-ban-sync.conf"))
         self.assertEqual(self.bans("105").count("\tbanni\t"), 1, out)
+
+    # --- 1.1: addresses of the team (TEAM_FROM)
+    TEAM = "var/lib/nginx-tools/team-addresses.tsv"
+
+    def sessions(self, *rows, code=0):
+        """apps/_odoo_db.py of odoo18: prints these rows (address, login, hours of the last activity, kind)."""
+        text = "".join(f"{ip} {login} {time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(time.time() + h * 3600))} {kind}\\n" for ip, login, h, kind in rows)
+        self.write("guests/105/opt/rlq-admin-tools/apps/_odoo_db.py", f"import sys\nassert sys.argv[1:] == ['--sessions', '14']\nprint('{text}', end='')\nsys.exit({code})\n")
+        for vmid in ("102", "105"):
+            self.write(f"guests/{vmid}/opt/rlq-admin-tools/nginx-log-audit.sh", AUDIT.replace("# options:", "# reads team-addresses.tsv\n# options:"), 0o755)
+
+    def team(self, vmid="102"):
+        try:
+            with open(os.path.join(self.d, "guests", vmid, self.TEAM), encoding="utf-8") as f:
+                return [l.split("\t") for l in f.read().splitlines() if not l.startswith("#")]
+        except FileNotFoundError:
+            return None
+
+    def test_team_sent_without_apply(self):
+        self.sessions(("1.1.4.10", "web@example.org", -2, "internal"), ("1.1.4.11", "member@example.org", -2, "portal"), ("10.0.0.8", "web@example.org", -2, "internal"),
+                      ("1.1.4.12", "old@example.org", -15 * 24, "internal"))
+        code, out = self.run_sync("--team-from", "105", "--check")
+        self.assertEqual((code, self.team()), (0, None), out)
+        self.assertIn("yuno: 1 addresses of the team never banned (not sent: --check)", out)
+        code, out = self.run_sync("--team-from", "105")
+        self.assertEqual(code, 0, out)
+        rows = self.team()
+        self.assertEqual([r[0] for r in rows], ["1.1.4.10"])
+        self.assertAlmostEqual(int(rows[0][1]), time.time() - 7200 + 14 * 86400, delta=120)
+        self.assertIsNone(self.team("105"))                                    # the source knows its own accounts
+        path = os.path.join(self.d, "guests", "102", self.TEAM)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        with open(path, encoding="utf-8") as f:
+            self.assertNotIn("example.org", f.read() + out)                    # no name anywhere
+        self.sessions()                                                        # nobody any more: empty list
+        self.assertEqual(self.run_sync("--team-from", "105")[0], 0)
+        self.assertEqual(self.team(), [])
+
+    def test_team_not_read_keeps_the_last_list(self):
+        self.sessions(("1.1.4.10", "web", -2, "internal"))
+        self.run_sync("--team-from", "105")
+        before = self.team()
+        self.sessions(("1.1.4.99", "web", -2, "internal"), code=1)
+        code, out = self.run_sync("--team-from", "105")
+        self.assertEqual((code, self.team()), (1, before), out)
+        code, out = self.run_sync("--team-from", "106")                        # stopped guest
+        self.assertEqual((code, self.team()), (1, before), out)
+        self.assertEqual(self.run_sync("--team-from", "105", "--team-days", "0")[0], 2)
+
+    def test_ban_of_a_team_address_never_shared_and_reported(self):
+        self.sessions(("1.1.4.10", "web", -2, "internal"))
+        self.bans("102", row(-5, "banni", "1.1.4.10", "score 5/7", expiry=when(48)))
+        code, out = self.run_sync("--team-from", "105", "--apply", "--yes")
+        self.assertEqual((code, self.bans("105")), (0, ""), out)
+        self.assertRegex(out, r"1\.1\.4\.10 +address of the team BANNED on yuno: nginx-log-audit\.sh --unban 1\.1\.4\.10")
+        self.assertRegex(self.state("refusals.tsv"), r"1\.1\.4\.10\tyuno\t.*team signed in to Odoo")
+        self.assertNotIn("leve", self.bans("102"))                             # reported, never lifted by itself
+
+    def test_no_team_without_the_option(self):
+        self.sessions(("1.1.4.10", "web", -2, "internal"))
+        code, out = self.run_sync("--apply", "--yes")
+        self.assertEqual((code, self.team()), (0, None), out)
+        self.assertNotIn("team", out)
 
 
 if __name__ == "__main__":

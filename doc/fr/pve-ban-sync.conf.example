@@ -5,7 +5,7 @@
 #   2. ~/.pve-ban-sync.conf               (s'il existe : réglages de l'utilisateur)
 # -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
 # Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
-# Important : APPLY (bannir pour vrai), MAX_BANS et MIN_SCORE (combien, à partir de quel score), GUESTS et EXCLUDE (où).
+# Important : APPLY (bannir pour vrai), MAX_BANS et MIN_SCORE (combien, à partir de quel score), GUESTS et EXCLUDE (où), TEAM_FROM (adresses des webmestres).
 
 # --- Options (ordre alphabétique / alphabetical order) ---
 # --apply : envoyer pour vrai les bannissements et les levées aux invités (no : rapport seulement)
@@ -22,6 +22,11 @@
 #MIN_SCORE=3
 # --program : nginx-log-audit.sh dans les invités
 #PROGRAM=/opt/rlq-admin-tools/nginx-log-audit.sh
+# --team-days : une adresse de l'équipe est protégée N jours après la dernière activité de la personne (1 à 100)
+#TEAM_DAYS=14
+# --team-from : numéro de l'invité du site Odoo en service (ex. 105) : les adresses de ses utilisateurs internes connectés (webmestres) sont envoyées
+# à chaque passage aux autres invités, qui ne les bannissent jamais ; vide : rien n'est envoyé
+#TEAM_FROM=
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #THEME=0
 # --verbose : afficher chaque commande lancée (pct exec, qm guest exec)

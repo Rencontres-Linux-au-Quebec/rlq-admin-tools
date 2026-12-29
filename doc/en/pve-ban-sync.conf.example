@@ -5,7 +5,7 @@
 #   2. ~/.pve-ban-sync.conf               (if it exists: settings of the user)
 # -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
 # Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
-# Important: APPLY (ban for real), MAX_BANS and MIN_SCORE (how many, from which score), GUESTS and EXCLUDE (where).
+# Important: APPLY (ban for real), MAX_BANS and MIN_SCORE (how many, from which score), GUESTS and EXCLUDE (where), TEAM_FROM (addresses of the webmasters).
 
 # --- Options (alphabetical order / ordre alphabétique) ---
 # --apply: really send the bans and the lifts to the guests (no: report only)
@@ -22,6 +22,11 @@
 #MIN_SCORE=3
 # --program: nginx-log-audit.sh in the guests
 #PROGRAM=/opt/rlq-admin-tools/nginx-log-audit.sh
+# --team-days: an address of the team is protected N days after the last activity of the person (1 to 100)
+#TEAM_DAYS=14
+# --team-from: number of the guest of the Odoo site in service (e.g. 105): the addresses of its signed-in internal users (webmasters) are sent
+# at each run to the other guests, which never ban them; empty: nothing is sent
+#TEAM_FROM=
 # Color theme (--theme N): 0 = colors of the terminal (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
 # --verbose: show each command run (pct exec, qm guest exec)

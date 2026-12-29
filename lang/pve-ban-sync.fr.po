@@ -19,8 +19,8 @@ msgstr "Envoyer les bannissements et les levées aux invités, après une questi
 msgid "Report only, write nothing, even with APPLY=yes in the configuration (default behaviour)"
 msgstr "Rapport seulement, rien n'est écrit, même avec APPLY=yes dans la configuration (comportement par défaut)"
 
-msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)"
-msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-ban-sync.conf, puis le fichier personnel .pve-ban-sync.conf ; clés APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, VERBOSE)"
+msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS, TEAM_FROM, VERBOSE)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-ban-sync.conf, puis le fichier personnel .pve-ban-sync.conf ; clés APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS, TEAM_FROM, VERBOSE)"
 
 msgid "Guests never read nor changed, by number: 120,430; key EXCLUDE"
 msgstr "Invités jamais lus ni modifiés, par numéro : 120,430 ; clé EXCLUDE"
@@ -64,8 +64,8 @@ msgstr "Envoyer les bannissements et les levées aux serveurs"
 msgid "\nBANS SHARED BETWEEN THE SERVERS OF "
 msgstr "\nBANNISSEMENTS PARTAGÉS ENTRE LES SERVEURS DE "
 
-msgid "report only, nothing is written"
-msgstr "rapport seulement, rien n'est écrit"
+msgid "report only, no ban is sent"
+msgstr "rapport seulement, aucun bannissement n'est envoyé"
 
 msgid "the changes are sent"
 msgstr "les changements sont envoyés"
@@ -285,3 +285,45 @@ msgstr "menu interactif des opérations courantes (dialog si installé ; termina
 
 msgid "done"
 msgstr "fait"
+
+msgid "With --team-from: an address is protected N days after the last activity of its user (1 to 100, default: 14); key TEAM_DAYS"
+msgstr "Avec --team-from : une adresse est protégée N jours après la dernière activité de la personne (1 à 100, défaut : 14) ; clé TEAM_DAYS"
+
+msgid "Number of the guest of the Odoo site in service: the addresses of its signed-in internal users (webmasters) are sent at each run to the other guests, which never ban them; --check shows them only (default: none); key TEAM_FROM"
+msgstr "Numéro de l'invité du site Odoo en service : les adresses de ses utilisateurs internes connectés (webmestres) sont envoyées à chaque passage aux autres invités, qui ne les bannissent jamais ; --check les compte seulement (défaut : aucun) ; clé TEAM_FROM"
+
+msgid "ERROR: --team-days is between 1 and 100."
+msgstr "ERREUR : --team-days est entre 1 et 100."
+
+msgid " addresses of the team: the guest "
+msgstr " adresses de l'équipe : l'invité "
+
+msgid " (--team-from) was not read: nothing sent, the last list stays until its expiry"
+msgstr " (--team-from) n'a pas été lu : rien n'est envoyé, la dernière liste reste jusqu'à son échéance"
+
+msgid " addresses of the team: not read on "
+msgstr " adresses de l'équipe : non lues sur "
+
+msgid " addresses of the team: not written on "
+msgstr " adresses de l'équipe : non écrites sur "
+
+msgid " addresses of the team never banned"
+msgstr " adresses de l'équipe jamais bannies"
+
+msgid " (not sent: --check)"
+msgstr " (non envoyées : --check)"
+
+msgid " its nginx-log-audit.sh is older than 2.211: it does not read this list yet (update the suite there)"
+msgstr " son nginx-log-audit.sh est plus ancien que 2.211 : il ne lit pas encore cette liste (y mettre la suite à jour)"
+
+msgid " address of the team BANNED on "
+msgstr " adresse de l'équipe BANNIE sur "
+
+msgid "team signed in to Odoo"
+msgstr "équipe connectée à Odoo"
+
+msgid "sessions of Odoo unreadable (nginx-log-audit.sh 2.210 or later, Odoo 18)"
+msgstr "sessions d'Odoo illisibles (nginx-log-audit.sh 2.210 ou plus récent, Odoo 18)"
+
+msgid "the addresses of the team are unknown"
+msgstr "les adresses de l'équipe sont inconnues"

@@ -7328,6 +7328,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-ban-sync.py
 
+### 1.1.20261229.110144 - Webmasters protected on every server
+
+- Title: the addresses of the webmasters signed in to Odoo are sent to the other servers, which never ban them.
+- Reason for the request: request of 2026-12-28: only the server of the site knows the accounts of the webmasters; the others could ban one by mistake.
+- Changes: options --team-from ID and --team-days N (keys TEAM_FROM, TEAM_DAYS). New functions read_team(), send_team() and share_team(). Files: pve-ban-sync.py, lang/pve-ban-sync.fr.po, doc/fr and doc/en (page 36, configuration example), completions, nginx-tools-tests/test_pve_ban_sync.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing is sent without TEAM_FROM, nor with --check. Internal users only, not the members of the portal. No name: the address and its expiry, in a file readable by root only. An address expires 14 days after the last activity. Source stopped or unreadable: no ban is sent and the last list stays until its expiry. An address of the team already banned is reported with the command, never lifted. No access is given (it is not the white list).
+- Checks: test_pve_ban_sync.py (4 new tests on a simulated Proxmox host). Not run on the real host.
+- Action required from the user: update the suite on the host and in the guests, add TEAM_FROM=105 to /etc/default/pve-ban-sync.conf, then pve-ban-sync.py --check and --install-timer.
+
 ### 1.0.20261224.120421 - Bans shared between the servers of a Proxmox host
 
 - Title: an address banned on one container or VM is banned on the others.
@@ -14093,6 +14103,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.211.20261229.110144 - Team signed in to Odoo on another server: never banned
+
+- **Title**: Team signed in to Odoo on another server: never banned
+- **Reason for the request**: request of 2026-12-28, see pve-ban-sync.py 1.1.
+- **Changes**: `protected_ip_reason()` reads /var/lib/nginx-tools/team-addresses.tsv (address, expiry), written by `pve-ban-sync.py --team-from`. Files: `nginx-log-audit.sh`, `lang/nginx-log-audit.en.po`, `nginx-tools-tests/test_audit_webmasters.py`.
+- **Bugs fixed**: none.
+- **Safeguards and edge cases**: an expired address is protected no longer, even if the list is no longer written; missing file: as before; no access is given.
+- **Checks**: `test_audit_webmasters.py`; ShellCheck without warning.
+- **Action required**: see pve-ban-sync.py 1.1.
 
 ### 2.210.20261228.225745 - A webmaster at work is never taken for an attacker
 
