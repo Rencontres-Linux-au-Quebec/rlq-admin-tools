@@ -2334,17 +2334,17 @@ class AppLogLive(EnvTest):
         self.assertIn(f"Adresses les plus actives : srv.exemple.org [{DNS}] ×6 ; Étienne Dupont [{PERSONNE}] ×2", r)
         self.assertIn("Requêtes suspectes requêtes : 3 · adresses : 1 — /wp-login.php ×2 ; /.env ×1", r)          # 1.169: no plural marker
         self.assertIn(f"par adresse : srv.exemple.org [{DNS}] ×3 [banni : fail2ban]", r)
-        self.assertIn("Erreurs 5xx (critiques) 1 — /boum ×1", r)
+        self.assertIn("Erreurs HTTP 5xx : 1 URL : /boum ×1", r)                                # 1.323: in the health only
         self.assertIn("Erreurs 4xx (avertissements) 3 — /wp-login.php ×2 ; /absent ×1", r)
-        self.assertIn(f"Requêtes lentes (≥ 5 s) 1 — la plus lente : 12.0 s /lente (srv.exemple.org [{DNS}])", r)
+        self.assertRegex(r, r"Requêtes lentes \(≥ 5 s\) : 1 12\.0 s · .{0,120}/lente \(srv\.exemple\.org")
         self.assertIn(f"Adresses bannies vues : 1 — srv.exemple.org [{DNS}] (fail2ban)", r)
         out2 = self.lancer("--no-presence")[1]
         self.assertNotIn("Résumé de la session", out2, "sans --summary : jamais au bout d'un --no-follow (le résumé est pour Ctrl-C)")
         r = " ".join(self.lancer("--no-presence", "--summary", "--suspect")[1].split())              # the summary only counts DISPLAYED lines
         self.assertIn("3 lignes affichées · 3 requêtes", r)
         self.assertRegex(r, r": depuis \d{4}-\d\d-\d\d \d\d:\d\d:\d\d pendant \d\d:\d\d:\d\d · 3 ligne", "la période des statistiques : début et durée")
-        self.assertIn("Erreurs 5xx (critiques) : aucune.", r)
-        self.assertIn("Requêtes lentes (≥ 5 s) : aucune.", r)
+        self.assertIn("Erreurs HTTP 5xx : aucune", r)
+        self.assertIn("Requêtes lentes (≥ 5 s) : aucune", r)
         r = " ".join(self.lancer("--no-presence", "--summary", "--only", "zzz")[1].split())
         self.assertIn("0 lignes affichées", r)
         self.assertIn("Aucune requête dans les lignes affichées.", r)

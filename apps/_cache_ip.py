@@ -33,14 +33,16 @@ import sys
 import threading
 import time
 
-__version__ = "1.5.20261222.070715"
+__version__ = "1.6.20261228.213938"
 
 DEFAUT_ROOT = "/var/lib/nginx-tools/ip-cache.sqlite"
 JOUR = 86400.0
 VALIDITE = {"ptr": 30 * JOUR, "ptr_vide": 3 * JOUR, "rdap": 90 * JOUR, "pays": 90 * JOUR}
 RETENTION_JOURS = 180
 # 1.5: placeholder answers of a registry (see PLACEHOLDER_RE of apps/_reseau.py) stored by the versions before 1.6 of _reseau.py: not an owner, asked again
-PLACEHOLDER_RE = re.compile(r"NON-RIPE-NCC-MANAGED|not managed by the RIPE|^IANA-(?:NETBLOCK|BLK)", re.I)
+# 1.6: also the registry given as the owner (« RIPE Network Coordination Centre » ×4556 in the dashboard of PROD, 2026-12-28): the whole rule of _reseau.py
+PLACEHOLDER_RE = re.compile(r"NON-RIPE-NCC-MANAGED|not managed by the RIPE|^IANA-(?:NETBLOCK|BLK)|^(?:RIPE Network Coordination Cent|Asia Pacific Network Information Cent|"
+                            r"Latin American and Caribbean IP address|African Network Information Cent)", re.I)
 CHAMPS_RDAP = ("organisation", "reseau", "plage", "pays", "abus", "registre", "source")
 SCHEMA = """CREATE TABLE IF NOT EXISTS ip (
     ip TEXT PRIMARY KEY,
@@ -141,8 +143,14 @@ class Cache(object):
 
     def pays(self, ip):
         """Code du pays mémorisé, ou None (inconnu ou périmé)."""
+        return self.pays_source(ip)[0]
+
+    def pays_source(self, ip):
+        """1.6: (country code or None, "geoip" or "rdap"): the local database says where the address is, RDAP where its block is registered."""
         e = self.lire(ip)
-        return e["pays"] if e and re.fullmatch(r"[A-Za-z]{2}", e["pays"] or "") and self._frais(e["pays_t"], VALIDITE["pays"]) else None
+        if e and re.fullmatch(r"[A-Za-z]{2}", e["pays"] or "") and self._frais(e["pays_t"], VALIDITE["pays"]):
+            return e["pays"], e["pays_src"]
+        return None, None
 
     def _ecrire(self, ip, champs):
         t = self.maintenant()
@@ -159,7 +167,7 @@ class Cache(object):
         """Réponse de _reseau.fournisseur ; le pays qu'elle contient est mémorisé aussi."""
         champs = {c: r.get(c) or "" for c in CHAMPS_RDAP if c != "pays"}
         champs["rdap_t"] = self.maintenant()
-        if r.get("pays"):
+        if r.get("pays") and self.pays_source(ip)[1] != "geoip":      # 1.6: the country of the local database is kept: two addresses of a block showed two countries
             champs.update(pays=r["pays"], pays_t=self.maintenant(), pays_src="rdap")
         self._ecrire(ip, champs)
 

@@ -284,9 +284,6 @@ msgstr "par adresse : "
 msgid "Probes from this server: "
 msgstr "Sondes de ce serveur : "
 
-msgid "local requests (app-health-check.py), not counted as suspicious — "
-msgstr "requêtes locales (app-health-check.py), non comptées comme suspectes — "
-
 msgid "— the slowest: "
 msgstr "— la plus lente : "
 
@@ -944,9 +941,6 @@ msgstr "Programme : "
 msgid "normal resources"
 msgstr "ressources normales"
 
-msgid "5xx errors (critical)"
-msgstr "Erreurs 5xx (critiques)"
-
 msgid "4xx errors (warnings)"
 msgstr "Erreurs 4xx (avertissements)"
 
@@ -1543,9 +1537,6 @@ msgstr "disque trop lent (attente disque de 10 % et plus : fichiers joints, jour
 
 msgid "load, swap and disk are NOT the cause at this moment; what remains: cold Odoo cache (assets, compiled views: after a restart, a module update or a view change), a lock, or heavy computation in a module (profiling: developer mode, bug icon -> Profiling)"
 msgstr "la charge, le swap et le disque ne sont PAS en cause à cet instant ; il reste : cache d'Odoo à froid (assets, vues compilées : après un redémarrage, une mise à jour de module ou la modification d'une vue), verrou, ou calcul lourd dans un module (profilage : mode développeur, icône d'insecte → Profilage)"
-
-msgid "Suspicious requests: "
-msgstr "Requêtes suspectes : "
 
 msgid "(key b to check)."
 msgstr "(touche b pour vérifier)."
@@ -4339,3 +4330,21 @@ msgstr "Vrais visiteurs : aucun"
 
 msgid "Disks and processor (since start): the log of this application does not give the duration of the requests"
 msgstr "Disques et processeur (depuis le départ) : le journal de cette application ne donne pas la durée des requêtes"
+
+msgid "To do on this server:"
+msgstr "À faire sur ce serveur :"
+
+msgid "app-log-live.py was updated since its start ({old} -> {new}): stop it (Ctrl-C) and start it again"
+msgstr "app-log-live.py a été mis à jour depuis son démarrage ({old} -> {new}) : l'arrêter (Ctrl-C), puis le relancer"
+
+msgid "b key: {n} addresses to investigate or to ban"
+msgstr "touche b : {n} adresses à enquêter ou à bannir"
+
+msgid "b key: 1 address to investigate or to ban"
+msgstr "touche b : 1 adresse à enquêter ou à bannir"
+
+msgid "[banned since then]"
+msgstr "[bannie depuis]"
+
+msgid "Suspicious requests: "
+msgstr "Requêtes suspectes : "
