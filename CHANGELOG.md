@@ -2316,6 +2316,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.17.20261229.123758 - Traces of an attack in a chosen period, without the limit of 200 rows
+
+- Title: Traces of an attack in a chosen period, without the limit of 200 rows.
+- Reason for the request: request of 2026-12-29, after the check of the SQL injection waves of October to December: show every view created or modified in the period asked for.
+- Changes: options --since DATE and --until DATE, set_period() (new): xss-persistence lists every row of the period; accounts from 90 days before it; views with their module and the excerpt of their script (VIEW_SCRIPT). Files: odoo-sql-maint.sh, doc/fr, doc/en, completions, nginx-tools-tests/test_odoo_sql_maint.py.
+- Bugs fixed: symptom: on odoo18 the 200 views listed were all modified since 2026-12-22, so no older change could be seen. Diagnosis: LIMIT 200 on the date of modification, and an update of Odoo rewrites hundreds of views; moreover only the name of a view was shown, never the script it holds. Fix: see the changes.
+- Safeguards and edge cases: read-only queries. The dates are read and written again by date(1): nothing typed reaches the SQL. A view modified again after the period no longer has its first date: the views with a script that come from no module are listed whatever their date. Without --since, the query does not change.
+- Checks performed: 2 new tests on a real PostgreSQL 16 (throwaway cluster); test_odoo_sql_maint, test_completions, test_conventions, test_docs; ShellCheck 0.11.0. Not run on a real Odoo database.
+- Action required: update the suite in the Odoo guests.
+
 ### 1.16.20261229.113107 - The erase key works in every question
 
 - Title: The erase key works in every question.

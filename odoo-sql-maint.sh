@@ -24,7 +24,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.16.20261229.113107"
+__version__="1.17.20261229.123758"
 
 set -u
 set -o pipefail
@@ -51,6 +51,8 @@ UI_LANG=""
 PROD_PATTERN="prod"    # regex: destructive runs on matching database names need --yes
 EXPORT_DIR="/var/backups/odoo-sql-maint"   # 1.6: exports made by --export-drop-table (mode 700)
 DROP_TABLE=""
+SINCE=""                                  # 1.17: --since / --until: period of xss-persistence (empty: the last 90 days)
+UNTIL=""
 
 CONFIG_FILES_READ=()
 CONFIG_OVERRIDE=""
@@ -112,6 +114,8 @@ MSG_EN[missing_value]="Option %s needs a value."
 MSG_FR[missing_value]="L'option %s demande une valeur."
 MSG_EN[bad_language]="Unknown language: %s (use fr or en)."
 MSG_FR[bad_language]="Langue inconnue : %s (utilisez fr ou en)."
+MSG_EN[bad_period]="Invalid period: %s -> %s (dates YYYY-MM-DD HH:MM:SS, local time; --since before --until; --until needs --since)."
+MSG_FR[bad_period]="Periode invalide : %s -> %s (dates AAAA-MM-JJ HH:MM:SS, heure locale ; --since avant --until ; --until demande --since)."
 MSG_EN[bad_query]="Unknown query: %s (see --list)"
 MSG_FR[bad_query]="Requete inconnue : %s (voir --list)"
 # 1.8: detection of the Odoo database when none is given
@@ -349,6 +353,60 @@ SQL
 Q_SQL[xss-persistence]="${XSS_PERSISTENCE_SQL}"
 Q_DESC_EN[xss-persistence]="Look for traces left by an XSS: admins, server actions, scheduled actions, API keys, views, parameters (last 90 days)"
 Q_DESC_FR[xss-persistence]="Chercher les traces laissees par un XSS : admins, actions serveur, taches planifiees, cles API, vues, parametres (90 derniers jours)"
+
+# set_period (1.17): with --since (and --until), xss-persistence shows EVERY row created or modified in this period, without the limit of
+# 200 rows (an update of Odoo rewrites hundreds of views: they filled the list and hid the older ones). Differences with the query above:
+#   - accounts: from 90 days before the period (the addresses already known are needed to judge a new one) to its end;
+#   - views: the module they come from, and the excerpt of the script they hold (the list above gives their name only). Kind VIEW_SCRIPT:
+#     the view holds a script pattern. The views with a script that come from no module are listed whatever their date: the date of a
+#     modification is replaced by the next one.
+# The dates are read by date(1) and written again by it: nothing typed by the user reaches the SQL. Odoo stores its dates in UTC.
+set_period() {
+  local a b first a_s b_s in_period
+  if [[ -z "$SINCE" && -z "$UNTIL" ]]; then return 0; fi
+  if [[ -z "$SINCE" ]] || ! a_s="$(date -d "$SINCE" +%s 2>/dev/null)" || ! b_s="$(date -d "${UNTIL:-now}" +%s 2>/dev/null)" || (( a_s > b_s )); then
+    printf '%s%s%s\n' "$C_ERR" "$(t bad_period "$SINCE" "$UNTIL")" "$C_RST" >&2
+    return 2
+  fi
+  a="$(date -u -d "@$a_s" '+%Y-%m-%d %H:%M:%S')"
+  b="$(date -u -d "@$b_s" '+%Y-%m-%d %H:%M:%S')"
+  first="$(date -u -d "@$((a_s - 90 * 86400))" '+%Y-%m-%d %H:%M:%S')"
+  in_period="(create_date BETWEEN '$a' AND '$b' OR write_date BETWEEN '$a' AND '$b')"
+  Q_SQL[xss-persistence]="SELECT u.id, u.login, u.active, u.create_date, u.write_date
+FROM res_users u
+WHERE u.create_date BETWEEN '$first' AND '$b'
+ORDER BY u.create_date DESC;
+SELECT u.id, u.login, u.active, u.write_date
+FROM res_users u
+JOIN res_groups_users_rel r ON r.uid = u.id
+JOIN ir_model_data d ON d.res_id = r.gid AND d.model = 'res.groups' AND d.module = 'base' AND d.name = 'group_system'
+ORDER BY u.write_date DESC;
+SELECT id, name, state, create_date, write_date,
+       left(regexp_replace(code, '\\s+', ' ', 'g'), 160) AS code_start
+FROM ir_act_server
+WHERE $in_period
+ORDER BY write_date DESC;
+SELECT id, cron_name::text AS cron_name, active, user_id, interval_number, interval_type, nextcall, create_date, write_date
+FROM ir_cron
+WHERE $in_period
+ORDER BY write_date DESC;
+SELECT id, name, user_id, create_date, expiration_date
+FROM res_users_apikeys
+ORDER BY create_date DESC;
+WITH views AS (
+  SELECT v.id, replace(regexp_replace(v.name, '\\s+', ' ', 'g'), '|', '/') AS name, v.model, v.type, v.active, v.create_date, v.write_date,
+         (SELECT string_agg(DISTINCT d.module, ',') FROM ir_model_data d WHERE d.model = 'ir.ui.view' AND d.res_id = v.id) AS module,
+         replace(substring(regexp_replace(CAST(v.arch_db AS text), '\\s+', ' ', 'g')
+                 from '(?i)(.{0,40}(?:<\\s*script|onerror\\s*=|javascript\\s*[:]).{0,120})'), '|', '/') AS script
+  FROM ir_ui_view v)
+SELECT CASE WHEN script IS NULL THEN 'VIEW' ELSE 'VIEW_SCRIPT' END AS kind, id, create_date, write_date, name, model, type, active, module, script
+FROM views
+WHERE $in_period OR (module IS NULL AND script IS NOT NULL)
+ORDER BY write_date DESC;
+SELECT key, length(value) AS length
+FROM ir_config_parameter
+ORDER BY key;"
+}
 
 # ---------- helpers ----------
 cleanup_temp() {
@@ -888,6 +946,8 @@ Options (alphabetical / ordre alphabetique):
   ${C_OPT}--language LANG${C_RST}    Interface language, fr or en / Langue de l'interface, fr ou en
   ${C_OPT}--list${C_RST}             List available queries / Lister les requetes
   ${C_OPT}--run NAME[,NAME...]${C_RST} Run one or several queries, in order, without the menu / Executer une ou plusieurs requetes, dans l'ordre, sans menu
+  ${C_OPT}--since DATE${C_RST}       xss-persistence: every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence : toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la limite de 200 lignes
+  ${C_OPT}--until DATE${C_RST}       With --since: end of the period (default: now) / Avec --since : fin de la periode (defaut : maintenant)
   ${C_OPT}--verbose${C_RST}          Show the config files read / Afficher les fichiers de config lus
   ${C_OPT}--version${C_RST}          Show the version / Afficher la version
   ${C_OPT}--yes${C_RST}              Skip confirmations, for scripts / Sans confirmation, pour les scripts
@@ -913,7 +973,7 @@ parse_args() {
         val="${opt#*=}"
         opt="${opt%%=*}"
         ;;
-      --config|--database|--export-drop-table|--language|--run)
+      --config|--database|--export-drop-table|--language|--run|--since|--until)
         if [[ $# -lt 2 ]]; then
           printf '%s\n' "$(t missing_value "$opt")" >&2
           exit 2
@@ -941,6 +1001,8 @@ parse_args() {
         ;;
       --list)      ACTION="list" ;;
       --run)       ACTION="run"; RUN_NAME="$val" ;;
+      --since)     SINCE="$val" ;;
+      --until)     UNTIL="$val" ;;
       --verbose)   VERBOSE=1 ;;
       --version)   ACTION="version" ;;
       --yes)       ASSUME_YES=1 ;;
@@ -977,6 +1039,7 @@ main() {
     help) show_help; return 0 ;;
     list) list_queries; return 0 ;;
   esac
+  set_period || return $?
 
   check_psql
   # 1.8: no database given (no --database, no PG_DATABASE): detect the Odoo databases and ask which one to use
