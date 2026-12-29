@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.209.20261228.202656"
+readonly SCRIPT_VERSION="2.210.20261228.225745"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1714,7 +1714,7 @@ preuves_ip() {
     l_odoo=$(logins_odoo "$ip")
     if [[ -n "$l_odoo" ]]; then
         echo
-        echo "  Connexions à Odoo (journal, 100 jours)"
+        echo "  Connexions à Odoo (journal et sessions, 100 jours)"
         printf '%s\n' "$l_odoo" | sed 's/^/    /'
         contre+=("connectée à Odoo avec un compte ($(printf '%s\n' "$l_odoo" | head -1 | cut -d' ' -f1)) : un bénévole ou un membre, pas un attaquant anonyme")
     fi
@@ -2038,11 +2038,19 @@ charger_logins() {
     for u in ${SERVICES:-erplibre.service erplibre_erplibre.service odoo.service}; do
         [[ "$u" == postgresql* ]] || unites+=(-u "$u")
     done
-    command -v journalctl >/dev/null 2>&1 || return 0
+    if command -v journalctl >/dev/null 2>&1; then
     progres "Lecture du journal systemd d'Odoo : connexions des 100 derniers jours (jusqu'à 60 s)"
     LOGINS_TABLE=$(timeout --foreground 60 journalctl "${unites[@]}" -q --no-pager -o short-iso --since "-100 days" \
                    -g "Login successful for" 2>/dev/null \
                    | sed -nE 's/^([0-9T:-]+).* login:([^ ]+) from ([0-9a-fA-F:.]+).*/\3 \2 \1/p') || LOGINS_TABLE=""
+    fi
+    # 2.210: the sessions that Odoo keeps in its database (address, user), added to the sign-ins of the journal. A webmaster stays signed in for
+    # weeks: his last sign-in may come from another address, or be older than the journal (seen on 2026-12-28). Only Odoo writes them.
+    local sessions=""
+    if [[ -r "$SCRIPT_DIR/apps/_odoo_db.py" ]] && command -v python3 >/dev/null 2>&1; then
+        sessions=$(timeout --foreground 40 python3 "$SCRIPT_DIR/apps/_odoo_db.py" --sessions 100 2>/dev/null) || sessions=""
+        if [[ -n "$sessions" ]]; then LOGINS_TABLE="${LOGINS_TABLE:+$LOGINS_TABLE$'\n'}$sessions"; fi
+    fi
     # 2.37 : comptes BANNIS par web-monitor.py --ban-odoo-user (registre apps/_odoo_users.py) : leurs connexions ne font plus d'une adresse
     # "a legitimate user" (otherwise --unban-check would propose lifting the ban of their addresses).
     local registre="${NGINX_TOOLS_ODOO_USERS:-/var/lib/nginx-tools/odoo-users.tsv}" bannis
@@ -2061,8 +2069,13 @@ comptes_surveilles() {
 }
 logins_odoo() {       # "account (N login(s), last YYYY-MM-DDTHH:MM)" for each account logged in from the IP
     [[ -z "$LOGINS_TABLE" ]] && return 0
-    printf '%s\n' "$LOGINS_TABLE" | awk -v ip="$1" '$1 == ip { n[$2]++; d[$2] = $3 }
-        END { for (l in n) printf "%s (%d connexions, dernière %s)\n", l, n[l], substr(d[l], 1, 16) }'
+    printf '%s\n' "$LOGINS_TABLE" | awk -v ip="$1" '
+        $1 == ip && $4 == "" { n[$2]++; if ($3 > d[$2]) d[$2] = $3; vu[$2] = 1 }
+        $1 == ip && $4 != "" { s[$2] = $3; vu[$2] = 1; if ($4 == "internal") eq[$2] = 1 }     # 2.210: session kept by Odoo
+        END { for (tour = 1; tour >= 0; tour--) for (l in vu) if ((l in eq) == tour) {       # the team first
+                  t = (l in n) ? sprintf("%d connexions, dernière %s", n[l], substr(d[l], 1, 16)) : ""
+                  if (l in s) t = t (t == "" ? "" : " ; ") "session ouverte, dernière activité " substr(s[l], 1, 16)
+                  printf "%s (%s%s)\n", l, t, (l in eq) ? " ; utilisateur interne" : "" } }'
 }
 
 # 2.103: FAILED logins to Odoo ("Login failed for db:BASE login:ACCOUNT from IP"), read ONCE per execution (100 days).
@@ -2445,6 +2458,13 @@ if [[ -n "$BAN_IP" ]]; then
         exit 1
     fi
 
+    # The application is known here too: without it, BigBlueButton and YunoHost read the journal of Odoo (as --evidence before 2.184).
+    # In a subshell: only its name is needed, the choice of the firewall below does not change.
+    if [[ -r "$SCRIPT_DIR/apps/_profile.sh" ]]; then
+        # shellcheck source=/dev/null  # library apps/_profile.sh, shipped next to the program
+        ban_app=$( . "$SCRIPT_DIR/apps/_profile.sh"; charger_profil_app "$SCRIPT_DIR/apps" "$APP_FORCE" >/dev/null 2>&1 && printf '%s' "$APP_NAME") || ban_app=""
+        if [[ -n "$ban_app" ]]; then APP_NAME="$ban_app"; fi
+    fi
     if [[ -n "$SHARED_EVIDENCE" ]]; then
         # 2.201: ban decided on another server. Never an exception: a protected address, a CDN node or a score below the threshold is refused.
         partage_score="${SHARED_EVIDENCE##*:}"; partage_score="${partage_score%/7}"; partage_refus=""
@@ -2452,6 +2472,7 @@ if [[ -n "$BAN_IP" ]]; then
         if [[ -n "$BAN_PROTECTED_WARNING" ]]; then partage_refus="adresse protégée : $BAN_PROTECTED_WARNING"
         elif (( partage_score < BAN_THRESHOLD )); then partage_refus="score partagé $partage_score/7 sous $BAN_THRESHOLD/7"
         elif adresse_cdn "$BAN_IP" || [[ "${RESEAU_LABEL,,} ${PROV_TEXTE,,}" =~ (cloudflare|akamai|fastly|incapsula|imperva|bunnycdn|b-cdn) ]]; then partage_refus="adresse d'un CDN : plusieurs visiteurs derrière elle"
+        elif charger_logins; [[ -n "$(logins_odoo "$BAN_IP")" ]]; then partage_refus="connectée à Odoo avec un compte sur ce serveur"      # 2.210
         elif [[ -n "$BAN_UNTIL" && ! "$BAN_UNTIL" > "$(date '+%Y-%m-%d %H:%M')" ]]; then partage_refus="échéance déjà passée ($BAN_UNTIL)"
         fi
         if [[ -n "$partage_refus" ]]; then
@@ -2478,13 +2499,6 @@ if [[ -n "$BAN_IP" ]]; then
     # 2.196: the investigation runs first (it is displayed after the evidence, as before) and leaves the extracts of its single read of the logs in
     # ban_lot: the evidence reads them instead of reading 6 months of logs again. A shared read made less than LOT_FRAIS_S seconds ago
     # by the caller for this address (enqueter_suspectes) is used as it is.
-    # The application is known here too: without it, BigBlueButton and YunoHost read the journal of Odoo (as --evidence before 2.184).
-    # In a subshell: only its name is needed, the choice of the firewall below does not change.
-    if [[ -r "$SCRIPT_DIR/apps/_profile.sh" ]]; then
-        # shellcheck source=/dev/null  # library apps/_profile.sh, shipped next to the program
-        ban_app=$( . "$SCRIPT_DIR/apps/_profile.sh"; charger_profil_app "$SCRIPT_DIR/apps" "$APP_FORCE" >/dev/null 2>&1 && printf '%s' "$APP_NAME") || ban_app=""
-        if [[ -n "$ban_app" ]]; then APP_NAME="$ban_app"; fi
-    fi
     ban_lot=""
     if ! lot_frais "${NGINX_TOOLS_BATCH_CACHE:-}" "$BAN_IP"; then
         unset NGINX_TOOLS_BATCH_CACHE
@@ -4052,9 +4066,13 @@ investigate_and_propose() {
     # and was proposed for a lift as "a robot that reads fast".
     local sweep_n=0 sweep_urls=0 sweep_var=0 sweep_loc=0 sweep_chemin="" sweep_langs=""
     INV_SWEEP=0
-    read -r sweep_n sweep_var sweep_loc sweep_chemin sweep_langs sweep_urls <<< "$(printf '%s\n' "$urls" | tr '\001' '\n' | awk '
+    # 2.210: the images, the files and the calls of the back office are not pages to enumerate: 69 sizes of the background image of one survey
+    # made a "systematic sweep" of the work of a webmaster (same rule as the burst: STATIC_RE).
+    read -r sweep_n sweep_var sweep_loc sweep_chemin sweep_langs sweep_urls <<< "$(printf '%s\n' "$urls" | tr '\001' '\n' | STATIC_RE="$STATIC_RE" awk '
+        BEGIN { sr = ENVIRON["STATIC_RE"] }
         NF >= 2 { u = $2; loc = ""
             if (match(u, /^\/[a-z][a-z](_[A-Z][A-Z])?(\/|$)/)) { loc = substr(u, 2, RLENGTH - 1); sub(/\/$/, "", loc); u = "/" substr(u, RLENGTH + 1) }
+            if (u ~ sr) next
             q = index(u, "?"); path = q ? substr(u, 1, q - 1) : u
             n++; d += ($4 ~ /^\([0-9]/ ? substr($4, 2) + 0 : 1)      # 2.189: d = different full URLs (shown); n = lines of the list (decision, unchanged)
             if (loc == "") base[path] = 1
@@ -4240,7 +4258,7 @@ investigate_and_propose() {
     if [[ "${APP_NAME:-odoo}" != "odoo" ]]; then
         n_bo=0                                # 2.182: /web/dataset, /mail/, /bus/ are calls of the Odoo back office
     elif [[ -n "$logins" ]]; then
-        echo "      ${C_GREEN}[i] Connectée à Odoo avec un compte (journal, 100 jours) :${C_RESET}"
+        echo "      ${C_GREEN}[i] Connectée à Odoo avec un compte (journal et sessions, 100 jours) :${C_RESET}"
         printf '%s\n' "$logins" | sed 's/^/            /'
     elif [[ -n "$LOGINS_TABLE" ]]; then       # 2.91: the reliable answer to "which logged-in user already used this address"
         echo "      [i] Aucun compte Odoo ne s'est connecté DEPUIS cette adresse (journal d'Odoo, 100 jours, $(printf '%s\n' "$LOGINS_TABLE" | grep -c .) connexions lues)."
@@ -4253,7 +4271,9 @@ investigate_and_propose() {
     local n_session=0
     if [[ -n "$INVESTIGATE_IP" && "${APP_NAME:-odoo}" == "odoo" ]]; then       # 2.182: the accounts are read in the database of Odoo
         n_session=$(printf '%s\n' "$urls" | tr '\001' '\n' | awk '$2 ~ /^(\/[a-z][a-z](_[A-Z][A-Z])?)?\/(web(\/(login|session|dataset|action|webclient|signup|reset_password)|[?#]|$)|odoo([\/?#]|$)|my([\/?#]|$)|mail\/|discuss\/|bus\/|websocket|longpolling)/ { s += $1 } END { print s + 0 }') || n_session=0
-        if (( n_session > 0 )); then
+        if [[ -n "$logins" ]]; then
+            :                              # 2.210: the account is known: no list of the members active at the same time
+        elif (( n_session > 0 )); then
             comptes_bd_ip "$ip"
         else
             echo "      [i] Comptes Odoo actifs pendant ces requêtes : non recherchés (aucune page de connexion, de compte client ni du back-office demandée :"
