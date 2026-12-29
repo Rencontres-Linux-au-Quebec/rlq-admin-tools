@@ -1,30 +1,26 @@
+# Fichier de configuration d'odoo-sql-maint.sh (toutes les clés, en commentaire = valeur par défaut). Enlever le # d'une ligne pour changer sa valeur.
+# Fichiers lus dans cet ordre (le dernier l'emporte) : /etc/default/odoo-sql-maint.conf, puis ~/.odoo-sql-maint.conf ; la ligne de commande l'emporte sur les deux.
+# Aucun mot de passe ici : utiliser ~/.pgpass (chmod 600). Utile seulement sur un serveur qui a une base d'Odoo.
 
-# Menu program (dialog) / Programme du menu (dialog)
-DIALOG_BIN=dialog
+# --- Réglages (ordre alphabétique) ---
+# Programme du menu
+#DIALOG_BIN=dialog
+# Dossier des exports de --export-drop-table (créé avec les droits 700)
+#EXPORT_DIR=/var/backups/odoo-sql-maint
+# Journal de chaque exécution (vide : aucun journal)
+#LOG_FILE=
+# Base de données d'Odoo (--database), ex. odoo_dev. Vide : détectée, avec confirmation
+#PG_DATABASE=
+# Serveur PostgreSQL : un nom (localhost : un mot de passe est en général demandé) ou le dossier du socket local (/var/run/postgresql)
+#PG_HOST=localhost
+# Port de PostgreSQL
+#PG_PORT=5432
+# Rôle PostgreSQL
+#PG_USER=odoo
+# Une requête qui efface ou modifie, sur une base dont le nom correspond à cette expression régulière, demande --yes
+#PROD_PATTERN=prod
+# Langue des messages (--language) : fr, en ou auto (suivre app-default.conf, puis LANG)
+#UI_LANG=auto
 
-# Folder of the exports made by --export-drop-table (created with mode 700) / Dossier des exports de --export-drop-table (cree en mode 700)
-EXPORT_DIR=/var/backups/odoo-sql-maint
-
-# Audit log of every run (empty = disabled) / Journal d'audit (vide = desactive)
-LOG_FILE=
-# odoo-sql-maint configuration / configuration d'odoo-sql-maint
-#
-# Read at each start. Command-line options override this file.
-# Lu a chaque lancement. Les options de la ligne de commande ont priorite.
-#
-# Passwords are NOT stored here: use ~/.pgpass (chmod 600).
-# Les mots de passe ne sont PAS ici : utilisez ~/.pgpass (chmod 600).
-
-# Target database (required). Example: odoo_dev / Base cible (obligatoire). Exemple : odoo_dev
-PG_DATABASE=
-
-PG_HOST=localhost
-PG_PORT=5432
-PG_USER=odoo
-
-# Destructive runs on database names matching this regex need --yes
-# Execution destructive sur une base dont le nom correspond a cette regex : --yes requis
-PROD_PATTERN=prod
-
-# Interface language: fr or en (empty = from LANG) / Langue : fr ou en (vide = selon LANG)
-UI_LANG=
+# --- Options de la ligne de commande SEULEMENT (odoo-sql-maint.sh --help donne le détail) ---
+#   --changelog, --config, --config-merge, --dry-run, --export-drop-table, --list, --run, --since, --until, --verbose, --version, --yes

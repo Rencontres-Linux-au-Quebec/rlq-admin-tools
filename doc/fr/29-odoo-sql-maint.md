@@ -26,7 +26,7 @@ odoo-sql-maint.sh --database ma_base              # ouvre le menu sur cette base
 odoo-sql-maint.sh --run connection-test           # une requête sans menu (lecture seule)
 ```
 
-La première exécution crée le fichier de configuration personnel (`~/.odoo-sql-maint.conf`) : renseignez `PG_DATABASE` avant tout usage.
+La première exécution crée le fichier de configuration personnel (`~/.odoo-sql-maint.conf`), où toutes les clés sont en commentaire (valeurs par défaut) : enlever le `#` pour changer une valeur.
 
 ## Requêtes disponibles
 

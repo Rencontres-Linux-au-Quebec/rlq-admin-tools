@@ -24,7 +24,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.17.20261229.123758"
+__version__="1.18.20261229.182057"
 
 set -u
 set -o pipefail
@@ -480,47 +480,23 @@ load_config_file() {  # load_config_file PATH
   CONFIG_FILES_READ+=("$file")
 }
 
-# Commented configuration template, written when no configuration file exists.
+# Commented configuration template, written when no configuration file exists: doc/LANG/odoo-sql-maint.conf.example (1.18: the same one as
+# --config-merge). The language: --language, the common file, then the environment. Fails when the template is missing: nothing is written.
 print_config_template() {
-  cat <<'TEMPLATE'
-# odoo-sql-maint configuration / configuration d'odoo-sql-maint
-#
-# Read at each start. Command-line options override this file.
-# Lu a chaque lancement. Les options de la ligne de commande ont priorite.
-#
-# Passwords are NOT stored here: use ~/.pgpass (chmod 600).
-# Les mots de passe ne sont PAS ici : utilisez ~/.pgpass (chmod 600).
-
-# Target database (required). Example: odoo_dev / Base cible (obligatoire). Exemple : odoo_dev
-PG_DATABASE=
-
-PG_HOST=localhost
-PG_PORT=5432
-PG_USER=odoo
-
-# Audit log of every run (empty = disabled) / Journal d'audit (vide = desactive)
-LOG_FILE=
-
-# Destructive runs on database names matching this regex need --yes
-# Execution destructive sur une base dont le nom correspond a cette regex : --yes requis
-PROD_PATTERN=prod
-
-# Interface language: fr or en (empty = from LANG) / Langue : fr ou en (vide = selon LANG)
-UI_LANG=
-
-# Menu program (dialog) / Programme du menu (dialog)
-DIALOG_BIN=dialog
-
-# Folder of the exports made by --export-drop-table (created with mode 700) / Dossier des exports de --export-drop-table (cree en mode 700)
-EXPORT_DIR=/var/backups/odoo-sql-maint
-TEMPLATE
+  local lang="${CLI_LANG:-$UI_LANG}"
+  if [[ -z "$lang" ]]; then
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}" in en*) lang=en ;; *) lang=fr ;; esac
+  fi
+  [[ "$lang" == fr ]] || lang=en
+  cat -- "$SCRIPT_DIR/doc/$lang/odoo-sql-maint.conf.example"
 }
 
 # write_config_template PATH: create PATH (and its folder) with mode 600, never overwrite.
 write_config_template() {
   local file="$1" dir
   dir="$(dirname -- "$file")"
-  if ! mkdir -p -- "$dir" 2>/dev/null || ! (umask 077; print_config_template > "$file") 2>/dev/null; then
+  local text
+  if ! text="$(print_config_template 2>/dev/null)" || ! mkdir -p -- "$dir" 2>/dev/null || ! (umask 077; printf '%s\n' "$text" > "$file") 2>/dev/null; then
     printf '%s\n' "$(t config_create_fail "$file")" >&2
     return 1
   fi
