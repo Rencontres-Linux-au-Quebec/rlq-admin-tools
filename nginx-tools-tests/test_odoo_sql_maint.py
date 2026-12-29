@@ -5,6 +5,7 @@ ENVIRONNEMENT = "commun"
 import glob
 import os
 import pwd
+import re
 import shutil
 import subprocess
 import tempfile
@@ -233,6 +234,28 @@ class AvecPostgreSQL(unittest.TestCase):
         self.assertEqual(self.psql("testdb", "SELECT string_agg(id || ':' || active, ',' ORDER BY id) FROM ir_cron"), "1:false,2:false,3:true")
         rc, out = lancer("--run", "backup-crons-enable", "--yes", conf=self.conf)
         self.assertEqual(self.psql("testdb", "SELECT string_agg(id || ':' || active, ',' ORDER BY id) FROM ir_cron"), "1:true,2:true,3:true")
+
+
+
+class Template(unittest.TestCase):
+    """1.18: the template: header first, every key as a comment, one language per file; the file made at the first run is this template."""
+    KEYS = ["DIALOG_BIN", "EXPORT_DIR", "LOG_FILE", "PG_DATABASE", "PG_HOST", "PG_PORT", "PG_USER", "PROD_PATTERN", "UI_LANG"]
+
+    def test_every_key_is_a_comment(self):
+        root = os.path.dirname(os.path.abspath(PROG))
+        for lang, first in (("fr", "# Fichier de configuration"), ("en", "# Configuration file")):
+            with self.subTest(lang=lang), tempfile.TemporaryDirectory(prefix="test-rlq-") as d:
+                with open(os.path.join(root, "doc", lang, "odoo-sql-maint.conf.example"), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertTrue(text.startswith(first), text[:80])
+                self.assertEqual([line for line in text.splitlines() if line.strip() and not line.startswith("#")], [])
+                self.assertEqual([line[1:].split("=")[0] for line in text.splitlines() if re.match(r"#[A-Z_]+=", line)], self.KEYS)
+                made = os.path.join(d, "new.conf")
+                rc, out = lancer("--language", lang, "--list", conf=made)
+                self.assertEqual(rc, 0, out)
+                with open(made, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), text)
+                self.assertEqual(os.stat(made).st_mode & 0o777, 0o600)
 
 
 if __name__ == "__main__":

@@ -2326,6 +2326,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.18.20261229.182057 - Default configuration: in order, in one language, every key as a comment
+
+- Title: Default configuration: in order, in one language, every key as a comment.
+- Reason for the request: the file made by rlq.sh --config-merge on the Proxmox host is not good (header in the middle), and PG_HOST comes from nowhere.
+- Changes: doc/fr and doc/en odoo-sql-maint.conf.example written again; print_config_template() reads them (the copy inside the program is removed); doc/conf-history; test_odoo_sql_maint.py (Template).
+- Bugs fixed: symptom: the header of the file came after three keys, and PG_HOST=localhost was active. Diagnosis: the blocks of the template had been sorted by key, and the header moved with the block of PG_DATABASE; the keys were active, so a line added by hand gave a key written twice, which --config-merge refuses. Fix: header first, keys as comments.
+- Safeguards and edge cases: the default values do not change. A value already active in an existing file is kept by --config-merge, even when it is the default one. Template missing: nothing is written, the program goes on with its default values.
+- Checks performed: test_odoo_sql_maint, test_cles_modeles, test_config_defaut, test_config_commune, test_config_order, test_conventions; merge of the file of the Proxmox host; ShellCheck 0.11.0.
+- Action required: on a host without Odoo, delete /etc/default/odoo-sql-maint.conf when it was never changed.
+
 ### 1.17.20261229.123758 - Traces of an attack in a chosen period, without the limit of 200 rows
 
 - Title: Traces of an attack in a chosen period, without the limit of 200 rows.
