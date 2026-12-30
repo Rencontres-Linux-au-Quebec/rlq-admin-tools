@@ -7490,6 +7490,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-config-sync.py
 
+### 1.6.20261229.192154 - Files whose comments alone differ have the same settings
+
+- Title: Files whose comments alone differ have the same settings.
+- Reason for the request: app-default.conf of the guest was shown as "different" although its settings are those of the host.
+- Changes: settings_lines(), plan_file(); lang/pve-config-sync.fr.po; doc/fr and doc/en 22-pve-config-sync.md; test_pve_config_sync.py.
+- Bugs fixed: symptom: [i] "differs", with a diff that shows only the comment "file created automatically on...". Diagnosis: the whole text was compared. Fix: the lines that are only a comment and the blank lines do not count.
+- Safeguards and edge cases: a value, an address or its end-of-line comment that differs is still shown; --force still replaces the file.
+- Checks performed: test_pve_config_sync, test_i18n, test_docs.
+- Action required: none.
+
 ### 1.5.20261228.231628 - Old files of the guests kept in /etc/default/old-cfg
 
 - Title: Old files of the guests kept in /etc/default/old-cfg.

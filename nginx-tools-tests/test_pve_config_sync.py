@@ -142,6 +142,27 @@ class PveConfigSync(EnvTest):
         self.assertEqual(code, 0, out)
         self.assertEqual(open(self.guest("105", "app-default.conf"), encoding="utf-8").read(), "LANGUAGE=fr\nTHEME=1\n")
 
+    def test_only_comments_differ(self):
+        """1.6: the line "file created on..." of the guest is not a difference of settings; a value that differs still is; --force still replaces."""
+        self.host("app-default.conf", "# All the options\n#LANGUAGE=auto\nTHEME=1\n")
+        os.makedirs(os.path.dirname(self.guest("105", "x")))
+        path = self.guest("105", "app-default.conf")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# File created on 2026-10-21\n\n# All the options\n#LANGUAGE=auto\nTHEME=1\n")
+        args = ("--files", "app-default.conf", "--guests", "105", "--diff", "--check")
+        code, out = self.run_sync(*args)
+        self.assertEqual(code, 0, out)
+        self.assertIn("same settings (only comments differ)", out)
+        self.assertNotIn("File created on", out)
+        code, out = self.run_sync(*args, "--force")
+        self.assertEqual(code, 1, out)
+        self.assertIn("will be REPLACED", out)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("THEME=2\n")
+        code, out = self.run_sync(*args)
+        self.assertIn("local values kept", out)
+        self.assertIn("-THEME=2", out)
+
     def test_without_terminal_nothing_written_without_yes(self):
         self.host("app-default.conf", "THEME=1\n")
         code, out = self.run_sync("--files", "app-default.conf", "--guests", "105")

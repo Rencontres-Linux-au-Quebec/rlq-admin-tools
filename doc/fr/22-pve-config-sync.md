@@ -19,7 +19,7 @@ Envoie les fichiers de configuration communs de `/etc/default` de l'**hôte Prox
 - Un fichier qui **existe** est **fusionné** : les entrées de l'hôte que l'invité n'a pas sont ajoutées à la fin. Une ligne `CLÉ=valeur` est comparée par sa clé ; une ligne d'une liste (par exemple une adresse de confiance) par son adresse. Les valeurs de l'invité sont gardées : nom de la base, réglages locaux.
 - `--force` remplace plutôt le fichier de l'invité par celui de l'hôte.
 
-Chaque fichier modifié est d'abord copié dans l'invité en `/etc/default/old-cfg/FICHIER.bak-AAAAMMJJ-HHMMSS`, et chaque changement est noté dans un historique (`--history`). Les conteneurs sont joints par `pct exec`, les VM par l'agent invité QEMU. Les invités arrêtés, les modèles et les VM Windows sont laissés de côté, avec la raison.
+Un fichier dont seuls les commentaires diffèrent est affiché `[OK]` (« mêmes réglages ») et n'est pas touché. Chaque fichier modifié est d'abord copié dans l'invité en `/etc/default/old-cfg/FICHIER.bak-AAAAMMJJ-HHMMSS`, et chaque changement est noté dans un historique (`--history`). Les conteneurs sont joints par `pct exec`, les VM par l'agent invité QEMU. Les invités arrêtés, les modèles et les VM Windows sont laissés de côté, avec la raison.
 
 Quand la liste blanche, les lieux, les robots ou la liste des CMS ont changé dans un invité, la commande `APPLY_COMMAND` (par défaut `nginx-hardening.sh --update --yes`) y est lancée pour que nginx et fail2ban les prennent en compte. `--no-apply` l'évite.
 

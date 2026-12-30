@@ -39,7 +39,7 @@ import signal
 import socket
 import sys
 
-__version__ = "1.5.20261228.231628"
+__version__ = "1.6.20261229.192154"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -175,6 +175,11 @@ def stricter(host_mode, guest_mode):
     return f"{h & g:o}" if h & 0o077 != g & 0o077 else f"{g:o}"
 
 
+def settings_lines(text):
+    """1.6: the lines that count: without the blank lines and the lines that are only a comment (a commented key is a default value)."""
+    return [line.strip() for line in text.splitlines() if entry_id(line)]
+
+
 def plan_file(name, host_text, host_mode, state, guest_text, guest_mode, force):
     """(action, detail, new text, mode). Actions: same, install, merge, replace, local, error."""
     if state == "error":
@@ -185,6 +190,8 @@ def plan_file(name, host_text, host_mode, state, guest_text, guest_mode, force):
         return "same", "identical", None, ""
     if force:
         return "replace", "differs: will be REPLACED by the file of the host (--force; the old one kept as .bak)", host_text, stricter(host_mode, guest_mode)
+    if settings_lines(guest_text) == settings_lines(host_text):
+        return "same", "same settings (only comments differ)", None, ""
     lines = missing_lines(host_text, guest_text)
     if lines:
         return "merge", f"{len(lines)} entries of the host missing: will be added at the end (local values kept)", lines, stricter(host_mode, guest_mode)
