@@ -588,6 +588,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.28.20261229.213714 - --first-setup: every step of a new BigBlueButton server
+
+- Title: --first-setup: every step of a new BigBlueButton server.
+- Reason for the request: request of 2026-12-29: an option for a new BigBlueButton server, and the list of the commands to run after the git clone so that everything works (services, timers).
+- Changes: option --first-setup; FIRST_SETUP_STEPS, first_setup_commands(), first_setup_done(), first_setup_label(), first_setup_white_list(), first_setup_after(), cmd_first_setup() (new). Ten steps: PATH, completions, configuration, white list, system, nginx, CrowdSec list, ufw hook, lift of the expired bans, hourly monitoring. New pages doc/fr/40-bbb-first-setup.md and doc/en/40-bbb-first-setup.md. Files: rlq.sh, doc, completions, nginx-tools-tests/test_rlq_first_setup.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: refused when BigBlueButton is not installed. Without root or without a terminal: the commands are shown, nothing is run. One question for each step (n: skip, q: stop). A step already done is skipped, so it can be run again. The result is checked on the machine, not from the exit code of the program. The address of the administrator goes into the white list before anything that bans. The firewall stays ufw.
+- Checks performed: 4 new tests, two of them on a real pseudo-terminal with replaced programs; test_rlq_applicable, test_conventions, test_docs, test_completions, test_saisie_terminal, test_i18n; ShellCheck 0.11.0. Not run on a new server.
+- Action required: none.
+
 ### 1.27.20261229.190616 - --applicable in alphabetical order
 
 - Title: --applicable in alphabetical order.

@@ -5,6 +5,7 @@ _arguments -s \
   '--changelog[show the change log of this script]' \
   '--config-merge[rlq.sh has no configuration of its own - --config-merge of every program of the repository that has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it writes, and w]' \
   '--fetch[update /opt/rlq-admin-tools to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)]' \
+  '--first-setup[a new BigBlueButton server, after the git clone - shows the steps (configuration, hardening, bans, timers), then runs those that remain, one question for each (root, on a terminal; otherwise shows the]' \
   '--force[with --fetch - also when the repository holds local changes (they are lost)]' \
   '--install[add /opt/rlq-admin-tools to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)]' \
   '--install-completions[copy the bash completion files to /etc/bash_completion.d and the zsh ones to the zsh site-functions folder (root; files made by completions/make-completions.py)]' \
