@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.33.20261230.105350"
+SCRIPT_VERSION="1.35.20261230.174250"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -280,6 +280,7 @@ APPLICABLE_TABLE=(
     "pve-dashboard.py|proxmox"
     "glances-events.py|proxmox"
     "host-perf-audit.py|proxmox"
+    "convert-img.sh|linux"
     "system-hardening.sh|linux"
     "sync-crowdsec-blocklist.sh|linux"
 )

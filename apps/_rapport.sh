@@ -28,7 +28,8 @@ rapport_si_demande() {
     done
     if (( ! demande )) || (( court )) || [[ -n "${REPORT_ERR_ENFANT:-}" ]]; then return 0; fi
     if ! command -v python3 >/dev/null 2>&1 || [[ ! -r "$dossier/apps/_rapport.py" ]]; then
-        echo "--report-err indisponible : python3 ou $dossier/apps/_rapport.py introuvable — exécution normale." >&2
+        if [[ "${NGINX_TOOLS_I18N_LANGUE:-fr}" == en* ]]; then echo "--report-err unavailable: python3 or $dossier/apps/_rapport.py not found - normal run." >&2
+        else echo "--report-err indisponible : python3 ou $dossier/apps/_rapport.py introuvable — exécution normale." >&2; fi
         return 0
     fi
     tmp=$(mktemp "${TMPDIR:-/tmp}/report-err.XXXXXX") || return 0
@@ -42,7 +43,7 @@ rapport_si_demande() {
     if (( ${#restant[@]} > 0 )); then commande+=" ${restant[*]}"; fi
     python3 "$dossier/apps/_rapport.py" --programme "$(basename "$script")" --programme-version "$version" \
         --commande "$commande" --code "$code" --duree "$((SECONDS - debut))" --shell "bash ${BASH_VERSION%%(*}" \
-        --dossier "$dossier" --sortie "$tmp" || true
+        --dossier "$dossier" --lang "${NGINX_TOOLS_I18N_LANGUE:-fr}" --sortie "$tmp" || true
     rm -f "$tmp"
     exit "$code"
 }

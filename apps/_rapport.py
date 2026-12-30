@@ -31,7 +31,7 @@ import sys
 import time
 import traceback
 
-__version__ = "1.15.20261230.132811"
+__version__ = "1.16.20261230.174249"
 
 # Programs of the suite whose version is read (detects an incomplete deployment: files of different ages).
 FICHIERS_SUITE = ["nginx-hardening.sh", "nginx-log-audit.sh", "sync-crowdsec-blocklist.sh", "odoo-backup.sh",
@@ -59,7 +59,7 @@ ECHEC_LIGNE = re.compile(
 TAG_ATTN = re.compile(r"\[(?:ATTN|WARN|WARNING|INSTABLE|IGNORÉ)\]|^\s*(?:ATTENTION|WARNING)\b|^\s*⚠|^\s*VERDICT\s*:.*NON vérifié")
 TAG_SKIP = re.compile(r"\[SKIP\]")
 RECO_RE = re.compile(r"^\s*\d+\.\s+\[(HAUTE|MOYENNE|FAIBLE)\]")
-CONTEXTE_RE = re.compile(r"^\s*(?:Application\s*:|Configuration lue\s*:|Options\s*:|Sommaire\s+—)")
+CONTEXTE_RE = re.compile(r"^\s*(?:Application\s*:|Configuration lue\s*:|Configuration read\s*:|Options\s*:|Sommaire\s+—)")
 TRACEBACK = "Traceback (most recent call last):"
 DEJA_NUMEROTE = re.compile(r"^\d+\.\s+")       # "1. [MOYENNE] ...": program number, replaced by that of the report
 
@@ -204,8 +204,11 @@ def systeme(shell=None):
             "date": datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")}
 
 
-def construire_rapport(programme, version, commande, sortie, code, duree, dossier, shell=None, info=None):
-    """Le bloc de rapport (texte). `info` (dict de systeme()) peut être fourni — les tests le fixent."""
+def construire_rapport(programme, version, commande, sortie, code, duree, dossier, shell=None, info=None, lang="fr"):
+    """The report block (text), in French or in English (lang). `info` (dict of systeme()) can be given: the tests set it."""
+    def t(fr, en):
+        return en if lang.startswith("en") else fr
+
     lignes = nettoyer(sortie).splitlines()
     classes = classer(lignes)
     info = info or systeme(shell)
@@ -213,45 +216,50 @@ def construire_rapport(programme, version, commande, sortie, code, duree, dossie
     nom_hote = info["hote"] + (f" ({info['fqdn']})" if info["fqdn"] and info["fqdn"] != info["hote"] else "")
     n_echecs = len(classes["echecs"]) + len(classes["tracebacks"])
     n_attn, n_reco = len(classes["avertissements"]), len(classes["recommandations"])
-    r = ["=" * 18 + " RAPPORT D'ERREURS (--report-err) — copier de cette ligne jusqu'à la dernière " + "=" * 18,
-         f"Programme : {programme} v{version} — commande : {masquer(commande)}",
-         f"Serveur   : {nom_hote} — {info['os']} — noyau {info['noyau']} — utilisateur {info['utilisateur']}"
-         + (f" — {info['shell']}" if info["shell"] else "") + f" — Python {info['python']}",
-         f"Exécution : {info['date']} — durée {duree} s — code de sortie {code}" + (" (ÉCHEC)" if code else "")]
+    r = ["=" * 18 + t(" RAPPORT D'ERREURS (--report-err) — copier de cette ligne jusqu'à la dernière ", " ERROR REPORT (--report-err) - copy from this line to the last one ") + "=" * 18,
+         t(f"Programme : {programme} v{version} — commande : {masquer(commande)}", f"Program   : {programme} v{version} - command: {masquer(commande)}"),
+         t(f"Serveur   : {nom_hote} — {info['os']} — noyau {info['noyau']} — utilisateur {info['utilisateur']}"
+           + (f" — {info['shell']}" if info["shell"] else "") + f" — Python {info['python']}",
+           f"Server    : {nom_hote} - {info['os']} - kernel {info['noyau']} - user {info['utilisateur']}"
+           + (f" - {info['shell']}" if info["shell"] else "") + f" - Python {info['python']}"),
+         t(f"Exécution : {info['date']} — durée {duree} s — code de sortie {code}" + (" (ÉCHEC)" if code else ""),
+           f"Run       : {info['date']} - duration {duree} s - exit code {code}" + (" (FAILURE)" if code else ""))]
     for i, ligne in enumerate(contexte_dans_sortie(lignes)):
-        r.append(("Contexte  : " if i == 0 else "            ") + ligne)
+        r.append((t("Contexte  : ", "Context   : ") if i == 0 else "            ") + ligne)
     if presentes:
-        r.append("Suite     : " + " · ".join(presentes) + (f" — ABSENTS : {', '.join(absentes)}" if absentes else ""))
-    r.append(f"Bilan     : {n_echecs} échecs, {n_attn} avertissements, {n_reco} recommandations à traiter"
-             + (f", {len(classes['ignores'])} vérifications ignorées" if classes["ignores"] else "")
-             + f" — sortie de {len(lignes)} lignes")
+        r.append("Suite     : " + " · ".join(presentes) + (t(" — ABSENTS : ", " - MISSING: ") + ", ".join(absentes) if absentes else ""))
+    r.append(t(f"Bilan     : {n_echecs} échecs, {n_attn} avertissements, {n_reco} recommandations à traiter",
+               f"Summary   : {n_echecs} failures, {n_attn} warnings, {n_reco} recommendations to handle")
+             + (t(f", {len(classes['ignores'])} vérifications ignorées", f", {len(classes['ignores'])} checks skipped") if classes["ignores"] else "")
+             + t(f" — sortie de {len(lignes)} lignes", f" - output of {len(lignes)} lines"))
     r.append("-" * 118)
 
     def section(titre, elements):
         if not elements:
             return
-        r.append(f"{titre} ({len(elements)}) :")
+        r.append(f"{titre} ({len(elements)})" + t(" :", ":"))
         for n, element in enumerate(elements[:MAX_ELEMENTS], 1):
             # Element already numbered by the program ("1. [MOYENNE] ..."): its number is removed ("1. 1." before 1.1).
             premiere = DEJA_NUMEROTE.sub("", element[0].strip())
             r.append(f"  {n}. {premiere}")
             r.extend(f"       {x.strip()}" for x in element[1:])
         if len(elements) > MAX_ELEMENTS:
-            r.append(f"  … et {len(elements) - MAX_ELEMENTS} autres, non listés")
+            r.append(t(f"  … et {len(elements) - MAX_ELEMENTS} autres, non listés", f"  ... and {len(elements) - MAX_ELEMENTS} more, not listed"))
 
-    section("ÉCHECS", classes["echecs"])
-    section("ERREURS PYTHON (trace d'appels)", classes["tracebacks"])
-    section("AVERTISSEMENTS", classes["avertissements"])
-    section("RECOMMANDATIONS HAUTE / MOYENNE", classes["recommandations"])
+    section(t("ÉCHECS", "FAILURES"), classes["echecs"])
+    section(t("ERREURS PYTHON (trace d'appels)", "PYTHON ERRORS (traceback)"), classes["tracebacks"])
+    section(t("AVERTISSEMENTS", "WARNINGS"), classes["avertissements"])
+    section(t("RECOMMANDATIONS HAUTE / MOYENNE", "HIGH / MEDIUM RECOMMENDATIONS"), classes["recommandations"])
     if classes["ignores"]:
-        r.append(f"VÉRIFICATIONS IGNORÉES ({len(classes['ignores'])}) : " + " | ".join(x[0].strip() for x in classes["ignores"][:5]))
+        r.append(t(f"VÉRIFICATIONS IGNORÉES ({len(classes['ignores'])}) : ", f"CHECKS SKIPPED ({len(classes['ignores'])}): ") + " | ".join(x[0].strip() for x in classes["ignores"][:5]))
     if not (n_echecs or n_attn or n_reco):
         if code:
-            r.append(f"Code de sortie {code} sans message d'échec reconnu — dernières lignes de la sortie :")
+            r.append(t(f"Code de sortie {code} sans message d'échec reconnu — dernières lignes de la sortie :",
+                       f"Exit code {code} without a known failure message - last lines of the output:"))
             r.extend("  " + _tronquer(x, LONGUEUR_LIGNE) for x in lignes[-12:])
         else:
-            r.append("Aucun échec ni avertissement détecté.")
-    r.append("=" * 38 + " FIN DU RAPPORT " + "=" * 38)
+            r.append(t("Aucun échec ni avertissement détecté.", "No failure nor warning found."))
+    r.append("=" * 38 + t(" FIN DU RAPPORT ", " END OF THE REPORT ") + "=" * 38)
     return "\n".join(r)
 
 
@@ -356,6 +364,7 @@ def main(argv=None):
     p.add_argument("--commande", default="", help="Commande lancée (programme et arguments)")
     p.add_argument("--dossier", default="", help="Dossier des programmes (versions de la suite)")
     p.add_argument("--duree", type=int, default=0, help="Durée d'exécution en secondes")
+    p.add_argument("--lang", default="fr", help="Langue du rapport (fr ou en)")
     p.add_argument("--programme", default="", help="Nom du programme")
     p.add_argument("--programme-version", default="?", help="Version du programme")
     p.add_argument("--shell", default="", help="Interpréteur (ex. « bash 5.1.16 »)")
@@ -376,7 +385,7 @@ def main(argv=None):
         print(f"_rapport.py : sortie illisible ({e})", file=sys.stderr)
         return 1
     print(construire_rapport(args.programme or "?", args.programme_version, args.commande or args.programme, sortie, args.code,
-                             args.duree, args.dossier, shell=args.shell))
+                             args.duree, args.dossier, shell=args.shell, lang=args.lang))
     return 0
 
 

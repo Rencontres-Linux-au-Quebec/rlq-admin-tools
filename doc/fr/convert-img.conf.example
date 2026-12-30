@@ -1,0 +1,29 @@
+# convert-img.conf - configuration de convert-img.sh. Chaque clé est montrée avec sa valeur par défaut (en commentaire).
+# Lu dans /etc/default/convert-img.conf, puis dans ~/.convert-img.conf s'il existe (le dernier l'emporte).
+# La ligne de commande est prioritaire. Clés principales : FORMAT (jpg ou png), QUALITY (JPEG) et OUTPUT_FOLDER.
+
+# yes : remplace les images déjà présentes (--force)
+#FORCE=no
+# Format des images (--format) : jpg ou png (png : aucune perte, mais des fichiers beaucoup plus gros)
+#FORMAT=jpg
+# Photos converties en même temps (--jobs) : 0 = une par processeur
+#JOBS=0
+# Langue des messages (--lang) : en, fr ou auto (auto : LC_ALL, puis LC_MESSAGES, puis LANG)
+#LANGUAGE=auto
+# Dossier des images, avec les mêmes sous-dossiers (--output-dir) ; vide : à côté des originaux
+#OUTPUT_FOLDER=
+# Qualité du JPEG (--quality), de 1 à 100
+#QUALITY=95
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# yes : affiche chaque commande de conversion lancée (-v, --verbose)
+#VERBOSE=no
+
+# --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : pas de clé ici) ---
+#   --changelog  affiche le journal des modifications de ce programme, puis quitte
+#   -c, --config FICHIER  ce fichier de configuration seul
+#   --config-merge  réécrit le fichier de configuration d'après la nouvelle configuration par défaut en gardant les valeurs, puis quitte
+#   --dry-run  montre ce qui serait converti, n'écrit rien
+#   --menu  menu interactif des opérations courantes
+#   --report-err  rapport d'erreurs à copier-coller à la fin
+#   --version  affiche la version, puis quitte
