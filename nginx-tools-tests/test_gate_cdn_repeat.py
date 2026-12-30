@@ -110,6 +110,36 @@ class GateCdn(Gate):
         self.assertTrue(self.banned(IP))
 
 
+class AdviceCdn(Gate):
+    """2.212: the investigation (section [10] of the report, --investigate) recommends no ban for a CDN node (104.28.220.174, 2026-12-30)."""
+    def investigate(self, ip, *more):
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", ip, "--no-prompt", *more])
+        self.assertEqual(rc, 0, err)
+        return out
+
+    def test_no_ban_recommended_for_a_cdn(self):
+        self.probes(WARP, 95)
+        self.probes(IP, 95)
+        out = self.investigate(WARP)
+        self.assertRegex(out, r"Score [3-7]/7 - adresse d'un CDN \(cloudflare\) : plusieurs visiteurs derrière elle, pas de bannissement proposé")
+        self.assertNotIn("bannissement recommandé", out)
+        self.assertIn("address of a CDN (cloudflare): many visitors behind it, no ban proposed", self.investigate(WARP, "--lang", "en"))
+        out = self.investigate(IP)                                            # the same requests from an ordinary address: as before
+        self.assertRegex(out, r"Score [3-7]/7 : bannissement recommandé")
+        self.assertNotIn("adresse d'un CDN", out)
+
+    def test_no_ban_recommended_after_a_sweep_by_the_address_of_the_server(self):
+        self.probes(WARP, 60, "odoo-catchall-444.log", "/dir{i}/.env", 444)
+        out = self.investigate(WARP)
+        self.assertRegex(out, r"Score [3-7]/7 - adresse d'un CDN \(cloudflare\)")
+        self.assertNotIn("bannissement recommandé", out)
+
+    def test_forged_name_is_still_recommended(self):
+        self.name(IP, "node.cloudflare.com", False)
+        self.probes(IP, 95)
+        self.assertRegex(self.investigate(IP), r"Score [3-7]/7 : bannissement recommandé")
+
+
 class GateRepeat(Gate):
     """A few requests: refused (score below 3). The mock "host" counts the investigations: the short refusal asks no DNS."""
     def setUp(self):

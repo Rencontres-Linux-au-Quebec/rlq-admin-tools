@@ -14444,6 +14444,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.212.20261230.101804 - No ban recommended for the address of a CDN
+
+- **Title**: No ban recommended for the address of a CDN
+- **Reason for the request**: collection of 2026-12-30: on yuno, web-monitor.py recommended the ban of four addresses 104.28.x of Cloudflare (WARP, Private Relay of Apple), shared by many visitors, although the gate of `--ban` refuses them.
+- **Changes**: `investigate_and_propose()` and the investigation of an address seen by the catch-all sensor only: `cdn_noeud()` is called before the line "bannissement recommandé"; for a CDN the line is "Score N/7 - adresse d'un CDN (NAME) : plusieurs visiteurs derrière elle, pas de bannissement proposé.". The gate of `--ban` reads this line too. Files: `nginx-log-audit.sh`, `lang/nginx-log-audit.en.po`, `nginx-tools-tests/test_gate_cdn_repeat.py`.
+- **Bugs fixed**: symptom: a Cloudflare address in the bans to do (`web-monitor.py --ban-recommended`). Diagnosis: the CDN was checked by the gate and by the advice of `--investigate`, never before the recommendation that web-monitor.py reads. Fix: the same check, before the recommendation.
+- **Safeguards and edge cases**: the score and the signs are still displayed; the gate still refuses, with the reason "adresse d'un CDN" in gate-refusals.tsv; a forged reverse name does not protect; a rented server of Akamai (Linode) is not a CDN; a person can still ban with `--ban`, `--reason` and BANNIR.
+- **Checks**: bash -n, ShellCheck 0.11.0 and ruff without a finding; test_nginx_log_audit (230 tests), test_gate_cdn_repeat with 3 new tests, test_i18n, test_audit_webmasters, test_nginx_log_audit_yunohost, test_cdn_investigation, test_unban_*, test_sqli_unban, test_web_monitor_enquete and test_web_monitor_historique pass. In the session environment the link folder of the tests needed the real rm added after the guard of the session (no file of the repository changed); 4 subtests of test_sbin_ajoutes_a_la_fin_sans_masquer (test_conventions) fail there because of its nix PATH, for programs not touched here too. The complete run-all.sh was NOT run: to be run before the merge.
+- **Action required**: update the suite on the four guests. An address already in the list of recommended bans disappears at a next run of web-monitor.py; until then, answer no for 104.28.x.
+
 ### 2.211.20261229.110144 - Team signed in to Odoo on another server: never banned
 
 - **Title**: Team signed in to Odoo on another server: never banned
