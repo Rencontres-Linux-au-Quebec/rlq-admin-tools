@@ -598,6 +598,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.32.20261229.223402 - --first-setup: no more --update after each bbb-install.sh
+
+- Title: --first-setup: no more --update after each bbb-install.sh.
+- Reason for the request: request of 2026-12-29: the advice "nginx-hardening.sh --update (after each bbb-install.sh)" is useless since the block added to apply-config.sh.
+- Changes: first_setup_after(): with the block of nginx-hardening.sh in apply-config.sh, the advice is the check "rlq.sh --first-setup --check". Files: rlq.sh, doc (01-nginx-hardening.md, 39-bbb-upgrade.md, 40-first-setup.md), nginx-tools-tests/test_rlq_first_setup.py.
+- Bugs fixed: symptom: advice and page 39 asked for an --update that nothing needs. Diagnosis: they were written before nginx-hardening.sh 2.186 and never adapted. Correction: both changed.
+- Safeguards and edge cases: without the block (apply-config.sh missing, or --update never run with 2.186), the former advice stays. An HSTS line added by hand to haproxy.cfg is still erased by bbb-install.sh, and --update never put it back.
+- Checks performed: test_rlq_first_setup (both cases), test_conventions, test_docs; ShellCheck 0.11.0; the source of bbb-install.sh for 3.0 read: apply-config.sh is written only when missing, and bbb-conf --setip is run at the end. Not tried with a real bbb-install.sh.
+- Action required: none.
+
 ### 1.31.20261229.221716 - --install works with zsh too
 
 - Title: --install works with zsh too.

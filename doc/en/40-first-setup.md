@@ -74,7 +74,7 @@ sudo /opt/rlq-admin-tools/sync-crowdsec-blocklist.sh --status
 sudo /opt/rlq-admin-tools/web-monitor.py --dry-run
 ```
 
-Then hold a test meeting: microphone, camera and screen sharing. After each `bbb-install.sh`, run `nginx-hardening.sh --update` again (see [Upgrading BigBlueButton](39-bbb-upgrade.md)).
+Then hold a test meeting: microphone, camera and screen sharing. After each `bbb-install.sh`, check with `rlq.sh --first-setup --check` (see [Upgrading BigBlueButton](39-bbb-upgrade.md)).
 
 ## After, on the Proxmox host
 

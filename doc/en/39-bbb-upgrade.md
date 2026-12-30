@@ -1,6 +1,6 @@
 # Upgrading BigBlueButton
 
-In short: **run `nginx-hardening.sh --update` again after every `bbb-install.sh`**. The BigBlueButton (BBB) installer rewrites its own files and erases the settings we added to them.
+In short: **`nginx-hardening.sh --update` is no longer required after `bbb-install.sh`**. Since version 2.186, BigBlueButton (BBB) itself puts back our only setting written in one of its files. Just check with `rlq.sh --first-setup --check`, which says if something is to be run again.
 
 ## Procedure
 
@@ -20,11 +20,13 @@ As root, with no meeting in progress: the installer restarts BBB.
 
 3. **Upgrade BBB**, within the same series: `apt upgrade`, or `bbb-install.sh` with the same arguments as at installation (`-v jammy-300` for 3.0, `-v focal-270` for 2.7). Going from 2.7 to 3.0 requires another version of Ubuntu: it is a new installation.
 
-4. **After**: the same command. It shows what BBB changed, puts our settings back, then checks nginx, the API, the HTML5 client, the home page and `bbb-conf --check`.
+4. **After**: check.
 
     ```bash
-    /opt/rlq-admin-tools/nginx-hardening.sh --update
+    /opt/rlq-admin-tools/rlq.sh --first-setup --check
     ```
+
+    If the nginx step is `[ATTN]` (nginx files changed, for example by a new version of BBB), run `nginx-hardening.sh --update`: it shows what BBB changed, then checks nginx, the API, the HTML5 client, the home page and `bbb-conf --check`.
 
 5. **Keycloak not configured**: with the `-k` option, the installer recreates and starts it on every run. Without a configuration, it can restart in a loop.
 
@@ -44,14 +46,14 @@ As root, with no meeting in progress: the installer restarts BBB.
 | Security rules (hidden files, PHP, WordPress refused) | `/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx` | **Kept**: our own file, included by BBB |
 | Bans of the probes | `/etc/fail2ban/jail.d/` and `filter.d/` | **Kept** |
 | Rotation of the nginx logs | `/etc/logrotate.d/nginx` | **Kept**: file of the nginx package, checked on every run |
-| Access log written by blocks (`combined buffer=64k flush=10s`) | `/etc/nginx/sites-available/bigbluebutton` | **Erased**, put back by `--update` |
+| Access log written by blocks (`combined buffer=64k flush=10s`) | `/etc/nginx/sites-available/bigbluebutton` | **Erased, then put back by itself**: block in `/etc/bigbluebutton/bbb-conf/apply-config.sh`, which the installer keeps and runs |
 | HSTS added by hand | `/etc/haproxy/haproxy.cfg` | **Erased**, to be put back by hand only if step 10 reports it missing |
 
-Forgetting step 4 opens no hole: the security rules and the bans stay in place. Only the access log written by blocks is lost, so the disks are written to more often.
+Forgetting step 4 opens no hole: the security rules and the bans stay in place. To see that the log is written by blocks: `grep access_log /etc/nginx/sites-available/bigbluebutton` must show `buffer=`. If the block is not in `apply-config.sh`, one `--update` puts it there.
 
 ## Why this setting is not in a file of ours
 
-BBB declares the access log in its own `server` block. nginx cannot replace an `access_log` directive from another file at the same level: a second directive is added to the first one. Every request would then be written twice. The line of BBB must therefore be edited, and edited again after each installation.
+BBB declares the access log in its own `server` block. nginx cannot replace an `access_log` directive from another file at the same level: a second directive is added to the first one. Every request would then be written twice. The line of BBB must therefore be edited, and edited again after each installation: the block of `apply-config.sh` does it.
 
 ## HSTS
 
