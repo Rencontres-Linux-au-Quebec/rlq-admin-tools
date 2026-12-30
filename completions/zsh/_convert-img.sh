@@ -3,22 +3,25 @@
 _arguments -s \
   '--changelog[show the change log of this program]' \
   '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)]:WHEN:' \
+  '--combine[puts FOUR images in a single one - top left, top right, bottom left, bottom right (see --effect and --resize)]:NEW_IMAGE:' \
   '(-c --config)'{-c,--config}'[this configuration file ONLY (default - /etc/default/convert-img.conf, then ~/.convert-img.conf)]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values, then exit]' \
   '--date-name[new images named after the date of the picture, in lower case - IMG_2111.JPG -> 20260602_192728.img_2111.jpg (key DATE_NAME)]' \
   '--dry-run[show what would be converted, write nothing]' \
+  '--effect[with --combine, around each image - 3d (raised frame and shadow), frame, shadow or none (default)]:EFFECT:' \
   '--force[replace the images that already exist (key FORCE)]' \
   '--format[jpg, png, webp or auto = .heic to jpg, the others keep their format (current - auto; key FORMAT)]:FORMAT:' \
   '--from[types read in a folder - heic, jpg, png, webp, separated by commas, or all; auto = heic, or every type with --date-name, --max-mb, --rename and --resize (current - auto; key FROM)]:TYPES:' \
   '--jobs[pictures converted at the same time, 0 = one per processor (current - 0; key JOBS)]:N:' \
   '--lang[language of the messages - fr or en (key LANGUAGE)]:LANG:' \
-  '--max-mb[largest weight of each image in MB, e.g. 100 or 0.5 - the quality, then the size are reduced; 0 = no limit (current - 0; key MAX_MB)]:N:' \
+  '--max-mb[largest weight of each image in MB, e.g. 100 or 0.5 - another image is made, photo.100mb.jpg, with a lower quality, then a smaller size; 0 = no limit (current - 0; key MAX_MB)]:N:' \
   '--menu[interactive menu of the common operations (terminal required)]' \
   '--output-dir[write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default - next to the originals)]:FOLDER:' \
   '--quality[JPEG and WebP quality, 1 to 100 (current - 95; key QUALITY)]:N:' \
   '--rename[renames the ORIGINALS that do not start with a date, without any conversion - IMG_2111.JPG becomes 20260602_192728.img_2111.jpg]' \
   '--report-err[error report to copy and paste at the end]' \
-  '--resize[1200x627 (fits in this frame, not distorted), 1200x (width), x627 (height) or 50%; added to the name - photo.1200x.png]:SIZE:' \
+  '--resize[1200x (width) or x627 (height) keep the proportions; 1200x627 gives exactly this size, proportions changed; 50%; added to the name - photo.1200x.png]:SIZE:' \
+  '--suffix[text put before the extension, instead of the size - --suffix 2160p gives photo.2160p.webp]:TEXT:' \
   '--theme[color theme - 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (key THEME)]:N:' \
   '(-v --verbose)'{-v,--verbose}'[show each conversion command run (key VERBOSE)]' \
   '--version[show the version and exit]'

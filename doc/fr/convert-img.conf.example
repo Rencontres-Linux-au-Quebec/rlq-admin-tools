@@ -29,11 +29,14 @@
 
 # --- Options de la ligne de commande SEULEMENT (actions ou réglages ponctuels : pas de clé ici) ---
 #   --changelog  affiche le journal des modifications de ce programme, puis quitte
+#   --combine NOUVELLE_IMAGE  réunit quatre images en une seule
 #   -c, --config FICHIER  ce fichier de configuration seul
 #   --config-merge  réécrit le fichier de configuration d'après la nouvelle configuration par défaut en gardant les valeurs, puis quitte
 #   --dry-run  montre ce qui serait converti, n'écrit rien
+#   --effect EFFET  avec --combine : 3d, frame, shadow ou none
 #   --menu  menu interactif des opérations courantes
 #   --rename  renomme les originaux qui ne commencent pas par une date
 #   --report-err  rapport d'erreurs à copier-coller à la fin
 #   --resize TAILLE  1200x627, 1200x, x627 ou 50% ; la taille est ajoutée au nom
+#   --suffix TEXTE  texte mis avant l'extension, à la place de la taille
 #   --version  affiche la version, puis quitte

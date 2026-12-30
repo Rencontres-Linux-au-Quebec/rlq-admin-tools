@@ -29,11 +29,14 @@
 
 # --- Command-line options ONLY (actions or one-off settings: no key here) ---
 #   --changelog  show the change log of this program, then exit
+#   --combine NEW_IMAGE  puts four images in a single one
 #   -c, --config FILE  this configuration file only
 #   --config-merge  rewrite the configuration file from the new default configuration, keeping the values set, then exit
 #   --dry-run  show what would be converted, write nothing
+#   --effect EFFECT  with --combine: 3d, frame, shadow or none
 #   --menu  interactive menu of the common operations
 #   --rename  rename the originals that do not start with a date
 #   --report-err  error report to copy and paste at the end
 #   --resize SIZE  1200x627, 1200x, x627 or 50%; the size is added to the name
+#   --suffix TEXT  text put before the extension, instead of the size
 #   --version  show the version, then exit

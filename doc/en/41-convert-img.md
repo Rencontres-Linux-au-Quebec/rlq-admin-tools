@@ -12,6 +12,8 @@ Converts `.heic` (iPhone, iPad), `.jpg`, `.png` and `.webp` images to JPEG, PNG 
 
 - [Convert](#convert)
 - [Change the size](#change-the-size)
+- [Options of ImageMagick](#options-of-imagemagick)
+- [Four images in one](#four-images-in-one)
 - [Date in the name](#date-in-the-name)
 - [Software needed](#software-needed)
 - [Configuration](#configuration)
@@ -31,15 +33,40 @@ In a folder, only the `.heic` files are read by default; `--from` chooses other 
 ## Change the size
 
 ```bash
-convert-img.sh --resize 1200x627 banner.png            # banner.1200x627.png
+convert-img.sh --resize 1200x627 banner.png            # banner.1200x627.png: exactly this size
 convert-img.sh --resize 1200x banner.png               # banner.1200x.png: width 1200, height in proportion
 convert-img.sh --resize 50% ~/Images                   # photo.50%.jpg for each image
-convert-img.sh --max-mb 100 poster.png                 # poster.max-100mb.png, if the image is over 100 MB
+convert-img.sh --max-mb 100 poster.png                 # poster.100mb.png, if the image is over 100 MB
 ```
 
-- `1200x627`: the image fits in this frame, **not distorted and not cropped**. When its proportions are different, one of the sides is smaller; the real size is shown.
-- `--max-mb`: reduces the quality first (JPEG and WebP, down to 60), then the size. 1 MB = 1,000,000 bytes.
+- `1200x` (width) and `x627` (height) keep the proportions. `1200x627` gives **exactly** this size: the image is distorted when its proportions are different.
+- `--suffix 2160p` replaces the size in the name: `photo.2160p.jpg`.
+- `--max-mb`: makes another image, reduces the quality first (JPEG and WebP, down to 60), then the size. 1 MB = 1,000,000 bytes.
 - In a folder, an image already resized (from its name) is not taken again.
+
+## Options of ImageMagick
+
+The usual options of ImageMagick and GraphicsMagick are written with **a single dash** and keep their meaning. A `gm convert` command can be used as it is:
+
+```bash
+convert-img.sh photo.jpg -resize 3840x2160^ -gravity center -extent 3840x2160 -quality 91 photo.2160p.webp
+convert-img.sh --format webp --suffix 2160p -resize 3840x2160^ -gravity center -extent 3840x2160 ~/Images    # a whole folder, in parallel
+```
+
+- `-resize 1200x627` keeps the proportions (meaning of ImageMagick); `--resize 1200x627` gives exactly this size.
+- `-resize 1200x627^ -gravity center -extent 1200x627` also gives exactly this size, **not distorted**: what is outside is cropped.
+- The options accepted are listed at the end of the help. The ones that read or write other files (`-write`, `-draw`...) are refused. ImageMagick does the work: GraphicsMagick is not used.
+
+## Four images in one
+
+```bash
+convert-img.sh --combine poster.jpg --effect 3d --resize 1200x627 top-left.png top-right.png bottom-left.png bottom-right.png
+```
+
+- `--effect`: `3d` (raised frame and shadow), `frame`, `shadow` or `none` (default).
+- Each image is shown whole, in its proportions, in the middle of its tile. The background is white; `-background '#203040'` changes it.
+- With `--resize 1200x627`, the final image has exactly this size and nothing is distorted. Without `--resize`, each tile has the size of the first image.
+- The date and the GPS position of the pictures are not copied in the final image.
 
 ## Date in the name
 
@@ -66,6 +93,7 @@ ImageMagick (`imagemagick`) and the HEVC decoder of libheif (`libheif-plugin-lib
 <!-- AIDE:DEBUT -->
 ```text
 Usage: convert-img.sh [OPTION]... [PATH]...
+       convert-img.sh --combine NEW_IMAGE [OPTION]... TOP_LEFT TOP_RIGHT BOTTOM_LEFT BOTTOM_RIGHT
 Converts .heic, .jpg, .png and .webp images to JPEG, PNG or WebP, changes their size or renames them after their date.
 The originals are never changed (--rename changes their name only).
 PATH: folder (with its sub-folders) or image; default: the current folder. Also: IMAGE NEW_IMAGE.
@@ -73,26 +101,37 @@ PATH: folder (with its sub-folders) or image; default: the current folder. Also:
 Options (sorted alphabetically):
   --changelog              show the change log of this program
   --color WHEN             colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)
+  --combine NEW_IMAGE      puts FOUR images in a single one: top left, top right, bottom left, bottom right (see --effect and --resize)
   -c, --config FILE        this configuration file ONLY (default: /etc/default/convert-img.conf, then ~/.convert-img.conf)
   --config-merge           rewrite the configuration file from the NEW default configuration, keeping its values, then exit
   --date-name              new images named after the date of the picture, in lower case: IMG_2111.JPG -> 20260602_192728.img_2111.jpg (key DATE_NAME)
   --dry-run                show what would be converted, write nothing
+  --effect EFFECT          with --combine, around each image: 3d (raised frame and shadow), frame, shadow or none (default)
   --force                  replace the images that already exist (key FORCE)
   --format FORMAT          jpg, png, webp or auto = .heic to jpg, the others keep their format (current: auto; key FORMAT)
   --from TYPES             types read in a folder: heic, jpg, png, webp, separated by commas, or all; auto = heic, or every type with --date-name, --max-mb, --rename and --resize (current: auto; key FROM)
   -h, --help               show this help and exit
   --jobs N                 pictures converted at the same time, 0 = one per processor (current: 0; key JOBS)
   --lang LANG              language of the messages: fr or en (key LANGUAGE)
-  --max-mb N               largest weight of each image in MB, e.g. 100 or 0.5: the quality, then the size are reduced; 0 = no limit (current: 0; key MAX_MB)
+  --max-mb N               largest weight of each image in MB, e.g. 100 or 0.5: another image is made, photo.100mb.jpg, with a lower quality, then a smaller size; 0 = no limit (current: 0; key MAX_MB)
   --menu                   interactive menu of the common operations (terminal required)
   --output-dir FOLDER      write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default: next to the originals)
   --quality N              JPEG and WebP quality, 1 to 100 (current: 95; key QUALITY)
   --rename                 renames the ORIGINALS that do not start with a date, without any conversion: IMG_2111.JPG becomes 20260602_192728.img_2111.jpg
   --report-err             error report to copy and paste at the end
-  --resize SIZE            1200x627 (fits in this frame, not distorted), 1200x (width), x627 (height) or 50%; added to the name: photo.1200x.png
+  --resize SIZE            1200x (width) or x627 (height) keep the proportions; 1200x627 gives exactly this size, proportions changed; 50%; added to the name: photo.1200x.png
+  --suffix TEXT            text put before the extension, instead of the size: --suffix 2160p gives photo.2160p.webp
   --theme N                color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (key THEME)
   -v, --verbose            show each conversion command run (key VERBOSE)
   --version                show the version and exit
+
+Options of ImageMagick and GraphicsMagick, with ONE dash and their original meaning, in the order given:
+  -background -blur -border -bordercolor -brightness-contrast -colors -colorspace -crop -density -depth -extent
+  -filter -frame -fuzz -gamma -gravity -interlace -level -mattecolor -modulate -quality -raise -resize -rotate
+  -sharpen -shave -splice -thumbnail -transparent -type -unsharp -auto-level -auto-orient -despeckle -enhance
+  -equalize -flip -flop -monochrome -negate -normalize -strip -transpose -transverse -trim
+  Example: convert-img.sh photo.jpg -resize 3840x2160^ -gravity center -extent 3840x2160 -quality 91 photo.2160p.webp
+  -resize 1200x627 keeps the proportions (meaning of ImageMagick); --resize 1200x627 gives exactly this size.
 
 Configuration: /etc/default/convert-img.conf (created by the first run as root), then ~/.convert-img.conf; the command line has priority.
 Exit codes: 0 everything is converted or already there; 1 at least one error; 2 usage error or missing software.

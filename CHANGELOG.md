@@ -8356,6 +8356,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.5.20261230.183855 - Exact size, options of ImageMagick, four images in one with a 3D effect
+
+- Title: Exact size, options of ImageMagick, four images in one with a 3D effect.
+- Reason for the request: request of 2026-12-30: --max-mb 100 makes another file with ".100mb" before the extension; --resize 1200x and x627 keep the proportions, 1200x627 gives exactly this size; support the options and conventions of ImageMagick and GraphicsMagick; put four images in one (top left, top right, bottom left, bottom right), with a 3D effect around each image.
+- Changes: --resize WIDTHxHEIGHT is exact (was a frame), and accepts the flags of ImageMagick (^, !, <, >); --max-mb adds ".100mb" to the name (was ".max-100mb"), also when the format changes. New options --combine, --effect and --suffix. Options of ImageMagick with one dash (IM_WITH_VALUE, IM_ALONE), given to it in their order; -quality sets QUALITY. New functions resize_geometry, image_size, combine_tile, combine_images, already_made, is_target, run. SOURCE TARGET also when TARGET exists and has the name of the source with something more. Menu: images 1200 wide. doc/fr and doc/en, templates, completions, tests.
+- Bugs fixed: symptom: the second run of "photo.png photo.2160p.webp" took the image already made for a source. Diagnosis: a target that existed was not seen as a target. Fix: is_target().
+- Safeguards and edge cases: -resize 1200x627 (one dash) keeps the proportions, as in ImageMagick. The options that read or write other files (-write, -draw, values "@file") are refused. An option without a size gives photo.edited.jpg, never the original. --combine: each image whole and in its proportions; with --resize WIDTHxHEIGHT, the tiles are computed for this size, so nothing is distorted; the EXIF data of the first picture (date, GPS) are not copied; an original is never replaced; the temporary folder is removed in every case.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (27 tests, 5 new) and 18 other modules (conventions, translations, configuration, completions, documentation, colors, menu, report) pass. Tried with ImageMagick 6.9.12 on JPEG, PNG and WebP images: sizes, the gm command of the request, the four effects, looked at on the screen. Not tried: a real iPhone picture, ImageMagick 7. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.4.20261230.181224 - WebP, size, largest weight and date in the name
 
 - Title: WebP, size, largest weight and date in the name.

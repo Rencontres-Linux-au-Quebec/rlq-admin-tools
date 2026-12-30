@@ -23,6 +23,8 @@ JFIF = b"\xff\xd8\xff\xe0\0\x10JFIF\0\1\1\0\0\0\0\0\0\0"
 FAKE = """#!/bin/bash
 if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; echo "     WEBP* WEBP      rw+   WebP Image Format"; exit 0; fi
 if [ "$1" = -ping ]; then echo "640x480"; exit 0; fi
+case "$*" in *"%w %h"*) echo "640 480"; exit 0 ;; esac
+case "$*" in *-append*) for a in "$@"; do last="$a"; done; { echo "$*"; cat "$2" "$3" "$7" "$8"; } > "$last"; exit 0 ;; esac
 content="$(tr -d '\\0')"
 case "$content" in
     *codec*) echo "magick: Unsupported feature: Unsupported codec" >&2; exit 1 ;;
@@ -176,10 +178,10 @@ class ConvertImg(unittest.TestCase):
     def test_source_and_target(self):
         self.photo("a.png", self.PNG)
         self.run_program("--resize", "1200x627", "a.png", "a.1200x627.png")
-        self.assertEqual(self.read("a.1200x627.png"), b"png:- -auto-orient -resize 1200x627 png:-\n")
+        self.assertEqual(self.read("a.1200x627.png"), b"png:- -auto-orient -resize 1200x627! png:-\n")
         self.run_program("a.png", "other.webp")
         self.assertEqual(self.names(), ["a.1200x627.png", "a.png", "other.webp"])
-        self.assertIn("0 converted, 2 skipped", self.run_program("--resize", "1200x627", "a.png", "a.1200x627.png"))
+        self.assertIn("0 converted, 1 skipped", self.run_program("--resize", "1200x627", "a.png", "a.1200x627.png"))
 
     def test_size_in_the_name_and_second_run(self):
         self.photo("a.png", self.PNG)
@@ -192,18 +194,73 @@ class ConvertImg(unittest.TestCase):
         self.assertEqual(self.names(), expected)
         self.assertEqual(self.read("a.png"), self.PNG)
 
+    def test_command_of_graphicsmagick(self):
+        self.photo("a.png", self.PNG)
+        command = ("a.png", "-resize", "3840x2160^", "-gravity", "center", "-extent", "3840x2160", "-quality", "91", "a.2160p.webp")
+        self.run_program(*command)
+        self.assertEqual(self.read("a.2160p.webp"), b"png:- -auto-orient -resize 3840x2160^ -gravity center -extent 3840x2160 +repage -quality 91 webp:-\n")
+        self.assertIn("a.2160p.webp: already exists", self.run_program(*command))
+        self.assertEqual(self.names(), ["a.2160p.webp", "a.png"])
+
+    def test_options_of_imagemagick_and_names(self):
+        self.photo("a.png", self.PNG)
+        for args, name in ((("-resize", "3840x2160^", "-extent", "1920x1080"), "a.1920x1080.png"), (("-resize", "800x>"), "a.800x.png"),
+                           (("-rotate", "90", "-strip"), "a.edited.png"), (("--suffix", "2160p", "-resize", "x2160"), "a.2160p.png"),
+                           (("-rotate", "90", "--format", "jpg"), "a.jpg"), (("--resize", "x627", "--max-mb", "5"), "a.x627.5mb.png")):
+            with self.subTest(args=args):
+                before = set(self.names())
+                self.run_program(*args, "a.png")
+                self.assertEqual(set(self.names()) - before, {name})
+        names = self.names()
+        self.run_program("--suffix", "2160p", "-resize", "x2160", "--from", "png")
+        self.assertEqual(self.names(), names)
+
+    def four(self):
+        for name in ("1.png", "2.png", "3.png", "4.heic"):
+            self.photo(name, (HEIC if name.endswith("heic") else self.PNG) + name.encode())
+        return ("1.png", "2.png", "3.png", "4.heic")
+
+    def test_combine(self):
+        four = self.four()
+        out = self.run_program("--combine", "all.png", "--resize", "1201x627", "-v", *four)
+        self.assertIn("-crop 1201x627+0+0", out)
+        tiles = [x for x in out.splitlines() if "-extent 601x314" in x]
+        self.assertEqual(sorted(re.search(r"photos/|< (\S+)", x).group(1) for x in tiles), sorted(four))
+        self.assertRegex(out, r"\( \S+/1\.png \S+/2\.png \+append \) \( \S+/3\.png \S+/4\.png \+append \) -append")
+        self.assertNotIn("-frame", out)
+        self.assertEqual(self.names(), ["1.png", "2.png", "3.png", "4.heic", "all.png"])
+        self.assertIn("already exists", self.run_program("--combine", "all.png", *four))
+
+    def test_effects(self):
+        four = self.four()
+        for effect, frame, shadow in (("3d", 4, 4), ("frame", 4, 0), ("shadow", 0, 4), ("none", 0, 0)):
+            with self.subTest(effect=effect):
+                out = self.run_program("--combine", "all.jpg", "--effect", effect, "--force", "-v", *four)
+                self.assertEqual((out.count(" -frame "), out.count(" -shadow ")), (frame, shadow))
+
+    def test_combine_refusals(self):
+        four = self.four()
+        self.assertIn("nope.png: not found", self.run_program("--combine", "all.png", "1.png", "2.png", "3.png", "nope.png", code=1))
+        self.assertIn("would replace the original", self.run_program("--combine", "1.png", "--force", *four, code=1))
+        self.assertIn("too small", self.run_program("--combine", "all.png", "--effect", "3d", "--resize", "8x8", *four, code=1))
+        self.assertIn("1 to do", self.run_program("--combine", "all.png", "--dry-run", *four))
+        self.photo("2.png", self.PNG + b" damaged")
+        self.assertIn("2.png: unreadable", self.run_program("--combine", "all.png", *four, code=1))
+        self.assertEqual(self.names(), sorted(four))
+
     def test_max_mb(self):
         self.photo("a.heic", HEIC + b" heavy")                       # 95 kB at quality 95
         self.photo("small.jpg", JFIF)
         out = self.run_program("--max-mb", "0.08")
-        self.assertIn("a.jpg (quality 75)", out)
-        self.assertEqual(len(self.read("a.jpg")), 75000)
-        self.assertEqual(self.names(), ["a.heic", "a.jpg", "small.jpg"])
+        self.assertIn("a.0.08mb.jpg (quality 75)", out)
+        self.assertIn("small.jpg: already lighter than 0.08 MB", out)
+        self.assertEqual(len(self.read("a.0.08mb.jpg")), 75000)
+        self.assertEqual(self.names(), ["a.0.08mb.jpg", "a.heic", "small.jpg"])
         self.run_program("--max-mb", "0.02", "--force", "a.heic")
-        self.assertLessEqual(len(self.read("a.jpg")), 20000)
+        self.assertLessEqual(len(self.read("a.0.02mb.jpg")), 20000)
         self.photo("b.png", self.PNG + b" heavy" + b"x" * 90000)
         self.run_program("--max-mb", "0.05", "b.png")
-        self.assertLessEqual(len(self.read("b.max-0.05mb.png")), 50000)
+        self.assertLessEqual(len(self.read("b.0.05mb.png")), 50000)
 
     def test_date_of_the_shot_in_every_format(self):
         self.photo("IMG_2111.JPG", self.dated())
@@ -273,7 +330,8 @@ class ConvertImg(unittest.TestCase):
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
                 (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
-                (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
+                (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
+                (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))
         for args, code in runs:
             for language, wrong in (("en", self.FRENCH), ("fr", self.ENGLISH)):
