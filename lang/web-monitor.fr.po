@@ -3061,11 +3061,14 @@ msgstr "  (une perte de réseau ressemble à une sortie : la personne qui revien
 msgid "  (minutes and last exit: time spent in the meetings according to the logs of BigBlueButton (bbb-web), two tabs at the same time count once;"
 msgstr "  (minutes et dernière sortie : temps passé en réunion d'après les journaux de BigBlueButton (bbb-web), deux onglets en même temps comptent une fois ;"
 
-msgid "   « - »: no log of BigBlueButton for this participant any more, they are kept for less time than those of nginx)"
-msgstr "   « - » : plus aucun journal de BigBlueButton pour ce participant, ils sont gardés moins longtemps que ceux de nginx)"
+msgid "   « - »: visit too old: BigBlueButton keeps its logs 14 days, and this program keeps the visits 180 days since its version 2.110)"
+msgstr "   « - » : visite trop ancienne : BigBlueButton garde ses journaux 14 jours, et ce programme garde les visites 180 jours depuis sa version 2.110)"
 
 msgid "    Meetings        : "
 msgstr "    Réunions        : "
 
 msgid " minutes, last exit "
 msgstr " minutes, dernière sortie "
+
+msgid "WARNING: visits of BigBlueButton not kept: "
+msgstr "ATTENTION : visites de BigBlueButton non conservées : "

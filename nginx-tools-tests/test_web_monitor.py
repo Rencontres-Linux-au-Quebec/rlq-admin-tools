@@ -974,6 +974,7 @@ class Surveillance(EnvTest):
             f.write(ev("11:00:00", "user_joined_message", "m1", "w1", "Ana", "gl-guest-1") + ev("11:30:00", "user_joined_message", "m1", "w2", "Ana", "gl-guest-1")
                     + ev("11:10:00", "user_joined_message", "m1", "w3", "Bob\x1b[31m", "gl-guest-3") + ev("11:13:00", "user_left_message", "m1", "w3")
                     + ev("12:00:00", "user_left_message", "m1", "w2") + ev("13:00:00", "meeting_ended", "m1"))
+        wm.STATE_DIR = self.path("etat")
         visites = wm.bbb_visits(self.path("bbb", "bbb-web*.log*"))
         self.assertEqual([(v["name"], v["how"], None if v["end"] is None else round((v["end"] - v["start"]) / 60)) for v in visites],
                          [("Ana", "ended", 120), ("Bob [31m", "left", 3), ("Ana", "left", 30), ("Zoe", "", None)])
@@ -996,6 +997,56 @@ class Surveillance(EnvTest):
             self.assertRegex(out, r"Bob \[31m .* 0 h 03 +parti avant la fin")
             self.assertRegex(out, r"Ana .* 2 h 00 +resté jusqu'à la fin de la réunion")
             self.assertRegex(out, r"Zoe .* - +- +en cours, ou fin non notée")
+
+    def test_bbb_visites_conservees_180_jours(self):
+        """2.110: the visits stay known once BigBlueButton has deleted its logs, 180 days at most, in a file for root only."""
+        import json
+        wm = self._module()
+        wm.STATE_DIR = self.path("etat")
+        wm.BBB_WEB_LOGS = self.path("bbb", "bbb-web*.log*")
+        fichier = os.path.join(wm.STATE_DIR, wm.BBB_VISITS_FILE)
+        wm.record_bbb_visits()                                                          # no visit yet: no file
+        self.assertFalse(os.path.exists(fichier))
+        debut = int(time.time()) - 7200
+
+        def ligne(quand, code, user, nom=""):
+            iso = datetime.datetime.fromtimestamp(quand, datetime.timezone.utc).isoformat(timespec="milliseconds")
+            return f"{iso} INFO  x -  --analytics-- data=" + json.dumps({"logCode": code, "meetingId": "m1", "userId": user, "username": nom, "externalUserId": "gl-guest-" + user}) + "\n"
+        self.write("bbb/bbb-web.log", ligne(debut, "user_joined_message", "w1", "Ana\tB") + ligne(debut + 60, "user_joined_message", "w2", "Bob"))
+        wm.record_bbb_visits()
+        self.assertEqual([(v["name"], v["end"]) for v in wm.bbb_visits()], [("Ana B", None), ("Bob", None)])
+        self.write("bbb/bbb-web.log", ligne(debut, "user_joined_message", "w1", "Ana\tB") + ligne(debut + 60, "user_joined_message", "w2", "Bob")
+                   + ligne(debut + 600, "user_left_message", "w1") + ligne(debut + 3600, "meeting_ended", ""))
+        wm.record_bbb_visits()                                                          # the exits complete the visits already kept
+        attendu = [("Ana B", debut, debut + 600, "left"), ("Bob", debut + 60, debut + 3600, "ended")]
+        lu = lambda: [(v["name"], v["start"], v["end"], v["how"]) for v in wm.bbb_visits()]
+        self.assertEqual(lu(), attendu)
+        self.assertEqual(os.stat(fichier).st_mode & 0o777, 0o600)
+        os.unlink(self.path("bbb", "bbb-web.log"))                                      # deleted by BigBlueButton
+        wm.record_bbb_visits()
+        self.assertEqual(lu(), attendu)
+        with open(fichier, "a", encoding="utf-8") as f:
+            f.write("ligne abîmée\nm/x\tpas-un-nombre\t\t\t\t\n")
+        self.assertEqual(lu(), attendu)
+        wm.record_bbb_visits(now=debut + 181 * 86400)
+        self.assertEqual(wm.bbb_visits(), [])
+
+    @unittest.skipUnless(os.geteuid() == 0, "le mode normal exige root")
+    def test_bbb_un_passage_sans_alerte_conserve_les_visites(self):
+        """2.110: a run with nothing to report keeps the visits too; --dry-run writes nothing."""
+        import json
+        iso = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")
+        self.write("bbb/bbb-web.log", f"{iso} INFO  x -  --analytics-- data=" + json.dumps({"logCode": "user_joined_message", "meetingId": "m1", "userId": "w1", "username": "Ana"}) + "\n")
+        self.write("prog/apps/bbb.conf", 'APP_NAME="bbb"\nAPP_LABEL="BigBlueButton"\nACCESS_LOGS="bigbluebutton.access.log"\n')
+        env = {"WEB_MONITOR_BBB_LOGS": self.path("bbb", "bbb-web*.log*"), "TEST_BAN_IP": ""}
+        self.write("fails.txt", "")
+        fichier = os.path.join(self.env["WEB_MONITOR_STATE_DIR"], "bbb-visits.tsv")
+        self.run_cmd(["python3", self.prog, "--app", "bbb", "--dry-run"], env)
+        self.assertFalse(os.path.exists(fichier))
+        rc, out, err = self.run_cmd(["python3", self.prog, "--app", "bbb"], env)
+        self.assertNotIn("Traceback", err)
+        with open(fichier, encoding="utf-8") as f:
+            self.assertIn("m1/w1\t", f.read())
 
     def test_bbb_base_greenlight_illisible(self):
         import contextlib, io
