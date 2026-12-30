@@ -93,6 +93,50 @@ class Parsing(unittest.TestCase):
         self.assertIsNone(self.m.CONSOLE_PROC_RE.match("grep pct enter 105"))
 
 
+class OneLinePerConsole(unittest.TestCase):
+    """1.325 (2026-12-29): a console gave two lines (opened, closed); on the Proxmox host the stream was full of them."""
+
+    def setUp(self):
+        self.m = load()
+        self.w = self.m.AdminWatcher(str, label=None)
+        self.t0 = time.mktime((2026, 12, 29, 13, 9, 47, 0, 0, -1))
+        self.sessions = {}
+
+    def step(self, after, **processes):
+        self.w.console_step(self.sessions, {pid[1:]: p for pid, p in processes.items()}, self.t0 + after)
+        return [" ".join(e[2].split()) for e in self.w.drain()]
+
+    def test_one_line_when_it_closes(self):
+        self.assertEqual(self.step(0, p1=("105", "lxc-attach", "root", 0)), [])
+        self.assertEqual(self.step(5, p1=("105", "lxc-attach", "root", 5), p2=("102", "pct enter", "root", 0)), [])
+        self.assertEqual(self.step(10, p1=("105", "lxc-attach", "root", 10)),
+                         ["Console root guest 102 pct enter shell of the host from 13:09:52 to 13:09:57 (5 s)"])
+        self.assertEqual(self.step(117), ["Console root guest 105 lxc-attach shell of the host from 13:09:47 to 13:11:44 (2 min)"])
+        self.assertEqual(self.sessions, {})
+
+    def test_long_console_shown_once_while_open(self):
+        console = ("105", "pct enter", "root")
+        self.assertEqual(self.step(0, p1=(*console, 0)), [])
+        self.assertEqual(self.step(300, p1=(*console, 300)), ["Console still open root guest 105 pct enter shell of the host since 13:09:47"])
+        self.assertEqual(self.step(305, p1=(*console, 305)), [])
+        self.assertEqual(self.step(7500), ["Console root guest 105 pct enter shell of the host from 13:09:47 to 15:14:47 (2 h 05)"])
+
+    def test_console_open_before_the_start_and_midnight(self):
+        self.step(0, p1=("105", "lxc-attach", "root", 86400))
+        self.assertEqual(self.step(5), ["Console root guest 105 lxc-attach shell of the host from 2026-12-28 13:09:47 to 13:09:52 (24 h 00)"])
+
+    def test_age_read_from_ps(self):
+        folder = tempfile.mkdtemp(prefix="test-rlq-ps-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "ps"), "w") as f:
+            f.write("#!/bin/bash\necho '  77 root   12 lxc-attach -n 104 -- true'\necho '  78 root   3 grep lxc-attach -n 104'\n")
+        os.chmod(os.path.join(folder, "ps"), 0o755)
+        before = os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", before)
+        os.environ["PATH"] = folder + ":" + before
+        self.assertEqual(self.m.console_processes(), {"77": ("104", "lxc-attach", "root", 12)})
+
+
 STATUS = """{"MagicDNSSuffix": "x.ts.net", "Self": {"DNSName": "pve.x.ts.net.", "TailscaleIPs": ["100.70.0.1"]}, "Peer": {
  "a": {"DNSName": "desk-w11.x.ts.net.", "HostName": "DESK", "TailscaleIPs": ["100.111.176.48", "fd7a:115c:a1e0::0:48"]},
  "b": {"DNSName": "desk-u24.x.ts.net.", "TailscaleIPs": ["100.97.213.61"]},
