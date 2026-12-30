@@ -42,7 +42,7 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 
 | Étape | Commande (root, dans `/opt/rlq-admin-tools`) | Serveurs | Ce qui reste en place |
 |---|---|---|---|
-| PATH et alias | `rlq.sh --install` | tous | `/etc/profile.d/rlq-admin-tools.sh` |
+| PATH et alias | `rlq.sh --install` | tous | `/etc/profile.d/rlq-admin-tools.sh`, et un bloc dans `/etc/zsh/zshrc` si zsh est installé (zsh ne lit pas `/etc/profile.d`) |
 | Complétion | `rlq.sh --install-completions` | tous | `/etc/bash_completion.d/` |
 | Configuration | `rlq.sh --config-merge` | tous | `/etc/default/*.conf` |
 | Liste blanche | à la main, ou demandée par `--first-setup` | tous | `/etc/default/nginx-tools-white-list.conf` |

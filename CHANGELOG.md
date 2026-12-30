@@ -598,6 +598,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.31.20261229.221716 - --install works with zsh too
+
+- Title: --install works with zsh too.
+- Reason for the request: request of 2026-12-29: with zsh, "source /etc/profile.d/rlq-admin-tools.sh" had to be typed in every session.
+- Changes: cmd_install() calls install_zsh() (new); zsh_missing() (new); first_setup_state(): the step "PATH and aliases" asks for --install again when zsh does not read the file. Files: rlq.sh, doc (32-installation-git.md, 40-first-setup.md), nginx-tools-tests/test_rlq_first_setup.py.
+- Bugs fixed: symptom: no PATH and no rlq_* alias in zsh. Diagnosis: --install wrote only /etc/profile.d, read by the login shells bash and sh; zsh does not read it on Debian and Ubuntu. Correction: a marked block at the end of /etc/zsh/zshrc reads the same file.
+- Safeguards and edge cases: zsh not installed: nothing written. One block only, the rest of the file is kept; ~/.zshrc is read after it and wins. /etc/zsh/zshrc belongs to a Debian package: an upgrade that changes it may ask which version to keep (keep the local one, or run --install again).
+- Checks performed: test_rlq_first_setup (1 new test, the block read by sh), test_rlq_applicable, test_conventions, test_docs, test_completions; ShellCheck 0.11.0. Not run with a real zsh.
+- Action required: after rlq.sh --fetch, sudo rlq.sh --install once on each server that has zsh.
+
 ### 1.30.20261229.221045 - --first-setup: nginx files changed since the last --update
 
 - Title: --first-setup: nginx files changed since the last --update.

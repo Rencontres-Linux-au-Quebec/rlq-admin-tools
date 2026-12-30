@@ -42,7 +42,7 @@ The same commands, to run by hand in this order if you prefer:
 
 | Step | Command (root, in `/opt/rlq-admin-tools`) | Servers | What stays in place |
 |---|---|---|---|
-| PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh` |
+| PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh`, and a block in `/etc/zsh/zshrc` when zsh is installed (zsh does not read `/etc/profile.d`) |
 | Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` |
 | Configuration | `rlq.sh --config-merge` | all | `/etc/default/*.conf` |
 | White list | by hand, or asked by `--first-setup` | all | `/etc/default/nginx-tools-white-list.conf` |
