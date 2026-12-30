@@ -3,6 +3,7 @@
 
 Since 1.11 the messages are shown in one language only: --lang fr or --lang en, or LANGUAGE of app-default.conf."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -81,6 +82,25 @@ class RlqApplicable(unittest.TestCase):
                 with open(os.path.join(RACINE, name), encoding="utf-8") as f:
                     if "--config-merge" in f.read():
                         self.assertIn(f'"{name}|', table)
+
+    def test_lists_in_alphabetical_order(self):
+        """1.27: the three lists are in alphabetical order, whatever the order of the table and the extension."""
+        for name in ("a-unknown.sh", "b-unknown.py", "c-unknown.sh", "admin-menu.sh", "system-hardening.sh", "sync-crowdsec-blocklist.sh", "zip-versions.py", "web-monitor.py"):
+            with open(os.path.join(self.repo, name), "w", encoding="utf-8") as f:
+                f.write("#!/bin/bash\n")
+        root = os.path.join(self.d, "root")
+        os.makedirs(root)
+        rc, out, err = self.lancer("--applicable", racine=root)
+        self.assertEqual(rc, 0, err)
+        parts = re.split(r"(?m)^(?:Peut tourner|Ne peut pas|Non class).*$", out.split("Résumé")[0])[1:]
+        self.assertEqual(len(parts), 3)
+        seen = []
+        for part in parts:
+            names = re.findall(r"[\w-]+\.(?:sh|py)\b", part)
+            self.assertGreater(len(names), 2, part)
+            self.assertEqual(names, sorted(names))
+            seen += names
+        self.assertEqual(sorted(seen), sorted(os.listdir(self.repo)))
 
     def test_nginx_installe_est_applicable(self):
         rc, out, err = self.lancer("--applicable")

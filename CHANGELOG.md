@@ -588,6 +588,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.27.20261229.190616 - --applicable in alphabetical order
+
+- Title: --applicable in alphabetical order.
+- Reason for the request: the programs were listed in the order of the table, hard to read.
+- Changes: cmd_applicable(): the three lists (can run, cannot run, unclassified) are sorted; test_rlq_applicable.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: sorted by the program, whatever the order of APPLICABLE_TABLE; same order as --config-merge.
+- Checks performed: test_rlq_applicable, test_completions; ShellCheck 0.11.0.
+- Action required: none.
+
 ### 1.26.20261229.183615 - --config-merge creates no configuration for a program that cannot run here
 
 - Title: --config-merge creates no configuration for a program that cannot run here.
