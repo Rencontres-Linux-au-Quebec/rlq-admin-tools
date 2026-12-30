@@ -1,5 +1,5 @@
-# heic2img.conf - configuration de heic2img.sh. Chaque clé est montrée avec sa valeur par défaut (en commentaire).
-# Lu dans /etc/default/heic2img.conf, puis dans ~/.heic2img.conf s'il existe (le dernier l'emporte).
+# convert-img.conf - configuration de convert-img.sh. Chaque clé est montrée avec sa valeur par défaut (en commentaire).
+# Lu dans /etc/default/convert-img.conf, puis dans ~/.convert-img.conf s'il existe (le dernier l'emporte).
 # La ligne de commande est prioritaire. Clés principales : FORMAT (jpg ou png), QUALITY (JPEG) et OUTPUT_FOLDER.
 
 # yes : remplace les images déjà présentes (--force)

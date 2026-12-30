@@ -7,12 +7,12 @@
 # License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 # Full text: https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
-# heic2img.sh - converts the .heic pictures of a folder and of its sub-folders to JPEG or PNG.
+# convert-img.sh - image conversion. Sources read today: the .heic pictures of a folder and of its sub-folders, to JPEG or PNG.
 #
 # The originals are never changed nor deleted. The EXIF data, the ICC color profile and the date of the file are kept.
 # Conversion: ImageMagick (6 or 7), with the HEVC decoder of libheif. Both are checked at startup (apps/_requis.sh).
 #
-# Configuration (/etc/default/heic2img.conf, then ~/.heic2img.conf if it exists; the last one wins, the command line has priority):
+# Configuration (/etc/default/convert-img.conf, then ~/.convert-img.conf if it exists; the last one wins, the command line has priority):
 #   FORCE=no           yes: replace the images that already exist
 #   FORMAT=jpg         jpg or png
 #   JOBS=0             pictures converted at the same time (0: one per processor)
@@ -24,8 +24,8 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.2.20261230.143505"
-readonly SCRIPT_NAME="heic2img"
+readonly SCRIPT_VERSION="1.3.20261230.174250"
+readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 readonly SCRIPT_FILE SCRIPT_DIR
@@ -53,7 +53,7 @@ fi
 if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_theme.sh"
-    theme_appliquer heic2img "$@"
+    theme_appliquer convert-img "$@"
 fi
 
 # First line of EVERY run, even with --help: the name and version (--version displays it itself).
@@ -70,7 +70,7 @@ if [[ ! -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
 fi
 # shellcheck source=/dev/null  # library shipped next to the program
 . "$SCRIPT_DIR/apps/_i18n.sh"
-config_fusion_si_demande heic2img "$@"      # --config-merge (apps/_i18n.sh -> apps/_config.py), then exits
+config_fusion_si_demande convert-img "$@"      # --config-merge (apps/_i18n.sh -> apps/_config.py), then exits
 if [[ -r "$SCRIPT_DIR/apps/_rapport.sh" ]]; then
     # shellcheck source=/dev/null  # library shipped next to the program
     . "$SCRIPT_DIR/apps/_rapport.sh"
@@ -104,15 +104,15 @@ choose_language() {
 # Help: options in color, sorted alphabetically (the names of the options are in English).
 show_help() {
     opt() { printf '  %s%-24s%s %s\n' "$C_CYAN" "$1" "$C_RESET" "$2"; }
-    printf '%s\n' "$(t "Usage : heic2img.sh [OPTION]... [CHEMIN]..." "Usage: heic2img.sh [OPTION]... [PATH]...")"
+    printf '%s\n' "$(t "Usage : convert-img.sh [OPTION]... [CHEMIN]..." "Usage: convert-img.sh [OPTION]... [PATH]...")"
     printf '%s\n' "$(t "Convertit en JPEG ou en PNG les photos .heic d'un dossier et de ses sous-dossiers. Les originaux ne sont jamais modifiés." \
         "Converts the .heic pictures of a folder and of its sub-folders to JPEG or PNG. The originals are never changed.")"
     printf '%s\n' "$(t "CHEMIN : dossier ou fichier .heic (défaut : le dossier courant)." "PATH: folder or .heic file (default: the current folder).")"
     echo
     printf '%s\n' "$(t "Options (par ordre alphabétique) :" "Options (sorted alphabetically):")"
     opt "--changelog" "$(t "affiche le journal des modifications de ce programme" "show the change log of this program")"
-    opt "-c, --config FILE" "$(t "ce fichier de configuration SEUL (défaut : /etc/default/heic2img.conf, puis ~/.heic2img.conf)" \
-        "this configuration file ONLY (default: /etc/default/heic2img.conf, then ~/.heic2img.conf)")"
+    opt "-c, --config FILE" "$(t "ce fichier de configuration SEUL (défaut : /etc/default/convert-img.conf, puis ~/.convert-img.conf)" \
+        "this configuration file ONLY (default: /etc/default/convert-img.conf, then ~/.convert-img.conf)")"
     opt "--config-merge" "$(t "réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs, puis quitte" \
         "rewrite the configuration file from the NEW default configuration, keeping its values, then exit")"
     opt "--dry-run" "$(t "montre ce qui serait converti, n'écrit rien" "show what would be converted, write nothing")"
@@ -132,8 +132,8 @@ show_help() {
     opt "-v, --verbose" "$(t "affiche chaque commande de conversion lancée (clé VERBOSE)" "show each conversion command run (key VERBOSE)")"
     opt "--version" "$(t "affiche la version et quitte" "show the version and exit")"
     echo
-    printf '%s\n' "$(t "Configuration : /etc/default/heic2img.conf (créé au premier lancement en root), puis ~/.heic2img.conf ; la ligne de commande est prioritaire." \
-        "Configuration: /etc/default/heic2img.conf (created by the first run as root), then ~/.heic2img.conf; the command line has priority.")"
+    printf '%s\n' "$(t "Configuration : /etc/default/convert-img.conf (créé au premier lancement en root), puis ~/.convert-img.conf ; la ligne de commande est prioritaire." \
+        "Configuration: /etc/default/convert-img.conf (created by the first run as root), then ~/.convert-img.conf; the command line has priority.")"
     printf '%s\n' "$(t "Codes de sortie : 0 tout est converti ou déjà présent ; 1 au moins une erreur ; 2 erreur d'usage ou logiciel manquant." \
         "Exit codes: 0 everything is converted or already there; 1 at least one error; 2 usage error or missing software.")"
 }

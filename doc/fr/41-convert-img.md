@@ -1,4 +1,4 @@
-# heic2img.sh - conversion des photos .heic en JPEG ou en PNG
+# convert-img.sh - conversion d'images (.heic en JPEG ou en PNG)
 
 Convertit toutes les photos `.heic` (iPhone, iPad) d'un dossier et de ses sous-dossiers. **Les originaux ne sont jamais modifiés ni supprimés.**
 
@@ -19,10 +19,10 @@ Convertit toutes les photos `.heic` (iPhone, iPad) d'un dossier et de ses sous-d
 ## Pour commencer
 
 ```bash
-heic2img.sh --dry-run ~/Photos                    # montre les photos à convertir, n'écrit rien
-heic2img.sh ~/Photos                              # JPEG, qualité 95, à côté des originaux
-heic2img.sh --format png ~/Photos                 # PNG
-heic2img.sh --output-dir ~/Converties ~/Photos    # dans un autre dossier, avec les mêmes sous-dossiers
+convert-img.sh --dry-run ~/Photos                    # montre les photos à convertir, n'écrit rien
+convert-img.sh ~/Photos                              # JPEG, qualité 95, à côté des originaux
+convert-img.sh --format png ~/Photos                 # PNG
+convert-img.sh --output-dir ~/Converties ~/Photos    # dans un autre dossier, avec les mêmes sous-dossiers
 ```
 
 ## Qualité
@@ -36,19 +36,19 @@ ImageMagick (`imagemagick`) et le décodeur HEVC de libheif (`libheif-plugin-lib
 
 ## Configuration
 
-`/etc/default/heic2img.conf` (créé au premier lancement en root), puis `~/.heic2img.conf` : le dernier l'emporte, et la ligne de commande est prioritaire. Clés principales : `FORMAT`, `QUALITY`, `OUTPUT_FOLDER`.
+`/etc/default/convert-img.conf` (créé au premier lancement en root), puis `~/.convert-img.conf` : le dernier l'emporte, et la ligne de commande est prioritaire. Clés principales : `FORMAT`, `QUALITY`, `OUTPUT_FOLDER`.
 
 ## Toutes les options
 
 <!-- AIDE:DEBUT -->
 ```text
-Usage : heic2img.sh [OPTION]... [CHEMIN]...
+Usage : convert-img.sh [OPTION]... [CHEMIN]...
 Convertit en JPEG ou en PNG les photos .heic d'un dossier et de ses sous-dossiers. Les originaux ne sont jamais modifiés.
 CHEMIN : dossier ou fichier .heic (défaut : le dossier courant).
 
 Options (par ordre alphabétique) :
   --changelog              affiche le journal des modifications de ce programme
-  -c, --config FILE        ce fichier de configuration SEUL (défaut : /etc/default/heic2img.conf, puis ~/.heic2img.conf)
+  -c, --config FILE        ce fichier de configuration SEUL (défaut : /etc/default/convert-img.conf, puis ~/.convert-img.conf)
   --config-merge           réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs, puis quitte
   --dry-run                montre ce qui serait converti, n'écrit rien
   --force                  remplace les images déjà présentes (clé FORCE)
@@ -64,7 +64,7 @@ Options (par ordre alphabétique) :
   -v, --verbose            affiche chaque commande de conversion lancée (clé VERBOSE)
   --version                affiche la version et quitte
 
-Configuration : /etc/default/heic2img.conf (créé au premier lancement en root), puis ~/.heic2img.conf ; la ligne de commande est prioritaire.
+Configuration : /etc/default/convert-img.conf (créé au premier lancement en root), puis ~/.convert-img.conf ; la ligne de commande est prioritaire.
 Codes de sortie : 0 tout est converti ou déjà présent ; 1 au moins une erreur ; 2 erreur d'usage ou logiciel manquant.
 ```
 <!-- AIDE:FIN -->

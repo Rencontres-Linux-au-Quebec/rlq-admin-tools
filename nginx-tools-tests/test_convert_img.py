@@ -4,7 +4,7 @@
 # Copyright (C) 2026 Rencontres Linux au Quebec contributors
 # Licence: GNU Affero General Public License, version 3 or later - https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
-"""heic2img.sh: conversion of the .heic pictures. ImageMagick is simulated ("magick"): it writes its arguments, or a JPEG file
+"""convert-img.sh: conversion of the .heic pictures. ImageMagick is simulated ("magick"): it writes its arguments, or a JPEG file
 whose EXIF block has no signature (bug of ImageMagick 6), according to the content of the source."""
 ENVIRONNEMENT = "commun"
 import os
@@ -32,7 +32,7 @@ esac
 """
 
 
-class Heic2Img(unittest.TestCase):
+class ConvertImg(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="test-rlq-")
         self.addCleanup(shutil.rmtree, self.d, True)
@@ -61,10 +61,10 @@ class Heic2Img(unittest.TestCase):
             return f.read()
 
     def run_program(self, *args, code=0, **env):
-        r = subprocess.run(["bash", script_path("heic2img.sh"), *args], capture_output=True, text=True, env=dict(self.env, **env), cwd=self.photos, timeout=60,
+        r = subprocess.run(["bash", script_path("convert-img.sh"), *args], capture_output=True, text=True, env=dict(self.env, **env), cwd=self.photos, timeout=60,
                            stdin=subprocess.DEVNULL, check=False)
         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
-        self.assertEqual([f for _, _, files in os.walk(self.d) for f in files if f.startswith(".heic2img.") and f != ".heic2img.conf"], [], "temporary file left")
+        self.assertEqual([f for _, _, files in os.walk(self.d) for f in files if f.startswith(".convert-img.") and f != ".convert-img.conf"], [], "temporary file left")
         return r.stdout + r.stderr
 
     def test_recursive_default_quality_and_originals_kept(self):
@@ -128,17 +128,17 @@ class Heic2Img(unittest.TestCase):
 
     def test_configuration_then_command_line(self):
         self.photo("a.heic")
-        self.write(os.path.join(self.etc, "heic2img.conf"), b"QUALITY=80\nFORMAT=png\n")
-        self.write(os.path.join(self.d, "home", ".heic2img.conf"), b"FORMAT=jpg\n")
+        self.write(os.path.join(self.etc, "convert-img.conf"), b"QUALITY=80\nFORMAT=png\n")
+        self.write(os.path.join(self.d, "home", ".convert-img.conf"), b"FORMAT=jpg\n")
         out = self.run_program()
-        self.assertIn(f"Configuration read: {self.etc}/heic2img.conf, then {self.d}/home/.heic2img.conf", out)
+        self.assertIn(f"Configuration read: {self.etc}/convert-img.conf, then {self.d}/home/.convert-img.conf", out)
         self.assertIn(b"-quality 80 ", self.read("a.jpg"))
         self.run_program("--force", "--quality=70")
         self.assertIn(b"-quality 70 ", self.read("a.jpg"))
 
     def test_configuration_file_created_in_etc_default(self):
         self.run_program("--dry-run", NGINX_TOOLS_CONFIG_CREER="1")
-        with open(os.path.join(self.etc, "heic2img.conf"), encoding="utf-8") as f:
+        with open(os.path.join(self.etc, "convert-img.conf"), encoding="utf-8") as f:
             self.assertRegex(f.read(), r"(?m)^#QUALITY=95$")
 
     def test_wrong_values_refused(self):

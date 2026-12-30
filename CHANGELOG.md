@@ -628,6 +628,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.35.20261230.174250 - heic2img.sh renamed convert-img.sh in the table of the programs
+
+- Title: heic2img.sh renamed convert-img.sh in the table of the programs.
+- Reason for the request: request of 2026-12-30: rename the program convert-img.sh, because it will do other types of image conversion.
+- Changes: APPLICABLE_TABLE.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (13 tests), test_conventions, test_i18n, test_completions, test_docs, test_requis, test_color, test_menu, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_rlq_first_setup, test_saisie_terminal, test_ctrl_c, test_theme and test_rapport pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.34.20261230.140123 - heic2img.sh in the table of the programs
 
 - Title: heic2img.sh in the table of the programs.
@@ -8344,7 +8354,17 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: through test_pve_config_sync.py and test_pve_watch.py.
 - Action required: none.
 
-## heic2img.sh
+## convert-img.sh
+
+### 1.3.20261230.174250 - Program renamed: heic2img.sh becomes convert-img.sh
+
+- Title: Program renamed: heic2img.sh becomes convert-img.sh.
+- Reason for the request: request of 2026-12-30: rename the program convert-img.sh, because it will do other types of image conversion.
+- Changes: heic2img.sh -> convert-img.sh; configuration /etc/default/convert-img.conf and ~/.convert-img.conf; doc/fr and doc/en (41-convert-img.md, convert-img.conf.example), completions, doc/conf-history, test_convert_img.py. rlq.sh 1.35: table of the programs. Conversions, options and keys unchanged: .heic to JPEG or PNG.
+- Bugs fixed: none.
+- Safeguards and edge cases: heic2img.sh was never in main, so no copy of the old name is kept and an old heic2img.conf is not read.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (13 tests), test_conventions, test_i18n, test_completions, test_docs, test_requis, test_color, test_menu, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_rlq_first_setup, test_saisie_terminal, test_ctrl_c, test_theme and test_rapport pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The complete run-all.sh was not run.
+- Action required: only if the branch was tried under the old name: rename /etc/default/heic2img.conf and ~/.heic2img.conf to convert-img.conf.
 
 ### 1.2.20261230.143505 - Every message in French and in English
 

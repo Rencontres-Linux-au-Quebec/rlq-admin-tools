@@ -1,6 +1,6 @@
-# Comment lines of every shipped version of the template heic2img.conf.example (sha1 of the stripped line, 16 hex).
+# Comment lines of every shipped version of the template convert-img.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
-# administrator. Updated by: python3 apps/_config.py --history heic2img
+# administrator. Updated by: python3 apps/_config.py --history convert-img
 057ea9d58365aecb
 171fd2679450ba77
 2bf58f6b2d1b97dd
@@ -11,7 +11,6 @@
 361f98b0355a8801
 37485c97348f7558
 37ad2beebd417cb2
-38137dc40fdb500f
 4e004ddb66383d1c
 4ec471eeeb56c448
 4f6797ef811cda91
@@ -19,6 +18,7 @@
 51eb54980f6f86bb
 557b57d24cf09bcd
 5d13240bc28dd1de
+6210500fae91970c
 631289f436b73eca
 63c87324eb9c5218
 73c2d6e588fbdba8
@@ -27,7 +27,6 @@
 817c87198cde3afb
 882425b0a376de12
 882c7d380fb52c46
-8c07d63227fe355c
 8e255ea1c9892da6
 8ec35d37a96dfc04
 92bd9bd9ead7f931
@@ -38,12 +37,13 @@
 a08c197af4b6555e
 a115d5c659a9b88f
 a1d1560f9809610e
-aaf89d21baecfa43
+ab1d8cf869d1c695
 b6e0d69c0844f499
 b71a784906ff9c75
+b8e699d4c641cdfe
 c0263a63dab9831c
+c5a14474a2cf2de8
 cb34959f45d36326
-dadd527adfa9da1b
 dd7339dea950221c
 e73e7c3d19a6d485
 f72835e905e22beb
