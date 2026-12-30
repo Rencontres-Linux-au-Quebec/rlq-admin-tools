@@ -139,6 +139,7 @@ def name_of(ip, label, names=None):
     return " - ".join(x for x in (known, device) if x)
 
 
+STILL_OPEN = 300                                    # seconds: a console open longer is shown before it closes (1.325)
 COLUMNS = (22, 12, 16, 13, 21)                    # widths: action, account, address or guest, method, network; the name comes last (free width)
 
 
@@ -213,22 +214,39 @@ def guest_kind(vmid, tr):
 
 
 def console_processes():
-    """{pid: (vmid, command, user)} of the consoles opened from a shell of the host (pct enter, lxc-attach, qm terminal...)."""
+    """{pid: (vmid, command, user, age in seconds)} of the consoles opened from a shell of the host (pct enter, lxc-attach, qm terminal...)."""
     try:
-        out = subprocess.run(["ps", "-eo", "pid=,user=,args="], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["ps", "-eo", "pid=,user=,etimes=,args="], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.TimeoutExpired):
         return {}
     found = {}
     for line in out.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) < 3:
+        parts = line.split(None, 3)
+        if len(parts) < 4 or not parts[2].isdigit():
             continue
-        m = CONSOLE_PROC_RE.match(parts[2])
+        m = CONSOLE_PROC_RE.match(parts[3])
         if m:
             vmid = next(g for g in m.groups()[1:] if g)
-            command = parts[2].split()[0].rsplit("/", 1)[-1] + (" " + m.group(1) if m.group(1) else "")
-            found[parts[0]] = (vmid, command, parts[1])
+            command = parts[3].split()[0].rsplit("/", 1)[-1] + (" " + m.group(1) if m.group(1) else "")
+            found[parts[0]] = (vmid, command, parts[1], int(parts[2]))
     return found
+
+
+def clock(epoch, now):
+    """HH:MM:SS, with the date before it when it is not the day of `now`."""
+    then = time.localtime(epoch)
+    return time.strftime("%H:%M:%S" if then[:3] == time.localtime(now)[:3] else "%Y-%m-%d %H:%M:%S", then)
+
+
+def duration_text(seconds, tr):
+    """5 s, 3 min, 2 h 05."""
+    seconds = max(0, round(seconds))
+    if seconds < 60:
+        return tr("{seconds} s").format(seconds=seconds)
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return tr("{minutes:.0f} min").format(minutes=minutes)
+    return tr("{hours} h {minutes:02d}").format(hours=minutes // 60, minutes=minutes % 60)
 
 
 class AdminWatcher:
@@ -289,19 +307,27 @@ class AdminWatcher:
         threading.Thread(target=reader, daemon=True).start()
 
     def _consoles(self):
-        seen = console_processes()                   # already open at the start: not reported as new
-        opened = {pid: time.time() for pid in seen}
+        sessions = {}
+        self.console_step(sessions, console_processes(), time.time())
         while not self.stopping.wait(self.poll):
-            now = console_processes()
-            for pid, (vmid, command, user) in now.items():
-                if pid not in seen:
-                    opened[pid] = time.time()
-                    self.put((time.time(), "info", columns(self.tr("Console opened"), user, f"{guest_kind(vmid, self.tr)} {vmid}", command, self.tr("shell of the host"))))
-            for pid, (vmid, command, user) in seen.items():
-                if pid not in now:
-                    minutes = (time.time() - opened.pop(pid, time.time())) / 60
-                    self.put((time.time(), "info", columns(self.tr("Console closed"), user, f"{guest_kind(vmid, self.tr)} {vmid}", command, self.tr("shell of the host"), self.tr("{minutes:.0f} min").format(minutes=minutes))))
-            seen = now
+            self.console_step(sessions, console_processes(), time.time())
+
+    def console_step(self, sessions, processes, now):
+        """1.325: one line per console, written when it closes, with its opening, its closing and its duration. A console still open after
+        STILL_OPEN seconds is also shown once while it is open. sessions: {pid: [opening, vmid, command, user, already shown]}, updated here."""
+        for pid, (vmid, command, user, age) in processes.items():
+            session = sessions.setdefault(pid, [now - age, vmid, command, user, False])
+            if not session[4] and now - session[0] >= STILL_OPEN:
+                session[4] = True
+                self.put((now, "info", self.console_line(self.tr("Console still open"), session, self.tr("since {start}").format(start=clock(session[0], now)))))
+        for pid in [p for p in sessions if p not in processes]:
+            session = sessions.pop(pid)
+            detail = self.tr("from {start} to {end} ({duration})").format(start=clock(session[0], now), end=clock(now, now), duration=duration_text(now - session[0], self.tr))
+            self.put((now, "info", self.console_line(self.tr("Console"), session, detail)))
+
+    def console_line(self, action, session, detail):
+        _start, vmid, command, user, _shown = session
+        return columns(action, user, f"{guest_kind(vmid, self.tr)} {vmid}", command, self.tr("shell of the host"), detail)
 
     def drain(self):
         """The waiting events, in time order."""

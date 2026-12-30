@@ -71,8 +71,23 @@ msgstr "Connexion web REFUSÉE"
 msgid "Console opened"
 msgstr "Console ouverte"
 
-msgid "Console closed"
-msgstr "Console fermée"
+msgid "Console"
+msgstr "Console"
+
+msgid "Console still open"
+msgstr "Console encore ouverte"
+
+msgid "since {start}"
+msgstr "depuis {start}"
+
+msgid "from {start} to {end} ({duration})"
+msgstr "de {start} à {end} ({duration})"
+
+msgid "{seconds} s"
+msgstr "{seconds} s"
+
+msgid "{hours} h {minutes:02d}"
+msgstr "{hours} h {minutes:02d}"
 
 msgid "host"
 msgstr "hôte"

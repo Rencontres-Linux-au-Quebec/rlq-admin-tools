@@ -4030,6 +4030,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.325.20261229.200650 - One line per console opened from the Proxmox host
+
+- Title: One line per console opened from the Proxmox host.
+- Reason for the request: on the Proxmox host, each console gave two lines (opened, closed) and the stream was hard to read.
+- Changes: apps/_admin_access.py: console_step(), console_line(), clock(), duration_text(), console_processes() (age of the process, ps etimes); lang/_admin_access.fr.po; doc/fr and doc/en 07-app-log-live.md; test_admin_access.py.
+- Bugs fixed: symptom: "0 min" for every short console, and a duration counted from the start of the program for a console already open. Diagnosis: minutes only, and the opening was the first time the process was seen. Fix: seconds under one minute, and the opening comes from the age of the process.
+- Safeguards and edge cases: a console open for more than 5 minutes is shown once while it is open; the date is added when the console was opened on another day; a console shorter than the 5 seconds between two looks can still be missed, as before; the SSH and web logins are still shown at once.
+- Checks performed: test_admin_access, test_i18n, test_docs, test_completions.
+- Action required: none.
+
 ### 1.324.20261228.221410 - Country of an address: the registry of today first
 
 - Title: country of an address: the registry of today first.
