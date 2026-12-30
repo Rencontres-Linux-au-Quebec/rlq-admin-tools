@@ -88,7 +88,7 @@ sudo host-perf-audit.py --duration 24h --csv /root/perf.csv   # une journée com
 
 Une mesure courte ne montre pas les pointes. Pour trancher une question matérielle, mesurez une journée entière.
 
-**Vérification rapide sans mesure** : `sudo host-perf-audit.py --health --inside`. Son code de sortie vaut 0 (rien), 1 (à surveiller) ou 2 (problème), ce qui le rend utilisable dans un script.
+**Vérification rapide sans mesure** : `sudo host-perf-audit.py --health --inside`. Son code de sortie vaut 0 (rien), 1 (à surveiller) ou 2 (problème), ce qui le rend utilisable dans un script. Avec `--notify`, une erreur du programme lui-même donne 3 : le service horaire accepte 0, 1 et 2, et n'est en échec que pour une vraie panne.
 
 **Appliquer les réglages sans risque** :
 

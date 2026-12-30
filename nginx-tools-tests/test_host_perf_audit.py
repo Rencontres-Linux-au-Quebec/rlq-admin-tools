@@ -440,9 +440,21 @@ esac'''.replace("%%", "%"))
         self.assertEqual(rc, 0, out + err)
         service = open(os.path.join(self.d, "systemd", "host-perf-audit-health.service"), encoding="utf-8").read()
         self.assertRegex(service, r"ExecStart=\S+ \S+host-perf-audit\.py --health --inside --notify\n")
+        self.assertIn("\nSuccessExitStatus=1 2\n", service)                      # 1.41: a problem found is not a failure of the service
         self.assertIn("OnCalendar=*-*-* *:17:00", open(os.path.join(self.d, "systemd", "host-perf-audit-health.timer"), encoding="utf-8").read())
         rc, out, err = self.run_cmd(["python3", self.prog, "--uninstall-timer"], timeout=30)
         self.assertEqual(os.listdir(os.path.join(self.d, "systemd")), [])
+
+    def test_error_of_the_program_has_its_own_code(self):
+        """1.41: 2026-12-30, host-perf-audit-health.service failed at every run, because it had found a problem. The service accepts 1 and 2: an error
+        of the program itself must give another code with --notify."""
+        self.assertEqual(self.run_cmd(["python3", self.prog, "-c", "/nonexistent.conf", "--health"], timeout=30)[0], 2)          # by hand: as before
+        self.assertEqual(self.run_cmd(["python3", self.prog, "-c", "/nonexistent.conf", "--health", "--notify"], timeout=30)[0], 3)
+        crash = ("import importlib.util as u, sys; s = u.spec_from_file_location('h', sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m); "
+                 "m.main = lambda: 1 // 0; sys.exit(m.protected_main())")
+        rc, out, err = self.run_cmd(["python3", "-c", crash, self.prog, "--notify"], timeout=30)
+        self.assertEqual(rc, 3, out + err)
+        self.assertIn("ZeroDivisionError", err)
 
     def test_configuration_des_invites(self):
         """1.13 : les configurations des conteneurs et des VM sont vérifiées et annoncées au démarrage ; les enjeux majeurs d'abord, avec la commande."""
