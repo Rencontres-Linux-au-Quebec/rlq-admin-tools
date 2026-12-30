@@ -112,3 +112,9 @@ msgstr "shell noVNC"
 
 msgid "SPICE"
 msgstr "SPICE"
+
+msgid "Session renewed"
+msgstr "Session renouvelée"
+
+msgid "address unknown: access.log is no longer written"
+msgstr "adresse inconnue : access.log n'est plus écrit"
