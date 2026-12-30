@@ -4,7 +4,7 @@
 # is accepted too), --fetch (update
 # to origin/main), --first-setup (every step of a new server, or the check of one: BigBlueButton, Odoo, Proxmox, YunoHost; --check: the check only), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --move-old-config (old versions of the files of /etc/default to old-cfg), --status, --version.
-# Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG,
+# Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_ZSHRC_FILE, RLQ_DIALOG,
 # RLQ_BASH_COMPLETION_DIR, RLQ_ZSH_COMPLETION_DIR.
 #
 # Configuration: only LANGUAGE (en, fr or auto), read from /etc/default/app-default.conf, then ~/.app-default.conf
@@ -12,10 +12,11 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.29.20261229.215954"
+SCRIPT_VERSION="1.31.20261229.221716"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
+ZSHRC_FILE="${RLQ_ZSHRC_FILE:-/etc/zsh/zshrc}"          # 1.31: zsh never reads /etc/profile.d
 if [[ -r "$REPO_DIR/apps/_i18n.sh" ]]; then
     # shellcheck source=/dev/null  # shared library shipped next to the program (tty_ligne: erase key of the questions)
     . "$REPO_DIR/apps/_i18n.sh"
@@ -63,7 +64,7 @@ Options:
   --status            show the branch, the last commit and the local changes
   --version           the version of this script and the commit of the repository
 
-Aliases after "--install" (new login shell, or "source $PROFILE_FILE"):
+Aliases after "--install" (new session, bash or zsh; or now: source $PROFILE_FILE):
   rlq_fetch    $SCRIPT_NAME --fetch
   rlq_status   $SCRIPT_NAME --status
   rlq_version  $SCRIPT_NAME --version
@@ -177,6 +178,20 @@ alias rlq_version='$REPO_DIR/$SCRIPT_NAME --version'
 EOF
     if ! chmod 644 "$tmp" || ! mv -f "$tmp" "$PROFILE_FILE"; then rm -f "$tmp"; die "cannot write $PROFILE_FILE"; fi
     echo "OK: $PROFILE_FILE written (PATH with $REPO_DIR, aliases rlq_fetch, rlq_status, rlq_version)"
+    install_zsh
+}
+
+# 1.31: zsh_missing: 0 when zsh is installed here and its common file does not read PROFILE_FILE yet.
+zsh_missing() {
+    [ -d "${ZSHRC_FILE%/*}" ] && ! grep -qF "BEGIN rlq-admin-tools" "$ZSHRC_FILE" 2>/dev/null
+}
+
+# 1.31: a block at the end of /etc/zsh/zshrc, read by every interactive zsh, login or not. The rest of the file is kept as it is.
+install_zsh() {
+    zsh_missing || return 0
+    printf '%s\n' "" "# BEGIN rlq-admin-tools (written by $REPO_DIR/$SCRIPT_NAME --install: zsh does not read /etc/profile.d)" \
+        "if [ -r $PROFILE_FILE ]; then . $PROFILE_FILE; fi" "# END rlq-admin-tools" >> "$ZSHRC_FILE" || die "cannot write $ZSHRC_FILE"
+    echo "OK: $ZSHRC_FILE: block added for zsh (new session, or: source $PROFILE_FILE)"
 }
 
 cmd_status() {
@@ -493,7 +508,11 @@ first_setup_state() {
     local r="${RLQ_PLATFORM_ROOT:-}" f
     FS_STATE=todo; FS_REASON=""
     case "$1" in
-        path) [ -f "$PROFILE_FILE" ] && FS_STATE=ok ;;
+        path)
+            if [ -f "$PROFILE_FILE" ]; then
+                FS_STATE=ok
+                if zsh_missing; then FS_STATE=again; FS_REASON="$(t "zsh est installé, mais $ZSHRC_FILE ne lit pas $PROFILE_FILE" "zsh is installed, but $ZSHRC_FILE does not read $PROFILE_FILE")"; fi
+            fi ;;
         completions) [ -e "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/rlq.sh" ] && FS_STATE=ok ;;
         config) [ -f "$r/etc/default/system-hardening.conf" ] && FS_STATE=ok ;;      # --config-merge creates it on every Linux server
         white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null && FS_STATE=ok ;;
@@ -554,7 +573,7 @@ first_setup_unit_failed() {       # NAME.service: look when its last run failed
 }
 
 # first_setup_updates PROGRAM: what --update of nginx-hardening.sh or system-hardening.sh left (apps/_updates.py): never run, older version, settings
-# changed since, interrupted, or finished with failures.
+# changed since (1.30: or files of nginx), interrupted, or finished with failures.
 first_setup_updates() {
     local answer kind value
     answer="$(python3 -I - "$REPO_DIR" "$1" 2>/dev/null <<'PYTHON'
@@ -577,6 +596,7 @@ PYTHON
         never) FS_STATE=todo ;;
         version) FS_REASON="$(t "programme plus récent que le dernier --update ($value)" "program newer than the last --update ($value)")" ;;
         settings) FS_REASON="$(t "réglages changés depuis le dernier --update ($value)" "settings changed since the last --update ($value)")" ;;
+        nginx) FS_REASON="$(t "fichiers de nginx changés depuis le dernier --update ($value)" "nginx files changed since the last --update ($value)")" ;;
         interrupted) FS_REASON="$(t "--update interrompu le $value" "--update interrupted on $value")" ;;
         *) FS_REASON="$(t "état du dernier --update illisible" "state of the last --update unreadable")" ;;
     esac

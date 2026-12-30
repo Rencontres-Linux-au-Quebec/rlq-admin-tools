@@ -30,7 +30,7 @@ Nothing is asked, nothing is changed. Exit code: 0 when everything is in place, 
 |---|---|
 | `[OK]` | in place; for a timer: installed, started, and its last run did not fail |
 | `[TODO]` | missing: the command is written below |
-| `[ATTN]` | in place, but to run again (program newer than the last `--update`, settings changed, timer stopped) or to read (failure, alert found) |
+| `[ATTN]` | in place, but to run again (program newer than the last `--update`, settings or nginx files changed since, timer stopped) or to read (failure, alert found) |
 | `[--]` | optional step, missing: not counted |
 | `[?]` | cannot be read without root |
 
@@ -42,7 +42,7 @@ The same commands, to run by hand in this order if you prefer:
 
 | Step | Command (root, in `/opt/rlq-admin-tools`) | Servers | What stays in place |
 |---|---|---|---|
-| PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh` |
+| PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh`, and a block in `/etc/zsh/zshrc` when zsh is installed (zsh does not read `/etc/profile.d`) |
 | Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` |
 | Configuration | `rlq.sh --config-merge` | all | `/etc/default/*.conf` |
 | White list | by hand, or asked by `--first-setup` | all | `/etc/default/nginx-tools-white-list.conf` |

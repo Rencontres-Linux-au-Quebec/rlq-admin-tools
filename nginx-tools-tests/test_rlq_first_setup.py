@@ -61,10 +61,10 @@ class PremiereInstallation(unittest.TestCase):
             f.write(SYSTEMCTL)
         os.chmod(os.path.join(outils, "systemctl"), 0o755)
         self.env = dict(os.environ, RLQ_ADMIN_DIR=self.repo, RLQ_PLATFORM_ROOT=self.racine, LOG=self.log, NO_COLOR="1", ECHEC="", HOME=self.d, TERM="dumb",
-                        RLQ_PROFILE_FILE=os.path.join(self.d, "profil.sh"), RLQ_BASH_COMPLETION_DIR=os.path.join(self.d, "bash"),
+                        RLQ_PROFILE_FILE=os.path.join(self.d, "profil.sh"), RLQ_ZSHRC_FILE=os.path.join(self.d, "zsh-etc", "zshrc"), RLQ_BASH_COMPLETION_DIR=os.path.join(self.d, "bash"),
                         RLQ_ZSH_COMPLETION_DIR=os.path.join(self.d, "zsh"), SSH_CONNECTION="198.51.100.7 50000 192.0.2.1 22",
                         NGINX_TOOLS_UPDATES_DIR=self.maj, NGINX_TOOLS_ETC_DEFAULT=os.path.join(self.racine, "etc/default"),
-                        PATH=outils + ":" + os.environ["PATH"], ARRETES="", ECHOUES="")
+                        NGINX_TOOLS_NGINX_ROOT=self.racine, PATH=outils + ":" + os.environ["PATH"], ARRETES="", ECHOUES="")
 
     def ecrire(self, nom, corps):
         with open(os.path.join(self.repo, nom), "w", encoding="utf-8") as f:
@@ -94,7 +94,7 @@ class PremiereInstallation(unittest.TestCase):
         os.makedirs(self.env["RLQ_BASH_COMPLETION_DIR"])
         open(os.path.join(self.env["RLQ_BASH_COMPLETION_DIR"], "rlq.sh"), "w", encoding="utf-8").close()
         for nom in ("system-hardening", "nginx-hardening"):
-            subprocess.run(["python3", "-I", os.path.join(self.repo, "apps", "_updates.py"), "end", nom, "1.5.20261229.100000", self.maj, self.env["NGINX_TOOLS_ETC_DEFAULT"]], check=True)
+            subprocess.run(["python3", "-I", os.path.join(self.repo, "apps", "_updates.py"), "end", nom, "1.5.20261229.100000", self.maj, self.env["NGINX_TOOLS_ETC_DEFAULT"]], check=True, env=self.env)
 
     def sans_terminal(self, *options, **env):
         r = subprocess.run(["bash", RLQ, "--lang", "fr", "--first-setup", *options], env=dict(self.env, **env), capture_output=True, text=True, timeout=60, start_new_session=True)
@@ -204,6 +204,16 @@ class PremiereInstallation(unittest.TestCase):
             json.dump(dict(etat, failures=2), f)
         self.assertIn("a signalé 2 échec(s)", self.sans_terminal("--check")[1])
 
+    def test_fichier_nginx_reecrit_apres_update(self):
+        self.poser("etc/nginx/nginx.conf", "user www-data;\n")
+        self.serveur("etc/yunohost", "etc/systemd/system/web-monitor.timer")
+        self.assertEqual(self.sans_terminal("--check")[0], 0)
+        self.poser("etc/nginx/nginx.conf", "user nginx;\n")
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("fichiers de nginx changés depuis le dernier --update (nginx.conf)", out)
+        self.assertIn("nginx-hardening.sh --update", out)
+
     def test_proxmox_sans_nginx_avec_tache_de_sauvegarde(self):
         self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
         rc, out = self.sans_terminal("--check")
@@ -216,6 +226,30 @@ class PremiereInstallation(unittest.TestCase):
         rc, out = self.sans_terminal("--check")
         self.assertEqual(rc, 0, out)
         self.assertEqual(out.count("[--]"), 2, out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "root required")
+    def test_zsh_lit_le_path_et_les_alias(self):
+        def installer():
+            subprocess.run(["bash", RLQ, "--install"], env=self.env, check=True, capture_output=True, text=True, timeout=60)
+        zshrc = self.env["RLQ_ZSHRC_FILE"]
+        installer()
+        self.assertFalse(os.path.exists(os.path.dirname(zshrc)))          # zsh not installed: nothing written
+        os.makedirs(os.path.dirname(zshrc))
+        with open(zshrc, "w", encoding="utf-8") as f:
+            f.write("# mine")                                             # no end of line
+        self.assertIn("zsh est installé, mais", self.sans_terminal("--check")[1])
+        installer()
+        installer()                                                       # twice: one block only
+        with open(zshrc, encoding="utf-8") as f:
+            texte = f.read()
+        self.assertTrue(texte.startswith("# mine\n"), texte)
+        self.assertEqual(texte.count("BEGIN rlq-admin-tools"), 1)
+        self.assertNotIn("zsh est installé, mais", self.sans_terminal("--check")[1])
+        r = subprocess.run(["sh", "-c", f". {zshrc}; echo $PATH; alias rlq_fetch"], env=dict(self.env, PATH="/usr/bin:/bin"), capture_output=True, text=True, timeout=60)
+        self.assertIn(self.repo, r.stdout.splitlines()[0])
+        self.assertIn("--fetch", r.stdout)
+        if shutil.which("zsh"):
+            self.assertEqual(subprocess.run(["zsh", "-n", zshrc]).returncode, 0)
 
     def test_check_seul_est_refuse(self):
         r = subprocess.run(["bash", RLQ, "--lang", "fr", "--check"], env=self.env, capture_output=True, text=True, timeout=60)

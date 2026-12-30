@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.210.20261229.221045 - apps/_updates.py: nginx files changed since the last --update
+
+- Title: apps/_updates.py: nginx files changed since the last --update.
+- Reason for the request: request of 2026-12-29: --first-setup must detect when system-hardening.sh --update and nginx-hardening.sh --update are to be run, when the configuration changed.
+- Changes: apps/_updates.py 1.1: settings_files(), nginx_files(), prints(), changed_nginx() (new), record(), pending() (reason nginx). Followed: nginx.conf, conf.d/*.conf, sites-enabled/*, /etc/bigbluebutton/nginx/*.nginx, and ~/.PROGRAM.conf of the account that runs --update. rlq.sh 1.30, app-log-live.py 1.326.
+- Bugs fixed: symptom: after bbb-install.sh, which rewrites the nginx site of BigBlueButton, nothing said that --update was to be run again. Diagnosis: only the version and the settings of /etc/default were compared. Correction: the nginx files are compared too.
+- Safeguards and edge cases: only the active lines count, a comment does not. The snippets are not followed: our own programs rewrite them. A trace left by an older version says nothing about nginx. The files are only read.
+- Checks performed: test_updates (3 new tests), test_rlq_first_setup (1 new), test_conventions, test_docs, test_i18n, test_app_log_live_dashboard, test_pve_dashboard; ShellCheck 0.11.0. Not run on a real server.
+- Action required: one nginx-hardening.sh --update on each server after rlq.sh --fetch: the nginx files are followed from there.
+
 ### 1.209.20261229.175520 - nginx-link-page.sh: a configuration left empty is not an error
 
 - Title: A configuration left empty is not an error.
@@ -587,6 +597,26 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.31.20261229.221716 - --install works with zsh too
+
+- Title: --install works with zsh too.
+- Reason for the request: request of 2026-12-29: with zsh, "source /etc/profile.d/rlq-admin-tools.sh" had to be typed in every session.
+- Changes: cmd_install() calls install_zsh() (new); zsh_missing() (new); first_setup_state(): the step "PATH and aliases" asks for --install again when zsh does not read the file. Files: rlq.sh, doc (32-installation-git.md, 40-first-setup.md), nginx-tools-tests/test_rlq_first_setup.py.
+- Bugs fixed: symptom: no PATH and no rlq_* alias in zsh. Diagnosis: --install wrote only /etc/profile.d, read by the login shells bash and sh; zsh does not read it on Debian and Ubuntu. Correction: a marked block at the end of /etc/zsh/zshrc reads the same file.
+- Safeguards and edge cases: zsh not installed: nothing written. One block only, the rest of the file is kept; ~/.zshrc is read after it and wins. /etc/zsh/zshrc belongs to a Debian package: an upgrade that changes it may ask which version to keep (keep the local one, or run --install again).
+- Checks performed: test_rlq_first_setup (1 new test, the block read by sh), test_rlq_applicable, test_conventions, test_docs, test_completions; ShellCheck 0.11.0. Not run with a real zsh.
+- Action required: after rlq.sh --fetch, sudo rlq.sh --install once on each server that has zsh.
+
+### 1.30.20261229.221045 - --first-setup: nginx files changed since the last --update
+
+- Title: --first-setup: nginx files changed since the last --update.
+- Reason for the request: request of 2026-12-29: --first-setup must detect when system-hardening.sh --update and nginx-hardening.sh --update are to be run, when the configuration changed.
+- Changes: first_setup_updates(): reason nginx, read by apps/_updates.py 1.1.
+- Bugs fixed: symptom: after bbb-install.sh, which rewrites the nginx site of BigBlueButton, nothing said that --update was to be run again. Diagnosis: only the version and the settings of /etc/default were compared. Correction: the nginx files are compared too.
+- Safeguards and edge cases: only the active lines count, a comment does not. The snippets are not followed: our own programs rewrite them. A trace left by an older version says nothing about nginx. The files are only read.
+- Checks performed: test_updates (3 new tests), test_rlq_first_setup (1 new), test_conventions, test_docs, test_i18n, test_app_log_live_dashboard, test_pve_dashboard; ShellCheck 0.11.0. Not run on a real server.
+- Action required: one nginx-hardening.sh --update on each server after rlq.sh --fetch: the nginx files are followed from there.
 
 ### 1.29.20261229.215954 - --first-setup: Odoo, Proxmox and YunoHost too, and a check (--check)
 
@@ -4049,6 +4079,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.326.20261229.221045 - UPD-NGX also when nginx files changed since the last --update
+
+- Title: UPD-NGX also when nginx files changed since the last --update.
+- Reason for the request: request of 2026-12-29: --first-setup must detect when system-hardening.sh --update and nginx-hardening.sh --update are to be run, when the configuration changed.
+- Changes: pending_updates(): reason nginx, read by apps/_updates.py 1.1; lang/app-log-live.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: only the active lines count, a comment does not. The snippets are not followed: our own programs rewrite them. A trace left by an older version says nothing about nginx. The files are only read.
+- Checks performed: test_updates (3 new tests), test_rlq_first_setup (1 new), test_conventions, test_docs, test_i18n, test_app_log_live_dashboard, test_pve_dashboard; ShellCheck 0.11.0. Not run on a real server.
+- Action required: one nginx-hardening.sh --update on each server after rlq.sh --fetch: the nginx files are followed from there.
 
 ### 1.325.20261229.200650 - One line per console opened from the Proxmox host
 

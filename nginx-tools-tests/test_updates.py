@@ -1,4 +1,4 @@
-"""apps/_updates.py (1.0): what must be run so that a server is up to date. Trace of --update written by nginx-hardening.sh and system-hardening.sh, and the
+"""apps/_updates.py (1.1): what must be run so that a server is up to date. Trace of --update written by nginx-hardening.sh and system-hardening.sh, and the
 indicators UPD-SYS, UPD-NGX and UPD-CFG of app-log-live.py (status bar and health)."""
 # Environment of these tests, read by run-all.sh: commun (every server), odoo or bbb.
 ENVIRONNEMENT = "commun"
@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from helpers import script_path
 
@@ -31,6 +32,11 @@ class Base(unittest.TestCase):
         os.makedirs(self.tools)
         self.m = load("_updates_test", "apps/_updates.py")
         self.m.FOLDER = self.folder
+        self.m.NGINX_ROOT = os.path.join(self.d, "root")
+        maison = mock.patch.dict(os.environ, HOME=os.path.join(self.d, "home"))
+        maison.start()
+        self.addCleanup(maison.stop)
+        os.makedirs(os.environ["HOME"])
         self.program("system-hardening", "1.31.20261224.150000")
         self.program("nginx-hardening", "2.184.20261224.150000")
 
@@ -82,6 +88,44 @@ class Pending(Base):
         self.assertEqual(self.pending(), [("UPD-NGX", "settings", "nginx-hardening.conf")])
         os.unlink(white)
         self.assertEqual([x[1] for x in self.pending()], ["settings", "settings"])
+
+    def test_settings_of_the_home_folder(self):
+        self.all_updated()
+        self.write(os.path.join(os.environ["HOME"], ".system-hardening.conf"), "AIDE=no\n")
+        self.assertEqual(self.pending(), [("UPD-SYS", "settings", ".system-hardening.conf")])
+
+    def test_nginx_files_changed_added_and_removed(self):
+        root = os.path.join(self.m.NGINX_ROOT, "etc/nginx")
+        for folder in ("conf.d", "sites-available", "sites-enabled", "snippets"):
+            os.makedirs(os.path.join(root, folder))
+        site = os.path.join(root, "sites-available/bigbluebutton")
+        self.write(site, "access_log x combined buffer=64k;\n")
+        self.write(os.path.join(root, "nginx.conf"), "user www-data;\n")
+        os.symlink(site, os.path.join(root, "sites-enabled/bigbluebutton"))
+        self.all_updated()
+        self.write(os.path.join(root, "snippets/team-ips-geo.conf"), "203.0.113.9 1;\n")          # rewritten by our own programs: not followed
+        self.write(site, "# comment\naccess_log x combined buffer=64k;\n")
+        self.assertEqual(self.pending(), [])
+        self.write(site, "access_log x;\n")                                                       # what bbb-install.sh does
+        self.assertEqual(self.pending(), [("UPD-NGX", "nginx", "bigbluebutton")])
+        self.write(os.path.join(root, "conf.d/new.conf"), "server {}\n")
+        self.assertEqual(self.pending(), [("UPD-NGX", "nginx", "bigbluebutton, new.conf")])
+        self.all_updated()
+        self.assertEqual(self.pending(), [])
+        os.unlink(os.path.join(root, "sites-enabled/bigbluebutton"))
+        self.assertEqual(self.pending(), [("UPD-NGX", "nginx", "bigbluebutton")])
+        for n in range(6):
+            self.write(os.path.join(root, f"conf.d/x{n}.conf"), "server {}\n")
+        self.assertIn("(+2)", self.pending()[0][2])
+
+    def test_trace_of_an_older_version_says_nothing_about_nginx(self):
+        os.makedirs(os.path.join(self.m.NGINX_ROOT, "etc/nginx"))
+        self.write(os.path.join(self.m.NGINX_ROOT, "etc/nginx/nginx.conf"), "user www-data;\n")
+        self.all_updated()
+        state = self.m.read("nginx-hardening")
+        del state["nginx"]
+        self.m.write("nginx-hardening", state, self.folder)
+        self.assertEqual(self.pending(), [])
 
     def test_interrupted_running_and_damaged(self):
         self.all_updated()

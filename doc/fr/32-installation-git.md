@@ -25,7 +25,7 @@ sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git
 sudo /opt/rlq-admin-tools/rlq.sh --install
 ```
 
-La seconde commande ajoute `/opt/rlq-admin-tools` au PATH de tous les utilisateurs et crée les alias `rlq_fetch`, `rlq_status` et `rlq_version`. Pour les voir, ouvrez une nouvelle session, ou tapez `source /etc/profile.d/rlq-admin-tools.sh`.
+La seconde commande ajoute `/opt/rlq-admin-tools` au PATH de tous les utilisateurs et crée les alias `rlq_fetch`, `rlq_status` et `rlq_version`. Pour les voir, ouvrez une nouvelle session, ou tapez `source /etc/profile.d/rlq-admin-tools.sh`. Avec zsh, qui ne lit pas `/etc/profile.d`, elle ajoute aussi un bloc à `/etc/zsh/zshrc` (`rlq.sh` 1.31). Si zsh est installé plus tard, relancez-la.
 
 Les aliases installés avant cette version appellent encore `rlq.sh fetch` (sans `--`), ce qui fonctionne avec un avertissement. Relancez `sudo /opt/rlq-admin-tools/rlq.sh --install` une fois pour les réécrire avec les options (`--fetch`, `--status`, `--version`).
 

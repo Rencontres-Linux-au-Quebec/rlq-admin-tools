@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.325.20261229.200650"
+__version__ = "1.326.20261229.221045"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7790,6 +7790,7 @@ def pending_updates():
             found = []
         reasons = {"never": TR("no --update recorded for version {value}"), "version": TR("--update not run since the new version ({value})"),
                    "settings": TR("settings changed since the last --update: {value}"), "interrupted": TR("--update of {value} was interrupted"),
+                   "nginx": TR("nginx files changed since the last --update: {value}"),
                    "damaged": TR("state of the last --update unreadable ({value})"), "config": TR("files of /etc/default behind the Proxmox host: {value}"),
                    "config-old": TR("files of /etc/default not checked by the Proxmox host since {value}")}
         names = {"UPD-SYS": TR("UPD-SYS"), "UPD-NGX": TR("UPD-NGX"), "UPD-CFG": TR("UPD-CFG")}

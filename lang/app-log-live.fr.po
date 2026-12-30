@@ -4259,6 +4259,9 @@ msgstr "--update pas lancé depuis la nouvelle version ({value})"
 msgid "settings changed since the last --update: {value}"
 msgstr "réglages changés depuis le dernier --update : {value}"
 
+msgid "nginx files changed since the last --update: {value}"
+msgstr "fichiers de nginx changés depuis le dernier --update : {value}"
+
 msgid "--update of {value} was interrupted"
 msgstr "--update du {value} interrompu"
 
