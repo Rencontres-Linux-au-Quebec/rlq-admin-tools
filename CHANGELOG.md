@@ -8083,6 +8083,19 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## host-perf-audit.py
 
+### 1.41.20261230.101804 - A problem found no longer puts the hourly service in failure
+
+- Title: host-perf-audit-health.service fails only for an error of the program itself.
+- Reason for the request: collection of 2026-12-30: 8 runs, 8 failures on proxmox1 since the timer was installed, because the check reports backups beyond the retention; the security audit counted a failed service (5 points).
+- Changes:
+  - host-perf-audit.py: install_health_timer writes SuccessExitStatus=1 2 in the service; protected_main and NOTIFY_ERROR: with --notify, an error of the program ends with code 3 (same rule as pve-watch.py 1.10).
+  - doc/fr/18-host-perf-audit.md: code 3 described. nginx-tools-tests/test_host_perf_audit.py: one test completed, one new test.
+- Bugs fixed:
+  - symptom: "Failed with result 'exit-code'", status 2, at every run. Diagnosis: --health ends with 1 (to watch) or 2 (problem), and the unit accepted 0 only. Fix: 1 and 2 are accepted.
+- Guards and edge cases: without --notify the exit codes are unchanged (scripts); an unreadable configuration, an unknown option or a crash gives 3 and is still a failure of the service; the alerts are unchanged.
+- Checks performed: ruff without a finding; test_host_perf_audit (43 tests, one new), test_i18n and test_config_defaut pass. The systemd unit was not run on a real server. In the session environment the link folder of the tests needed the real rm added after the guard of the session (no file of the repository changed); 4 subtests of test_sbin_ajoutes_a_la_fin_sans_masquer (test_conventions) fail there because of its nix PATH, for programs not touched here too. The complete run-all.sh was NOT run: to be run before the merge.
+- Action required from the user: on proxmox1, after the update of the suite: sudo /opt/rlq-admin-tools/host-perf-audit.py --install-timer (rewrites the service).
+
 ### 1.40.20261220.212655 - Tests independent of the test machine
 
 - Title: two checks no longer read the real test machine during the tests.
