@@ -1,18 +1,26 @@
 # convert-img.conf - configuration de convert-img.sh. Chaque clé est montrée avec sa valeur par défaut (en commentaire).
 # Lu dans /etc/default/convert-img.conf, puis dans ~/.convert-img.conf s'il existe (le dernier l'emporte).
-# La ligne de commande est prioritaire. Clés principales : FORMAT (jpg ou png), QUALITY (JPEG) et OUTPUT_FOLDER.
+# La ligne de commande est prioritaire. Clés principales : FORMAT, FROM, QUALITY et OUTPUT_FOLDER.
 
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
+# yes : le nom des nouvelles images commence par la date de la photo, en minuscules (--date-name)
+#DATE_NAME=no
 # yes : remplace les images déjà présentes (--force)
 #FORCE=no
-# Format des images (--format) : jpg ou png (png : aucune perte, mais des fichiers beaucoup plus gros)
-#FORMAT=jpg
+# Format des images (--format) : jpg, png, webp, ou auto (.heic en jpg, les autres gardent leur format)
+#FORMAT=auto
+# Types lus dans un dossier (--from) : heic, jpg, png, webp, séparés par des virgules, all, ou auto (heic ; tous avec une option autre qu'un format)
+#FROM=auto
 # Photos converties en même temps (--jobs) : 0 = une par processeur
 #JOBS=0
 # Langue des messages (--lang) : en, fr ou auto (auto : LC_ALL, puis LC_MESSAGES, puis LANG)
 #LANGUAGE=auto
+# Poids maximal de chaque image, en Mo, ex. 100 ou 0.5 (--max-mb) ; 0 : sans limite
+#MAX_MB=0
 # Dossier des images, avec les mêmes sous-dossiers (--output-dir) ; vide : à côté des originaux
 #OUTPUT_FOLDER=
-# Qualité du JPEG (--quality), de 1 à 100
+# Qualité du JPEG et du WebP (--quality), de 1 à 100
 #QUALITY=95
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #THEME=0
@@ -25,5 +33,7 @@
 #   --config-merge  réécrit le fichier de configuration d'après la nouvelle configuration par défaut en gardant les valeurs, puis quitte
 #   --dry-run  montre ce qui serait converti, n'écrit rien
 #   --menu  menu interactif des opérations courantes
+#   --rename  renomme les originaux qui ne commencent pas par une date
 #   --report-err  rapport d'erreurs à copier-coller à la fin
+#   --resize TAILLE  1200x627, 1200x, x627 ou 50% ; la taille est ajoutée au nom
 #   --version  affiche la version, puis quitte

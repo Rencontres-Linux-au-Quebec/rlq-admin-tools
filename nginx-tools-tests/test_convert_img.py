@@ -4,12 +4,13 @@
 # Copyright (C) 2026 Rencontres Linux au Quebec contributors
 # Licence: GNU Affero General Public License, version 3 or later - https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
-"""convert-img.sh: conversion of the .heic pictures. ImageMagick is simulated ("magick"): it writes its arguments, or a JPEG file
+"""convert-img.sh: conversion, size and name of images. ImageMagick is simulated ("magick"): it writes its arguments, or a JPEG file
 whose EXIF block has no signature (bug of ImageMagick 6), according to the content of the source."""
 ENVIRONNEMENT = "commun"
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -20,12 +21,21 @@ HEIC = b"\0\0\0\x18ftypheic picture"
 TIFF = b"MM\0*\0\0\0\x08\0\0\0\0\0\0"
 JFIF = b"\xff\xd8\xff\xe0\0\x10JFIF\0\1\1\0\0\0\0\0\0\0"
 FAKE = """#!/bin/bash
-if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; exit 0; fi
+if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; echo "     WEBP* WEBP      rw+   WebP Image Format"; exit 0; fi
+if [ "$1" = -ping ]; then echo "640x480"; exit 0; fi
 content="$(tr -d '\\0')"
 case "$content" in
     *codec*) echo "magick: Unsupported feature: Unsupported codec" >&2; exit 1 ;;
     *empty*) exit 0 ;;
     *damaged*) echo "magick: insufficient image data in file" >&2; exit 1 ;;
+    *heavy*)          # weight in proportion of the quality and of the size: 1000 bytes for each quality point at 100%
+        quality=100; scale=100; previous=""
+        for a in "$@"; do
+            [ "$previous" = -quality ] && quality="$a"
+            [ "$previous" = -resize ] && case "$a" in *%) scale="${a%\\%}" ;; esac
+            previous="$a"
+        done
+        head -c $((quality * scale * scale / 10)) /dev/zero | tr '\\0' x ;;
     *exif*) cat "$FAKE_JPEG" ;;
     *) echo "$*" ;;
 esac
@@ -73,7 +83,7 @@ class ConvertImg(unittest.TestCase):
         os.utime(os.path.join(self.photos, "a.heic"), (1000000000, 1000000000))
         out = self.run_program()
         self.assertIn("2 converted, 0 skipped, 0 errors", out)
-        self.assertEqual(self.read("a.jpg"), b"heic:- -orient TopLeft -quality 95 -sampling-factor 4:4:4 jpeg:-\n")
+        self.assertEqual(self.read("a.jpg"), b"heic:- -orient TopLeft -background white -alpha remove -alpha off -quality 95 -sampling-factor 4:4:4 jpeg:-\n")
         self.assertTrue(os.path.isfile(os.path.join(self.photos, "sub", "B.jpg")))
         self.assertEqual(self.read("a.heic"), HEIC)
         self.assertEqual(int(os.path.getmtime(os.path.join(self.photos, "a.jpg"))), 1000000000)
@@ -96,7 +106,7 @@ class ConvertImg(unittest.TestCase):
 
     def test_dry_run_writes_nothing(self):
         self.photo("a.heic")
-        self.assertIn("1 to convert", self.run_program("--dry-run", "--output-dir", os.path.join(self.d, "out")))
+        self.assertIn("1 to do", self.run_program("--dry-run", "--output-dir", os.path.join(self.d, "out")))
         self.assertEqual(sorted(os.listdir(self.photos)), ["a.heic", "sub"])
         self.assertFalse(os.path.exists(os.path.join(self.d, "out")))
 
@@ -136,6 +146,106 @@ class ConvertImg(unittest.TestCase):
         self.run_program("--force", "--quality=70")
         self.assertIn(b"-quality 70 ", self.read("a.jpg"))
 
+    PNG = b"\x89PNG\r\n\x1a\n picture"
+    TAKEN = "2026:06:02 19:27:28"
+
+    def dated(self, start=JFIF + b"\xff\xe1\0\x50Exif\0\0", order=">", taken=TAKEN):
+        """A picture whose EXIF block has the date of the shot, after a start that depends on the format."""
+        head = (b"MM\0*" if order == ">" else b"II*\0") + struct.pack(order + "I", 8)
+        first = struct.pack(order + "HHHIII", 1, 0x8769, 4, 1, 26, 0)
+        detail = struct.pack(order + "HHHIII", 1, 0x9003, 2, 20, 44, 0)
+        return start + head + first + detail + taken.encode() + b"\0"
+
+    def names(self):
+        return sorted(f for f in os.listdir(self.photos) if f != "sub")
+
+    def test_png_to_webp(self):
+        self.photo("a.png", self.PNG)
+        self.photo("b.heic")
+        self.run_program("--from", "png", "--format", "webp")
+        self.assertEqual(self.names(), ["a.png", "a.webp", "b.heic"])
+        self.assertEqual(self.read("a.webp"), b"png:- -auto-orient -quality 95 webp:-\n")
+
+    def test_only_heic_by_default_in_a_folder(self):
+        self.photo("a.png", self.PNG)
+        self.assertIn("no image of type heic", self.run_program("--format", "webp"))
+        self.assertEqual(self.names(), ["a.png"])
+        self.run_program("--format", "webp", "a.png")
+        self.assertEqual(self.names(), ["a.png", "a.webp"])
+
+    def test_source_and_target(self):
+        self.photo("a.png", self.PNG)
+        self.run_program("--resize", "1200x627", "a.png", "a.1200x627.png")
+        self.assertEqual(self.read("a.1200x627.png"), b"png:- -auto-orient -resize 1200x627 png:-\n")
+        self.run_program("a.png", "other.webp")
+        self.assertEqual(self.names(), ["a.1200x627.png", "a.png", "other.webp"])
+        self.assertIn("0 converted, 2 skipped", self.run_program("--resize", "1200x627", "a.png", "a.1200x627.png"))
+
+    def test_size_in_the_name_and_second_run(self):
+        self.photo("a.png", self.PNG)
+        self.photo("b.heic")
+        for size in ("1200x", "x627", "50%", "1200X627"):
+            self.run_program("--resize", size)
+        expected = ["a.1200x.png", "a.1200x627.png", "a.50%.png", "a.png", "a.x627.png", "b.1200x.jpg", "b.1200x627.jpg", "b.50%.jpg", "b.heic", "b.x627.jpg"]
+        self.assertEqual(self.names(), expected)
+        self.run_program("--resize", "50%")
+        self.assertEqual(self.names(), expected)
+        self.assertEqual(self.read("a.png"), self.PNG)
+
+    def test_max_mb(self):
+        self.photo("a.heic", HEIC + b" heavy")                       # 95 kB at quality 95
+        self.photo("small.jpg", JFIF)
+        out = self.run_program("--max-mb", "0.08")
+        self.assertIn("a.jpg (quality 75)", out)
+        self.assertEqual(len(self.read("a.jpg")), 75000)
+        self.assertEqual(self.names(), ["a.heic", "a.jpg", "small.jpg"])
+        self.run_program("--max-mb", "0.02", "--force", "a.heic")
+        self.assertLessEqual(len(self.read("a.jpg")), 20000)
+        self.photo("b.png", self.PNG + b" heavy" + b"x" * 90000)
+        self.run_program("--max-mb", "0.05", "b.png")
+        self.assertLessEqual(len(self.read("b.max-0.05mb.png")), 50000)
+
+    def test_date_of_the_shot_in_every_format(self):
+        self.photo("IMG_2111.JPG", self.dated())
+        self.photo("IMG_1.HEIC", self.dated(HEIC + b"Exif\0\0"))
+        self.photo("IMG_2.png", self.dated(self.PNG + b"eXIf"))
+        self.photo("IMG_3.webp", self.dated(b"RIFF\0\0\0\0WEBPEXIF\x50\0\0\0", order="<"))
+        self.photo("20250101_010101.done.jpg", JFIF)
+        self.photo("2025-01-01 Done.jpg", JFIF)
+        self.assertIn("4 to do", self.run_program("--rename", "--dry-run"))
+        self.assertIn("IMG_2111.JPG", self.names())
+        self.assertIn("4 renamed, 2 skipped, 0 errors", self.run_program("--rename"))
+        self.assertEqual(self.names(), ["2025-01-01 Done.jpg", "20250101_010101.done.jpg", "20260602_192728.img_1.heic", "20260602_192728.img_2.png",
+                                        "20260602_192728.img_2111.jpg", "20260602_192728.img_3.webp"])
+        self.assertEqual(self.read("20260602_192728.img_2111.jpg"), self.dated())
+        self.assertIn("0 renamed, 6 skipped", self.run_program("--rename"))
+
+    def test_date_of_the_file_and_no_replacement(self):
+        for taken in ("0000:00:00 00:00:00", "garbage"):
+            with self.subTest(taken=taken):
+                self.photo("IMG_5.JPG", self.dated(taken=taken.ljust(19)))
+                os.utime(os.path.join(self.photos, "IMG_5.JPG"), (1780442848, 1780442848))
+                self.assertIn("20260602_192728.img_5.jpg (no EXIF date: date of the file)", self.run_program("--rename", "--dry-run", TZ="America/Toronto"))
+        self.photo("IMG_5.JPG", self.dated())
+        self.photo("20260602_192728.img_5.jpg", b"mine")
+        self.assertIn("already exists", self.run_program("--rename", "--force"))
+        self.assertEqual(self.read("20260602_192728.img_5.jpg"), b"mine")
+        self.assertIn("IMG_5.JPG", self.names())
+
+    def test_twins_renamed_apart(self):
+        self.photo("IMG_6.JPG", self.dated())
+        self.photo("img_6.jpg", self.dated())
+        self.run_program("--rename")
+        self.assertEqual(self.names(), ["20260602_192728.img_6.2.jpg", "20260602_192728.img_6.jpg"])
+
+    def test_date_name_keeps_the_original(self):
+        self.photo("IMG_2111.JPG", self.dated())
+        self.run_program("--date-name")
+        self.assertEqual(self.names(), ["20260602_192728.img_2111.jpg", "IMG_2111.JPG"])
+        self.assertEqual(self.read("20260602_192728.img_2111.jpg"), self.dated())
+        self.run_program("--date-name", "--resize", "1200x", "--format", "webp", "IMG_2111.JPG")
+        self.assertIn("20260602_192728.img_2111.1200x.webp", self.names())
+
     def test_configuration_file_created_in_etc_default(self):
         self.run_program("--dry-run", NGINX_TOOLS_CONFIG_CREER="1")
         with open(os.path.join(self.etc, "convert-img.conf"), encoding="utf-8") as f:
@@ -162,7 +272,8 @@ class ConvertImg(unittest.TestCase):
         bad = os.path.join(self.d, "bad.conf")
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
-                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
+                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
+                (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))
         for args, code in runs:
             for language, wrong in (("en", self.FRENCH), ("fr", self.ENGLISH)):

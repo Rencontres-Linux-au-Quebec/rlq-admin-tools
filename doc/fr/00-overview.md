@@ -33,7 +33,7 @@
 | [attack-daily-report.py](33-attack-daily-report.md) | rapport quotidien des attaques, du pare-feu jusqu'à l'application, avec recommandations (`--advise`) | en partie ; root pour tout lire |
 | [collect-all-advise.sh](28-collect-all-advise.md) | rapport quotidien : rassemble les rapports et les journaux des invités Odoo, BigBlueButton et YunoHost, anonymisés | root |
 | [collect-daily-to-send.sh](34-collect-daily-to-send.md) | un seul fichier .tar à envoyer chaque jour pour l'analyse des serveurs, avec les changements depuis la veille | root |
-| [convert-img.sh](41-convert-img.md) | convertit en JPEG ou en PNG les photos `.heic` d'un dossier et de ses sous-dossiers | oui |
+| [convert-img.sh](41-convert-img.md) | convertit des images (`.heic`, `.jpg`, `.png`, `.webp`) en JPEG, PNG ou WebP, les redimensionne ou les renomme selon leur date | oui |
 | [host-perf-audit.py](18-host-perf-audit.md) | ce qui limite les performances d'un hôte Proxmox | root |
 | [db-anonymize.py](35-db-anonymize.md) | copie anonymisée d'une base Odoo (noms, courriels, téléphones de tous les contacts), testée et prête à importer en DEV | root ; archive lisible (`--input`) : sans root |
 | [linux-scores.py](21-linux-scores.md) | pointage quotidien de santé des serveurs Linux | en partie |

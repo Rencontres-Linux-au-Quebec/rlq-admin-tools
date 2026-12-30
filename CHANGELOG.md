@@ -8356,6 +8356,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.4.20261230.181224 - WebP, size, largest weight and date in the name
+
+- Title: WebP, size, largest weight and date in the name.
+- Reason for the request: request of 2026-12-30: convert .png to .webp; give the files that do not start with a date a name with the date, in lower case (IMG_2111.JPG to 20260602_192728.img_2111.jpg); options --resize (1200x627, 1200x, 50%, with the size before the extension) and --max-mb.
+- Changes: sources .heic, .jpg, .jpeg, .png and .webp; new options --from, --resize, --max-mb, --date-name, --rename and the common option --color (apps/_color.sh); --format webp and auto; two names on the command line: IMAGE NEW_IMAGE; new keys COLOR, DATE_NAME, FROM, MAX_MB. Default of FORMAT: auto (was jpg): .heic still gives jpg, the others keep their format. New functions image_kind, exif_dates, read_date, choose_target, rename_one, types_read. Menu: PNG to WebP, names with the date. doc/fr and doc/en (41-convert-img.md, convert-img.conf.example), completions, test_convert_img.py; test_conventions.py: convert-img.sh removed from WITHOUT_COLOR.
+- Bugs fixed: none in a published version.
+- Safeguards and edge cases: in a folder, only .heic is read unless --from, --resize, --max-mb, --date-name or --rename is given. 1200x627 is a frame: no distortion, no crop, the real size is shown. An image already resized (from its name) is not taken again in a folder. --max-mb lowers the quality down to 60, then the size; 1 MB = 1,000,000 bytes. --rename never replaces a file, even with --force, and refuses --format, --resize, --max-mb and --output-dir. Without an EXIF date, the date of the file is used and shown. A transparent image gets a white background in JPEG. The new image never replaces its original.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (22 tests, 9 new), test_conventions, test_i18n, test_completions, test_docs, test_requis, test_color, test_menu, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_saisie_terminal, test_ctrl_c, test_theme and test_rapport pass. Tried with ImageMagick 6.9.12 on JPEG, PNG, WebP and HEIF (AV1) images: size, date, orientation, color profile. Not tried: a real iPhone picture, ImageMagick 7, an image over 100 MB. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.3.20261230.174250 - Program renamed: heic2img.sh becomes convert-img.sh
 
 - Title: Program renamed: heic2img.sh becomes convert-img.sh.

@@ -7,11 +7,11 @@ _rlq_convert_img_sh() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --format|--jobs|--lang|--output-dir|--quality|--theme)
+        --color|--format|--from|--jobs|--lang|--max-mb|--output-dir|--quality|--resize|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --config --config-merge --dry-run --force --format --jobs --lang --menu --output-dir --quality --report-err --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --date-name --dry-run --force --format --from --jobs --lang --max-mb --menu --output-dir --quality --rename --report-err --resize --theme --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

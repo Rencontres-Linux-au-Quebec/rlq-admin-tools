@@ -22,7 +22,7 @@ PROGRAMMES = ["admin-menu.sh", "nginx-log-audit.sh", "nginx-hardening.sh", "syst
               "app-log-check.py", "app-health-check.py", "web-monitor.py", "zip-versions.py", "sqli-investigate.py", "attack-daily-report.py", "app-log-live.py", "odoo-mail-retry.py", "odoo-chat-post.py", "odoo-docs.py", "odoo-warmup.py", "host-perf-audit.py", "pve-config-sync.py", "pve-ban-sync.py", "pve-dashboard.py", "glances-events.py", "pve-watch.py",
               "collect-all-advise.sh", "collect-daily-to-send.sh", "linux-scores.py", "db-anonymize.py", "nginx-link-page.sh", "pve-security-audit.py", "yunohost-check.sh", "convert-img.sh",
               f"{NOM_SUITE}/run-all.sh"]
-WITHOUT_COLOR = ("convert-img.sh", "rlq.sh")      # 2026-12-30: --color added after the merge of the pull request 890; then empty this list
+WITHOUT_COLOR = ("rlq.sh",)      # 2026-12-30: --color added after the merge of the pull request 890; then empty this list
 VERSION_RE = r"(\d+)\.(\d+)\.(\d{8})\.(\d{6})"
 
 
