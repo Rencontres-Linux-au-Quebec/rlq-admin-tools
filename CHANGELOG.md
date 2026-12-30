@@ -2706,6 +2706,16 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.54.20261229.224123 - ruff: f-string without a variable
+
+- Title: ruff: f-string without a variable.
+- Reason for the request: run-all.sh, step 3 (ruff), fails on app-health-check.py (F541).
+- Changes: help text of --create-config: plain string.
+- Bugs fixed: symptom: F541 at line 1713. Diagnosis: 2.53 removed the only variable of this text and left the f. Fix: f removed; the help shown does not change.
+- Safeguards and edge cases: none.
+- Checks performed: ruff with the command of run-all.sh on every Python file of the repository; test_app_health_check, test_i18n, test_completions.
+- Action required: none.
+
 ### 2.53.20261229.195309 - --create-config works when there is no configuration
 
 - Title: --create-config works when there is no configuration.
