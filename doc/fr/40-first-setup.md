@@ -30,7 +30,7 @@ Rien n'est demandé, rien n'est modifié. Code de sortie : 0 quand tout est en p
 |---|---|
 | `[OK]` | en place ; pour une minuterie : installée, démarrée, et son dernier passage n'a pas échoué |
 | `[TODO]` | absent : la commande est écrite dessous |
-| `[ATTN]` | en place, mais à refaire (programme plus récent que le dernier `--update`, réglages changés, minuterie arrêtée) ou à lire (échec, alerte trouvée) |
+| `[ATTN]` | en place, mais à refaire (programme plus récent que le dernier `--update`, réglages ou fichiers de nginx changés depuis, minuterie arrêtée) ou à lire (échec, alerte trouvée) |
 | `[--]` | étape facultative, absente : ne compte pas |
 | `[?]` | illisible sans root |
 

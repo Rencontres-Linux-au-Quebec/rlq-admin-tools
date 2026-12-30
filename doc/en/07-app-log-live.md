@@ -81,10 +81,10 @@ Shown in yellow at the start of the status bar when a command is still to be run
 | Indicator | Command to run | When it appears |
 |---|---|---|
 | `UPD-SYS` | `system-hardening.sh --update` | new version, settings changed, or `--update` interrupted |
-| `UPD-NGX` | `nginx-hardening.sh --update` | the same reasons; only when nginx is installed |
+| `UPD-NGX` | `nginx-hardening.sh --update` | the same reasons, or nginx files changed since then (1.326); only when nginx is installed |
 | `UPD-CFG` | `pve-config-sync.py --guests N`, on the Proxmox host | common files of `/etc/default` are missing, or the host has checked nothing for 2 days |
 
-The comparison uses the trace left by the last `--update` in `/var/lib/nginx-tools/updates`. There is none the first time: the first two indicators stay until the next `--update`. A changed comment does not count. A change made by hand in nginx or fail2ban is not seen: use `--check` for that. `UPD-CFG` needs `pve-watch.py` or `pve-config-sync.py` to run on the Proxmox host (`--install-timer`).
+The comparison uses the trace left by the last `--update` in `/var/lib/nginx-tools/updates`. There is none the first time: the first two indicators stay until the next `--update`. A changed comment does not count. nginx files followed (1.326): `nginx.conf`, `conf.d/*.conf`, `sites-enabled/*` and `/etc/bigbluebutton/nginx/*.nginx`, changed, added or removed, for example by `bbb-install.sh`. The `snippets` are not (our programs rewrite them), nor the settings of fail2ban: use `--check` for that. It starts with the first `--update` run with this version. `UPD-CFG` needs `pve-watch.py` or `pve-config-sync.py` to run on the Proxmox host (`--install-timer`).
 
 ## Analysis of the problems raised (z key, 1.163)
 

@@ -66,12 +66,12 @@ Ces indicateurs apparaissent en jaune au début de la barre de statut quand une 
 | Indicateur | Commande à lancer | Quand il apparaît |
 |---|---|---|
 | `MAJ-SYS` | `system-hardening.sh --update` | nouvelle version, réglages changés ou `--update` interrompu |
-| `MAJ-NGX` | `nginx-hardening.sh --update` | les mêmes raisons ; seulement si nginx est installé |
+| `MAJ-NGX` | `nginx-hardening.sh --update` | les mêmes raisons, ou des fichiers de nginx changés depuis (1.326) ; seulement si nginx est installé |
 | `MAJ-CFG` | `pve-config-sync.py --guests N`, sur l'hôte Proxmox | des fichiers communs de `/etc/default` manquent, ou l'hôte n'a rien vérifié depuis 2 jours |
 
 - La comparaison porte sur la trace laissée par le dernier `--update` dans `/var/lib/nginx-tools/updates`. La première fois, il n'y en a pas : les deux premiers indicateurs restent affichés jusqu'au prochain `--update`.
 - Un commentaire modifié dans un fichier de réglages ne compte pas.
-- Un changement fait à la main dans nginx ou fail2ban n'est pas vu : c'est le rôle de `--check`.
+- Fichiers de nginx suivis (1.326) : `nginx.conf`, `conf.d/*.conf`, `sites-enabled/*` et `/etc/bigbluebutton/nginx/*.nginx`, changés, ajoutés ou retirés, par exemple par `bbb-install.sh`. Les `snippets` ne le sont pas (nos programmes les réécrivent), ni les réglages de fail2ban : c'est le rôle de `--check`. Le suivi commence au premier `--update` fait avec cette version.
 - `MAJ-CFG` demande que `pve-watch.py` ou `pve-config-sync.py` tourne sur l'hôte Proxmox (`--install-timer`).
 
 ## Options avancées (root ou rôle sudo)

@@ -30,7 +30,7 @@ Nothing is asked, nothing is changed. Exit code: 0 when everything is in place, 
 |---|---|
 | `[OK]` | in place; for a timer: installed, started, and its last run did not fail |
 | `[TODO]` | missing: the command is written below |
-| `[ATTN]` | in place, but to run again (program newer than the last `--update`, settings changed, timer stopped) or to read (failure, alert found) |
+| `[ATTN]` | in place, but to run again (program newer than the last `--update`, settings or nginx files changed since, timer stopped) or to read (failure, alert found) |
 | `[--]` | optional step, missing: not counted |
 | `[?]` | cannot be read without root |
 

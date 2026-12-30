@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.29.20261229.215954"
+SCRIPT_VERSION="1.30.20261229.221045"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -554,7 +554,7 @@ first_setup_unit_failed() {       # NAME.service: look when its last run failed
 }
 
 # first_setup_updates PROGRAM: what --update of nginx-hardening.sh or system-hardening.sh left (apps/_updates.py): never run, older version, settings
-# changed since, interrupted, or finished with failures.
+# changed since (1.30: or files of nginx), interrupted, or finished with failures.
 first_setup_updates() {
     local answer kind value
     answer="$(python3 -I - "$REPO_DIR" "$1" 2>/dev/null <<'PYTHON'
@@ -577,6 +577,7 @@ PYTHON
         never) FS_STATE=todo ;;
         version) FS_REASON="$(t "programme plus récent que le dernier --update ($value)" "program newer than the last --update ($value)")" ;;
         settings) FS_REASON="$(t "réglages changés depuis le dernier --update ($value)" "settings changed since the last --update ($value)")" ;;
+        nginx) FS_REASON="$(t "fichiers de nginx changés depuis le dernier --update ($value)" "nginx files changed since the last --update ($value)")" ;;
         interrupted) FS_REASON="$(t "--update interrompu le $value" "--update interrupted on $value")" ;;
         *) FS_REASON="$(t "état du dernier --update illisible" "state of the last --update unreadable")" ;;
     esac
