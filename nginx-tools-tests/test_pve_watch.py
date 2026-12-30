@@ -166,6 +166,31 @@ class PveWatch(EnvTest):
         self.assertIn("--yes", r.stdout)                                  # a translated short word never changes an option
         self.assertNotIn("--oui", r.stdout)
 
+    def test_same_kind_of_guest_alert_sent_once_a_day(self):
+        """1.14: 83 e-mails a day on proxmox1: each probe of a robot and each health repeated by a guest was "new"."""
+        alerts, state = self.env["PVE_WATCH_GUEST_ALERTS"], os.path.join(self.d, "state", "state.json")
+        base = int(time.time()) - 3600
+
+        def run(minute, title, detail="x"):
+            with open(alerts, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M", time.localtime(base + 60 * minute)) + f"\t{title}\t{detail}\n")
+            return self.watch("--notify")[1]
+        os.remove(alerts)
+        self.assertIn("Alert: written to", run(1, "Attack: 40 attempts", "203.0.113.9"))
+        out = run(2, "Attack: 7 attempts", "203.0.113.10")
+        self.assertIn("new alerts of the programs of the suite: 1,", out)                       # still shown and in the history
+        self.assertIn("Alert: not sent (nothing new", out)
+        self.assertIn("Alert: written to", run(3, "Health since 06:41", "\u26a0 to watch"))     # another kind: at once
+        self.assertIn("Alert: not sent", run(4, "Health since 06:51", "\u26a0 to watch"))
+        self.assertIn("Alert: written to", run(5, "Health since 07:01", "\u2716 nginx stopped"))    # a real problem: at once
+        self.assertIn("Alert: not sent", run(6, "Attack: 1 attempts"))
+        with open(state, encoding="utf-8") as f:
+            data = json.load(f)
+        data["kinds_sent"] = {k: t - 90000 for k, t in data["kinds_sent"].items()}
+        with open(state, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        self.assertIn("Alert: written to", run(7, "Attack: 2 attempts"))                         # the day after
+
     def test_alert_only_when_new_then_back_to_normal(self):
         mail = self.env["PVE_WATCH_MAIL_FILE"]
         self.watch("--notify")

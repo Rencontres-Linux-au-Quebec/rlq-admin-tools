@@ -55,7 +55,7 @@ import tempfile
 import time
 import traceback
 
-__version__ = "1.13.20261230.105350"
+__version__ = "1.14.20261230.110333"
 NOTIFY_ERROR = 3                  # exit code of --notify when the program itself failed; 0 nothing, 1 to watch, 2 problems
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -69,6 +69,7 @@ GUEST_ALERTS = os.environ.get("PVE_WATCH_GUEST_ALERTS", "/var/lib/web-monitor/al
 HISTORY_KEEP_DAYS = 183
 UNIT = "pve-watch"
 REMINDER_SECONDS = 86400
+APP_ALERTS = "app-alerts:"                                  # 1.14: findings of the alerts of a guest: app-alerts:VMID:KIND|KIND
 ACME_COMMENT = "ACME validation (pve-watch.py)"        # comment of the firewall rule, to find it again
 ACME_RENEW_DAYS = 30                                        # Proxmox renews by itself from this age (pve-daily-update)
 CERT_UNIT = "pve-watch-cert"                                # timer of --tailscale-setup: pve-watch.py --tailscale-renew, every day
@@ -892,9 +893,15 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
         seen[vmid] = max(a[0] for a in alerts)
     if new:
         latest = new[-1]
-        f.add("warn", f"app-alerts:{vmid}:{latest[0]}", vmid, f"{who}: new alerts of the programs of the suite: {len(new)}, the latest at {latest[0]}: "
+        f.add("warn", APP_ALERTS + f"{vmid}:" + "|".join(sorted({alert_kind(a) for a in new})), vmid, f"{who}: new alerts of the programs of the suite: {len(new)}, the latest at {latest[0]}: "
               + " - ".join(x for x in latest[1:3] if x and x != "-")[:160], [f"{prefix} /opt/rlq-admin-tools/web-monitor.py --alert-history 1"])
     return row
+
+
+def alert_kind(alert):
+    """1.14: the kind of an alert of a guest: its title without numbers; a health with a real problem is another kind than one with something to watch."""
+    title = re.sub(r"[\d:.,|]+", "N", alert[1] if len(alert) > 1 else "").strip()[:80]
+    return title + (" (problem)" if "\u2716" in "".join(alert[2:3]) else "")
 
 
 def suite_command(vmid, kind, guest_version, host_version):
@@ -1012,11 +1019,19 @@ def post_chat(thread, body):
 
 def notify(f, state, host, args, history_entries):
     keys = sorted(i[1] for i in f.alerts())
-    last = state.get("notified", {})
-    new = [k for k in keys if k not in last.get("keys", [])]
-    due = bool(keys) and (bool(new) or time.time() - last.get("when", 0) > REMINDER_SECONDS)
-    cleared = not keys and last.get("keys")
+    last = state.setdefault("notified", {})
+    now = time.time()
+    # 1.14: the alerts of the guests come back at each run (probes of robots, health to watch): the same kind, for the same guest, is sent once in 24 hours
+    lasting, known = [k for k in keys if not k.startswith(APP_ALERTS)], [k for k in last.get("keys", []) if not k.startswith(APP_ALERTS)]
+    sent = {k: t for k, t in (state.get("kinds_sent") or {}).items() if 0 <= now - t < REMINDER_SECONDS}
+    kinds = {k: [k.split(":", 2)[1] + ":" + kind for kind in k.split(":", 2)[2].split("|")] for k in keys if k.startswith(APP_ALERTS)}
+    new = [k for k in lasting if k not in known] + [k for k, found in kinds.items() if any(x not in sent for x in found)]
+    due = bool(new) or bool(lasting) and now - last.get("when", 0) > REMINDER_SECONDS
+    cleared = not keys and known
+    state["kinds_sent"] = sent
     if not (due or cleared):
+        if lasting:                                          # solved, then back: new again
+            last["keys"] = [k for k in known if k in lasting]
         print("  Alert: not sent (nothing new since the last one; reminder after 24 hours)" if keys else "  Alert: nothing to send")
         return
     bad = sum(1 for i in f.alerts() if i[0] == "bad")
@@ -1033,7 +1048,8 @@ def notify(f, state, host, args, history_entries):
     if chat:
         print(f"  {chat}")
     history_entries.append((datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "sent", "info", "host", subject + (f" - {chat}" if chat else "")))
-    state["notified"] = {"keys": keys, "when": time.time()}
+    state["notified"] = {"keys": lasting, "when": now}
+    sent.update({x: now for found in kinds.values() for x in found})
 
 
 # ---------------------------------------------------------------------------------------------------------------- display

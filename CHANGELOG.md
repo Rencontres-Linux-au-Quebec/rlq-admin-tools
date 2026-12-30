@@ -7964,6 +7964,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-watch.py
 
+### 1.14.20261230.110333 - The same kind of alert of a guest is sent once a day
+
+- Title: The same kind of alert of a guest is sent once a day.
+- Reason for the request: request of 2026-12-30: at most one e-mail a day for the repeated alerts, before the mail of root of proxmox1 is delivered again (83 e-mails prepared in 24 hours).
+- Changes: alert_kind(): title of the alert without its numbers; key of the finding app-alerts:VMID:KINDS; notify(): kinds_sent in state.json, each kind of each guest sent once in 24 hours.
+- Bugs fixed: symptom: an e-mail at nearly every run. Diagnosis: the key of the finding held the time of the alert, so each probe of a robot, and each health to watch repeated by a guest (UPD-CFG, UPD-SYS), was new. Fix: the key holds the kinds.
+- Safeguards and edge cases: a kind not yet sent in 24 hours leaves at once, so does a health with a real problem. The findings of the host and the state of the guests are sent as before; one that is solved and comes back is new again. Every alert stays on the screen, in the history and in the journal.
+- Checks performed: test_pve_watch (26 tests, 1 new), test_pve_dashboard, test_i18n, ruff. Replayed on the alert histories of the four guests: 91 to 96 runs with an alert a day (27 to 29 December), 9 to 13 e-mails with this version. Not run on a real host.
+- Action required: none.
+
 ### 1.13.20261230.105350 - Services installed with old settings, on the host and in the guests
 
 - Title: Services installed with old settings, on the host and in the guests.
