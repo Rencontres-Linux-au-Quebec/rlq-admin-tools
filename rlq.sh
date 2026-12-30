@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.26.20261229.183615"
+SCRIPT_VERSION="1.27.20261229.190616"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -292,13 +292,15 @@ libelles_plateformes() {
 }
 
 cmd_applicable() {
-    local entry program plateforme label vert="" rouge="" fin="" connus=" " ici n_ok=0 n_non=0 n_hors=0
+    local entry program plateforme label vert="" rouge="" fin="" connus=" " ici n_ok=0 n_non=0 n_hors=0 entrees=()
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
     ici="$(uname -s 2>/dev/null || echo unknown)"
+    # 1.27: the three lists in alphabetical order (C locale, like --config-merge)
+    while IFS= read -r entry; do entrees+=("$entry"); done < <(printf '%s\n' "${APPLICABLE_TABLE[@]}" | LC_ALL=C sort)
     echo "--applicable : $REPO_DIR ($ici)"
     tl "Peut tourner ici :" "Can run here :"
-    for entry in "${APPLICABLE_TABLE[@]}"; do
+    for entry in "${entrees[@]}"; do
         program="${entry%%|*}"; plateforme="${entry#*|}"
         [ -f "./$program" ] || continue
         connus+="$program "
@@ -311,7 +313,7 @@ cmd_applicable() {
         fi
     done
     tl "Ne peut pas tourner ici :" "Cannot run here :"
-    for entry in "${APPLICABLE_TABLE[@]}"; do
+    for entry in "${entrees[@]}"; do
         program="${entry%%|*}"; plateforme="${entry#*|}"
         [ -f "./$program" ] || continue
         label="$(libelles_plateformes "$plateforme")"
@@ -320,14 +322,13 @@ cmd_applicable() {
         fi
     done
     tl "Non classés (aucune plateforme déclarée, à vérifier à la main) :" "Unclassified (no platform declared, check them by hand) :"
-    for program in ./*.sh ./*.py; do
+    while IFS= read -r program; do
         [ -f "$program" ] || continue
-        program="${program#./}"
         [ "$program" = "$SCRIPT_NAME" ] && continue
         [[ "$connus" == *" $program "* ]] && continue
         n_non=$((n_non + 1))
         echo "  $program"
-    done
+    done < <(printf '%s\n' *.sh *.py | LC_ALL=C sort)
     tl "Résumé : $n_ok pouvant tourner, $n_hors hors plateforme, $n_non non classé(s)" "Summary: $n_ok can run, $n_hors off platform, $n_non unclassified"
 }
 
