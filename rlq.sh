@@ -2,7 +2,7 @@
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
 # Options (all start with --): --applicable (the programs that can run on this machine), --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
 # is accepted too), --fetch (update
-# to origin/main), --first-setup (every step of a new BigBlueButton server), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
+# to origin/main), --first-setup (every step of a new server, or the check of one: BigBlueButton, Odoo, Proxmox, YunoHost; --check: the check only), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --move-old-config (old versions of the files of /etc/default to old-cfg), --status, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG,
 # RLQ_BASH_COMPLETION_DIR, RLQ_ZSH_COMPLETION_DIR.
@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.28.20261229.213714"
+SCRIPT_VERSION="1.29.20261229.215954"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -40,14 +40,16 @@ Without option on a terminal: the menu (--menu). Without terminal: this help.
 Options:
   --applicable        the programs of the repository that can run here (installed software only, nothing is started)
   --changelog         show the change log of this script
+  --check             with --first-setup: the check only, nothing is asked, nothing is changed
   --config-merge      rlq.sh has no configuration of its own: --config-merge of every program of the repository that
                       has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it
                       writes, and writes nothing when it refuses). No file is created for a
                       program that cannot run here (--applicable). --config-merge-all is accepted too.
   --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
-  --first-setup       a new BigBlueButton server, after the git clone: shows the steps (configuration, hardening,
-                      bans, timers), then runs those that remain, one question for each (root, on a terminal;
-                      otherwise shows the commands only). A step already done is skipped: it can be run again.
+  --first-setup       a new server, after the git clone, or the check of a server already set up. Detects BigBlueButton,
+                      Odoo, Proxmox and YunoHost, shows the state of each step (configuration, hardening, bans,
+                      timers, backups), then runs those that remain, one question for each (root, on a terminal;
+                      otherwise the state and the commands only). Exit code 1 when something remains.
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
   --install           add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
@@ -436,20 +438,29 @@ cmd_config_merge_all() {
     [ $((n_refus + n_erreur)) -eq 0 ]
 }
 
-# --- 1.28: first-setup: a new BigBlueButton server, from the git clone to a working suite -------------------------------------------------------
-# Each step: ID|FRENCH|ENGLISH. The order matters: the trusted address first, so that no ban reaches the administrator; the ufw hook after the first
-# download of the list it restores. A step already done is skipped, so the option can be run again at any time.
+# --- 1.28 / 1.29: first-setup: from the git clone to a working suite, and the check of a server already set up ----------------------------------
+# Each step: ID|PLATFORMS|KIND|FRENCH|ENGLISH. PLATFORMS: those of platform_present that need it, separated by commas. KIND: need, or option (asked with
+# "no" as the default answer, never counted as missing). The order matters: the trusted address first, so that no ban reaches the administrator; the ufw
+# hook after the first download of the list it restores. A step already done is skipped, so the option can be run again at any time.
 FIRST_SETUP_STEPS=(
-    "path|PATH et alias pour tous les comptes|PATH and aliases for every account"
-    "completions|Complétion des commandes (touche Tab)|Completion of the commands (Tab key)"
-    "config|Fichiers de configuration de /etc/default|Configuration files of /etc/default"
-    "white-list|Votre adresse dans la liste blanche (jamais bannie)|Your address in the white list (never banned)"
-    "system|Système : mises à jour de sécurité, auditd, AIDE, fail2ban, avis quotidien|System: security updates, auditd, AIDE, fail2ban, daily notice"
-    "nginx|nginx : règles de sécurité, bannissement des sondes, journaux 6 mois, courriel|nginx: security rules, ban of the probes, logs 6 months, e-mail"
-    "crowdsec|Liste d'attaquants de CrowdSec : premier téléchargement, puis chaque heure|CrowdSec list of attackers: first download, then every hour"
-    "ufw-hook|Liste de CrowdSec remise à chaque démarrage d'ufw|CrowdSec list restored each time ufw starts"
-    "ban-expiry|Levée quotidienne des bannissements échus|Daily lift of the expired bans"
-    "monitor|Surveillance toutes les heures, et visites de BigBlueButton gardées 180 jours|Monitoring every hour, and visits of BigBlueButton kept 180 days"
+    "path|bbb,odoo,proxmox,yunohost|need|PATH et alias pour tous les comptes|PATH and aliases for every account"
+    "completions|bbb,odoo,proxmox,yunohost|need|Complétion des commandes (touche Tab)|Completion of the commands (Tab key)"
+    "config|bbb,odoo,proxmox,yunohost|need|Fichiers de configuration de /etc/default|Configuration files of /etc/default"
+    "white-list|bbb,odoo,proxmox,yunohost|need|Votre adresse dans la liste blanche (jamais bannie)|Your address in the white list (never banned)"
+    "system|bbb,odoo,proxmox,yunohost|need|Système : mises à jour de sécurité, auditd, AIDE, fail2ban, avis quotidien|System: security updates, auditd, AIDE, fail2ban, daily notice"
+    "nginx|bbb,odoo,yunohost|need|nginx : règles de sécurité, bannissement des sondes, journaux 6 mois, courriel|nginx: security rules, ban of the probes, logs 6 months, e-mail"
+    "crowdsec|bbb,odoo,proxmox,yunohost|need|Liste d'attaquants de CrowdSec : premier téléchargement, puis mise à jour automatique|CrowdSec list of attackers: first download, then automatic update"
+    "ufw-hook|bbb|need|Liste de CrowdSec remise à chaque démarrage d'ufw|CrowdSec list restored each time ufw starts"
+    "ban-expiry|bbb,odoo,yunohost|need|Levée quotidienne des bannissements échus|Daily lift of the expired bans"
+    "monitor|bbb,odoo,yunohost|need|Surveillance toutes les heures (web-monitor.py)|Monitoring every hour (web-monitor.py)"
+    "odoo-backup|odoo|need|Sauvegarde quotidienne d'Odoo (base et fichiers)|Daily backup of Odoo (database and files)"
+    "odoo-warmup|odoo|need|Préchauffage d'Odoo après chaque démarrage|Warm-up of Odoo after each start"
+    "pve-watch|proxmox|need|Surveillance de l'hôte et de ses machines toutes les 15 minutes|Watch of the host and its guests every 15 minutes"
+    "collect|proxmox|need|Collecte quotidienne des journaux et des rapports (un seul fichier)|Daily collection of the logs and reports (a single file)"
+    "backup-job|proxmox|need|Tâche de sauvegarde des machines dans Proxmox|Backup job of the guests in Proxmox"
+    "attack-hourly|bbb,odoo,yunohost|option|Rapport d'attaques toutes les heures|Attack report every hour"
+    "host-health|proxmox|option|Santé des disques et des machines toutes les heures (host-perf-audit.py)|Health of the disks and guests every hour (host-perf-audit.py)"
+    "ban-sync|proxmox|option|Liste d'adresses bannies partagée (rapport seulement, tant que APPLY=yes n'est pas réglé)|Shared list of banned addresses (report only, until APPLY=yes is set)"
 )
 
 # first_setup_commands ID: the commands of a step, one per line (program of the repository, then its options). Fixed texts only: nothing typed gets here.
@@ -464,30 +475,116 @@ first_setup_commands() {
         ufw-hook) echo "sync-crowdsec-blocklist.sh --ufw-hook" ;;
         ban-expiry) echo "nginx-log-audit.sh --unban-expired --yes --no-prompt" ;;
         monitor) echo "web-monitor.py --install-timer --interval-hours 1" ;;
+        odoo-backup) echo "odoo-backup.sh --install-timer" ;;
+        odoo-warmup) echo "odoo-warmup.py --install-service" ;;
+        pve-watch) echo "pve-watch.py --install-timer" ;;
+        collect) printf '%s\n' "collect-daily-to-send.sh --setup" "collect-daily-to-send.sh --install-timer" ;;
+        attack-hourly) echo "attack-daily-report.py --enable-hourly" ;;
+        host-health) echo "host-perf-audit.py --install-timer" ;;
+        ban-sync) echo "pve-ban-sync.py --install-timer" ;;
     esac
 }
 
-# first_setup_done ID: 0 when the result of the step is on this machine (a file is checked, never the exit code of a program).
-first_setup_done() {
-    local r="${RLQ_PLATFORM_ROOT:-}"
+# first_setup_state ID: sets FS_STATE and FS_REASON. The machine is read, never the exit code of a program; nothing is changed.
+#   ok       in place                          todo     missing: the commands of the step
+#   again    in place, but to run again        look     in place, but something to read or to do by hand (FS_REASON says what)
+#   root     cannot be read by this account
+first_setup_state() {
+    local r="${RLQ_PLATFORM_ROOT:-}" f
+    FS_STATE=todo; FS_REASON=""
     case "$1" in
-        path) [ -f "$PROFILE_FILE" ] ;;
-        completions) [ -e "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/web-monitor.py" ] ;;
-        config) [ -f "$r/etc/default/web-monitor.conf" ] ;;      # --config-merge creates it on every nginx server
-        white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null ;;
-        system) [ -f "$r/etc/systemd/system/system-hardening-notify.timer" ] ;;
-        nginx) [ -f "$r/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx" ] ;;
-        crowdsec) [ -f "$r/etc/cron.d/sync-crowdsec-blocklist" ] ;;
-        ufw-hook) grep -qF "BEGIN sync-crowdsec-blocklist" "$r/etc/ufw/after.init" 2>/dev/null ;;
-        ban-expiry) [ -f "$r/etc/cron.d/nginx-log-audit-expiry" ] ;;
-        monitor) [ -f "$r/etc/systemd/system/web-monitor.timer" ] ;;
-        *) return 1 ;;
+        path) [ -f "$PROFILE_FILE" ] && FS_STATE=ok ;;
+        completions) [ -e "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/rlq.sh" ] && FS_STATE=ok ;;
+        config) [ -f "$r/etc/default/system-hardening.conf" ] && FS_STATE=ok ;;      # --config-merge creates it on every Linux server
+        white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null && FS_STATE=ok ;;
+        system)
+            first_setup_updates system-hardening
+            if [ "$FS_STATE" = ok ] && [ -f "$r/etc/systemd/system/system-hardening-notify.timer" ]; then first_setup_unit system-hardening-notify.timer; fi
+            if [ "$FS_STATE" = ok ] && [ -e "$r/lib/systemd/system/fail2ban.service" ]; then first_setup_unit_active fail2ban.service look; fi ;;
+        nginx) first_setup_updates nginx-hardening ;;
+        crowdsec) [ -f "$r/etc/cron.d/sync-crowdsec-blocklist" ] && FS_STATE=ok ;;
+        ufw-hook)
+            f="$r/etc/ufw/after.init"
+            if [ -e "$f" ] && [ ! -r "$f" ]; then FS_STATE=root
+            elif grep -qF "BEGIN sync-crowdsec-blocklist" "$f" 2>/dev/null; then FS_STATE=ok; fi ;;
+        ban-expiry) [ -f "$r/etc/cron.d/nginx-log-audit-expiry" ] && FS_STATE=ok ;;
+        monitor) first_setup_unit web-monitor.timer ;;
+        odoo-backup)
+            first_setup_unit odoo-backup.timer
+            f="$r/etc/default/odoo-backup.conf"
+            if [ "$FS_STATE" = ok ] && [ -r "$f" ] && ! grep -qE "^[[:space:]]*REMOTE[[:space:]]*=[[:space:]]*[\"']?[^\"'#[:space:]]" "$f"; then
+                FS_STATE=look; FS_REASON="$(t "aucune copie hors du serveur : régler REMOTE dans $f" "no copy outside the server: set REMOTE in $f")"
+            fi ;;
+        odoo-warmup)
+            f="$(compgen -G "$r/etc/systemd/system/odoo-warmup-*.service" | head -n 1)"
+            if [ -n "$f" ]; then FS_STATE=ok; first_setup_unit_failed "${f##*/}"; fi ;;
+        pve-watch) first_setup_unit pve-watch.timer ;;
+        collect) first_setup_unit collect-daily-to-send.timer ;;
+        backup-job)
+            f="$r/etc/pve/jobs.cfg"
+            if grep -q '^vzdump:' "$f" 2>/dev/null; then FS_STATE=ok
+            elif [ -d "$r/etc/pve" ] && [ ! -r "$r/etc/pve/." ] || { [ -e "$f" ] && [ ! -r "$f" ]; }; then FS_STATE=root
+            elif [ -z "$r" ] && [ "$(id -u)" -ne 0 ]; then FS_STATE=root
+            else FS_STATE=look; FS_REASON="$(t "aucune tâche : la créer dans l'interface de Proxmox (Centre de données, Sauvegarde)" "no job: create it in the Proxmox interface (Datacenter, Backup)")"; fi ;;
+        attack-hourly) first_setup_unit attack-daily-report-hourly.timer ;;
+        host-health) first_setup_unit host-perf-audit-health.timer ;;
+        ban-sync) first_setup_unit pve-ban-sync.timer ;;
+    esac
+    return 0
+}
+
+# first_setup_unit NAME.timer: installed, started, and its last run not failed.
+first_setup_unit() {
+    [ -f "${RLQ_PLATFORM_ROOT:-}/etc/systemd/system/$1" ] || { FS_STATE=todo; return 0; }
+    FS_STATE=ok
+    first_setup_unit_active "$1" again
+    if [ "$FS_STATE" = ok ]; then first_setup_unit_failed "${1%.timer}.service"; fi
+}
+
+first_setup_unit_active() {       # NAME STATE: STATE when systemd says that the unit is stopped
+    command -v systemctl >/dev/null 2>&1 || return 0
+    systemctl is-active --quiet "$1" && return 0
+    FS_STATE="$2"; FS_REASON="$(t "$1 est arrêté : systemctl status $1" "$1 is stopped: systemctl status $1")"
+}
+
+first_setup_unit_failed() {       # NAME.service: look when its last run failed
+    command -v systemctl >/dev/null 2>&1 || return 0
+    systemctl is-failed --quiet "$1" || return 0
+    FS_STATE=look; FS_REASON="$(t "dernier passage en échec, ou alerte trouvée : journalctl -u $1 -n 50 --no-pager" "last run failed, or found an alert: journalctl -u $1 -n 50 --no-pager")"
+}
+
+# first_setup_updates PROGRAM: what --update of nginx-hardening.sh or system-hardening.sh left (apps/_updates.py): never run, older version, settings
+# changed since, interrupted, or finished with failures.
+first_setup_updates() {
+    local answer kind value
+    answer="$(python3 -I - "$REPO_DIR" "$1" 2>/dev/null <<'PYTHON'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("_updates", sys.argv[1] + "/apps/_updates.py")
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+found = [x for x in m.pending(sys.argv[1], nginx=True) if x[0] == m.TAGS[sys.argv[2]]]
+if found:
+    print(found[0][1] + "|" + str(found[0][2]))
+else:
+    print("ok|%s" % ((m.read(sys.argv[2]) or {}).get("failures") or 0))
+PYTHON
+)"
+    kind="${answer%%|*}"; value="${answer#*|}"
+    FS_STATE=again
+    case "$kind" in
+        ok) FS_STATE=ok
+            if [ "$value" != 0 ]; then FS_STATE=look; FS_REASON="$(t "le dernier --update a signalé $value échec(s) : $1.sh --check les montre" "the last --update reported $value failure(s): $1.sh --check shows them")"; fi ;;
+        never) FS_STATE=todo ;;
+        version) FS_REASON="$(t "programme plus récent que le dernier --update ($value)" "program newer than the last --update ($value)")" ;;
+        settings) FS_REASON="$(t "réglages changés depuis le dernier --update ($value)" "settings changed since the last --update ($value)")" ;;
+        interrupted) FS_REASON="$(t "--update interrompu le $value" "--update interrupted on $value")" ;;
+        *) FS_REASON="$(t "état du dernier --update illisible" "state of the last --update unreadable")" ;;
     esac
 }
 
 # first_setup_label ENTRY: the text of a step in the chosen language.
 first_setup_label() {
-    local texts="${1#*|}"
+    local texts="${1#*|*|*|}"
     t "${texts%%|*}" "${texts#*|}"
 }
 
@@ -517,86 +614,133 @@ first_setup_white_list() {
     echo "  $file : $address"
 }
 
-# first_setup_after: what no program can do from here.
+# first_setup_after PLATFORM...: what no program can do from here.
 first_setup_after() {
+    local platform
     echo
     tl "À faire ensuite, à la main :" "To do next, by hand:"
-    tl "  Sur ce serveur :" "  On this server:"
-    echo "    bbb-conf --check"
-    echo "    sudo $REPO_DIR/web-monitor.py --dry-run"
-    tl "    une réunion d'essai (micro, caméra, partage d'écran), et un redémarrage si le système le demande" \
-       "    a test meeting (microphone, camera, screen sharing), and a reboot if the system asks for it"
-    tl "  Sur l'hôte Proxmox, si ce serveur est une de ses machines (NNN : son numéro) :" "  On the Proxmox host, if this server is one of its guests (NNN: its number):"
-    echo "    sudo $REPO_DIR/pve-config-sync.py --guests NNN"
-    tl "    ajouter la machine aux sauvegardes, et le compte de collecte (doc/fr/40-bbb-first-setup.md)" \
-       "    add the guest to the backups, and the collect account (doc/en/40-bbb-first-setup.md)"
-    tl "  Après chaque bbb-install.sh :" "  After each bbb-install.sh:"
-    echo "    sudo $REPO_DIR/nginx-hardening.sh --update"
+    for platform in "$@"; do
+        case "$platform" in
+            bbb)
+                echo "  bbb-conf --check"
+                tl "  une réunion d'essai (micro, caméra, partage d'écran)" "  a test meeting (microphone, camera, screen sharing)"
+                echo "  sudo $REPO_DIR/nginx-hardening.sh --update   $(t "(après chaque bbb-install.sh)" "(after each bbb-install.sh)")" ;;
+            odoo)
+                echo "  sudo $REPO_DIR/app-health-check.py"
+                echo "  sudo $REPO_DIR/odoo-backup.sh --test-restore   $(t "(une sauvegarde jamais restaurée n'est pas une sauvegarde prouvée)" "(a backup never restored is not a proven backup)")" ;;
+            yunohost)
+                echo "  sudo yunohost diagnosis run"
+                echo "  sudo $REPO_DIR/yunohost-check.sh" ;;
+            proxmox)
+                echo "  sudo $REPO_DIR/pve-security-audit.py"
+                tl "  cette même commande (rlq.sh --first-setup) dans chaque machine, une à la fois, le développement en premier" \
+                   "  this same command (rlq.sh --first-setup) in each guest, one at a time, development first" ;;
+        esac
+    done
+    case " $* " in *" proxmox "*) ;; *)
+        tl "  sur l'hôte Proxmox, si ce serveur est une de ses machines : tâche de sauvegarde et compte de collecte (doc/fr/40-first-setup.md)" \
+           "  on the Proxmox host, if this server is one of its guests: backup job and collect account (doc/en/40-first-setup.md)" ;;
+    esac
 }
 
-# first-setup: shows the steps, then runs those that remain, one question for each. Without root or without a terminal: the list only.
-cmd_first_setup() {
-    local entry id label n=0 rc line vert="" jaune="" rouge="" fin="" rep stopped=no todo=0 left=0 words=() lines=()
-    platform_present bbb || die "$(t "--first-setup est prévu pour un serveur BigBlueButton, absent ici : installer d'abord BigBlueButton (bbb-install.sh), puis relancer" "--first-setup is for a BigBlueButton server, not found here: install BigBlueButton first (bbb-install.sh), then run this again")"
-    cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
-    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; jaune=$'\e[1;33m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
-    tl "Première installation de la suite sur ce serveur BigBlueButton :" "First setup of the suite on this BigBlueButton server:"
-    for entry in "${FIRST_SETUP_STEPS[@]}"; do
-        n=$((n + 1)); id="${entry%%|*}"; label="$(first_setup_label "$entry")"
-        if first_setup_done "$id"; then
-            echo "  ${vert}[OK]${fin}    $n. $label"
-        else
-            todo=$((todo + 1))
-            echo "  ${jaune}[TODO]${fin}  $n. $label"
-            while IFS= read -r line; do echo "              sudo $REPO_DIR/$line"; done < <(first_setup_commands "$id")
-        fi
-    done
-    if [ "$todo" -eq 0 ]; then tl "Tout est en place." "Everything is in place."; first_setup_after; return 0; fi
-    if [ "$(id -u)" -ne 0 ] || [ ! -t 1 ] || ! { : </dev/tty; } 2>/dev/null; then
-        tl "Rien n'est lancé : relancer en root dans un terminal, ou lancer ces commandes dans cet ordre." "Nothing is run: run this again as root on a terminal, or run these commands in this order."
+# first_setup_show ENTRY NUMBER: the line of a step, its reason and its commands. Adds to n_todo when something remains.
+first_setup_show() {
+    local id="${1%%|*}" kind="${1#*|*|}" label line
+    kind="${kind%%|*}"; label="$(first_setup_label "$1")"
+    first_setup_state "$id"
+    if [ "$kind" = option ] && [ "$FS_STATE" = todo ]; then
+        echo "  [--]    $2. $label $(t "(facultatif)" "(optional)")"
+        while IFS= read -r line; do echo "              sudo $REPO_DIR/$line"; done < <(first_setup_commands "$id")
         return 0
     fi
-    n=0
+    case "$FS_STATE" in
+        ok) echo "  ${vert}[OK]${fin}    $2. $label"; return 0 ;;
+        root) echo "  [?]     $2. $label : $(t "root requis pour vérifier" "root required to check")"; return 0 ;;
+        todo) echo "  ${rouge}[TODO]${fin}  $2. $label" ;;
+        *) echo "  ${jaune}[ATTN]${fin}  $2. $label"; [ -z "$FS_REASON" ] || echo "              $FS_REASON" ;;
+    esac
+    n_todo=$((n_todo + 1))
+    [ "$FS_STATE" = look ] && return 0
+    if [ "$id" = white-list ]; then echo "              /etc/default/nginx-tools-white-list.conf"; fi
+    while IFS= read -r line; do echo "              sudo $REPO_DIR/$line"; done < <(first_setup_commands "$id")
+}
+
+# first_setup_run ID: runs the commands of a step on the terminal; returns the last error code.
+first_setup_run() {
+    local rc=0 line words=() lines=()
+    if [ "$1" = white-list ]; then first_setup_white_list; return; fi
+    mapfile -t lines < <(first_setup_commands "$1")
+    for line in "${lines[@]}"; do
+        read -r -a words <<< "$line"
+        echo "+ $REPO_DIR/$line"
+        case "${words[0]}" in
+            *.py) NGINX_TOOLS_LANG="$LANGUE" python3 "$REPO_DIR/${words[0]}" "${words[@]:1}" </dev/tty || rc=$? ;;
+            *) NGINX_TOOLS_LANG="$LANGUE" bash "$REPO_DIR/${words[0]}" "${words[@]:1}" </dev/tty || rc=$? ;;
+        esac
+    done
+    return "$rc"
+}
+
+# first-setup [yes]: shows the state of every step of this platform, then runs those that remain, one question for each. With --check, without root or
+# without a terminal: the list only. Exit code: 0 when everything is in place, 1 when something remains.
+cmd_first_setup() {
+    local check_only="${1:-no}" entry id kind platform names="" n rc vert="" jaune="" rouge="" fin="" rep stopped=no n_todo=0 platforms=() steps=()
+    for platform in proxmox yunohost bbb odoo; do
+        platform_present "$platform" && { platforms+=("$platform"); names+="${names:+, }$(platform_label "$platform")"; }
+    done
+    [ "${#platforms[@]}" -gt 0 ] || die "$(t "ni BigBlueButton, ni Odoo, ni Proxmox, ni YunoHost ici : installer d'abord le logiciel (pour BigBlueButton : bbb-install.sh), puis relancer" "no BigBlueButton, Odoo, Proxmox or YunoHost here: install the software first (for BigBlueButton: bbb-install.sh), then run this again")"
+    cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; jaune=$'\e[1;33m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
     for entry in "${FIRST_SETUP_STEPS[@]}"; do
-        n=$((n + 1)); id="${entry%%|*}"; label="$(first_setup_label "$entry")"
-        first_setup_done "$id" && continue
+        id="${entry#*|}"
+        if plateformes_applicables "${id%%|*}"; then steps+=("$entry"); fi
+    done
+    tl "Détecté : $names" "Detected: $names"
+    n=0
+    for entry in "${steps[@]}"; do n=$((n + 1)); first_setup_show "$entry" "$n"; done
+    if [ "$n_todo" -eq 0 ]; then tl "Tout est en place." "Everything is in place."; else tl "$n_todo point(s) à régler." "$n_todo item(s) to settle."; fi
+    if [ "$check_only" = yes ] || [ "$(id -u)" -ne 0 ] || [ ! -t 1 ] || ! { : </dev/tty; } 2>/dev/null; then
+        tl "Rien n'est modifié. Pour faire ce qui manque : sudo $REPO_DIR/$SCRIPT_NAME --first-setup, dans un terminal." \
+           "Nothing is changed. To do what is missing: sudo $REPO_DIR/$SCRIPT_NAME --first-setup, on a terminal."
+        [ "$n_todo" -eq 0 ]
+        return
+    fi
+    n=0
+    for entry in "${steps[@]}"; do
+        n=$((n + 1)); id="${entry%%|*}"; kind="${entry#*|*|}"; kind="${kind%%|*}"
+        first_setup_state "$id"
+        case "$FS_STATE" in todo|again) ;; *) continue ;; esac
         echo
-        { tty_ligne; read -e -r -p "$n. $label : $(t "faire cette étape ? [O/n/q]" "do this step? [Y/n/q]") " rep; } </dev/tty || rep=q
+        if [ "$kind" = option ]; then
+            { tty_ligne; read -e -r -p "$n. $(first_setup_label "$entry") : $(t "faire cette étape facultative ? [o/N/q]" "do this optional step? [y/N/q]") " rep; } </dev/tty || rep=q
+            rep="${rep:-n}"
+        else
+            { tty_ligne; read -e -r -p "$n. $(first_setup_label "$entry") : $(t "faire cette étape ? [O/n/q]" "do this step? [Y/n/q]") " rep; } </dev/tty || rep=q
+        fi
         case "$rep" in
             [nN]*) tl "  passée" "  skipped"; continue ;;
             [qQ]*) stopped=yes; break ;;
         esac
         rc=0
-        if [ "$id" = white-list ]; then
-            first_setup_white_list || rc=$?
-        else
-            mapfile -t lines < <(first_setup_commands "$id")
-            for line in "${lines[@]}"; do
-                read -r -a words <<< "$line"
-                echo "+ $REPO_DIR/$line"
-                case "${words[0]}" in
-                    *.py) NGINX_TOOLS_LANG="$LANGUE" python3 "$REPO_DIR/${words[0]}" "${words[@]:1}" </dev/tty || rc=$? ;;
-                    *) NGINX_TOOLS_LANG="$LANGUE" bash "$REPO_DIR/${words[0]}" "${words[@]:1}" </dev/tty || rc=$? ;;
-                esac
-            done
-        fi
-        if first_setup_done "$id"; then
-            if [ "$rc" -eq 0 ]; then echo "${vert}[OK]${fin} $label"
-            else echo "${jaune}[ATTN]${fin} $label : $(t "en place, mais une commande a fini avec le code $rc (lire ses messages ci-dessus)" "in place, but a command ended with code $rc (read its messages above)")"; fi
-        elif [ "$id" != white-list ] || [ "$rc" -ne 0 ]; then
-            echo "${rouge}[FAIL]${fin} $label : $(t "résultat absent (code $rc, lire les messages ci-dessus)" "result missing (code $rc, read the messages above)")"
-        fi
+        first_setup_run "$id" || rc=$?
+        first_setup_state "$id"
+        case "$FS_STATE" in
+            ok|look)
+                if [ "$rc" -eq 0 ] && [ "$FS_STATE" = ok ]; then echo "${vert}[OK]${fin} $(first_setup_label "$entry")"
+                elif [ "$FS_STATE" = look ]; then echo "${jaune}[ATTN]${fin} $(first_setup_label "$entry") : $FS_REASON"
+                else echo "${jaune}[ATTN]${fin} $(first_setup_label "$entry") : $(t "en place, mais une commande a fini avec le code $rc (lire ses messages ci-dessus)" "in place, but a command ended with code $rc (read its messages above)")"; fi ;;
+            *) if [ "$id" != white-list ] || [ "$rc" -ne 0 ]; then
+                   echo "${rouge}[FAIL]${fin} $(first_setup_label "$entry") : $(t "résultat absent (code $rc, lire les messages ci-dessus)" "result missing (code $rc, read the messages above)")"
+               fi ;;
+        esac
     done
     echo
     tl "Bilan :" "Result:"
-    n=0
-    for entry in "${FIRST_SETUP_STEPS[@]}"; do
-        n=$((n + 1)); label="$(first_setup_label "$entry")"
-        if first_setup_done "${entry%%|*}"; then echo "  ${vert}[OK]${fin}    $n. $label"; else left=$((left + 1)); echo "  ${jaune}[TODO]${fin}  $n. $label"; fi
-    done
+    n=0; n_todo=0
+    for entry in "${steps[@]}"; do n=$((n + 1)); first_setup_show "$entry" "$n"; done
     if [ "$stopped" = yes ]; then tl "Arrêté à votre demande : relancer --first-setup pour continuer." "Stopped as you asked: run --first-setup again to go on."; fi
-    first_setup_after
-    [ "$left" -eq 0 ]
+    first_setup_after "${platforms[@]}"
+    [ "$n_todo" -eq 0 ]
 }
 
 cmd_menu() {
@@ -658,6 +802,7 @@ cmd_menu() {
 }
 
 command_name=""
+check_only="no"
 force="no"
 langue_option=""
 while [ $# -gt 0 ]; do
@@ -665,6 +810,7 @@ while [ $# -gt 0 ]; do
     case "$arg" in
         --applicable) command_name="applicable" ;;
         --changelog) command_name="changelog" ;;
+        --check) check_only="yes" ;;
         --config-merge|--config-merge-all) command_name="config-merge-all" ;;
         --fetch) command_name="fetch" ;;
         --first-setup) command_name="first-setup" ;;
@@ -692,6 +838,8 @@ case "$langue_option" in
 esac
 choisir_langue "$langue_option"
 
+if [ "$check_only" = "yes" ] && [ "$command_name" != "first-setup" ]; then die "$(t "--check va avec --first-setup" "--check goes with --first-setup")"; fi
+
 if [ -z "$command_name" ]; then
     if [ -t 0 ] && [ -t 1 ]; then command_name="menu"; else usage; exit 0; fi
 fi
@@ -700,7 +848,7 @@ case "$command_name" in
     menu) cmd_menu ;;
     move-old-config) cmd_move_old_config ;;
     fetch) cmd_fetch "$force" ;;
-    first-setup) cmd_first_setup ;;
+    first-setup) cmd_first_setup "$check_only" ;;
     install) cmd_install ;;
     install-completions) cmd_install_completions ;;
     list) cmd_list ;;

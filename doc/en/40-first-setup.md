@@ -1,0 +1,87 @@
+# New server, or check of a server: `--first-setup`
+
+In short: install the software (BigBlueButton, Odoo, YunoHost or Proxmox), clone the suite, then run **`rlq.sh --first-setup`**. The program recognizes the server, shows the state of each step, then does those that are missing, one question for each. On a server already set up, the same command is a **check**.
+
+## Before
+
+1. The software already works (for BigBlueButton: `bbb-install.sh`, then `bbb-conf --check`). Our programs add rules to its own: they need its files.
+2. An SSH key is installed for your account.
+3. You know your public IP address: it goes into the white list, before any automatic ban.
+
+## The commands
+
+```bash
+sudo apt-get install -y git
+sudo git clone https://github.com/Rencontres-Linux-au-Quebec/rlq-admin-tools.git /opt/rlq-admin-tools
+sudo /opt/rlq-admin-tools/rlq.sh --first-setup
+```
+
+A step already done is skipped: the command can be run again after an interruption, or as a check. Without a terminal or without root, it only shows the list.
+
+## Checking a server already set up
+
+```bash
+sudo /opt/rlq-admin-tools/rlq.sh --first-setup --check
+```
+
+Nothing is asked, nothing is changed. Exit code: 0 when everything is in place, 1 when something remains. One server at a time, development first.
+
+| Mark | Meaning |
+|---|---|
+| `[OK]` | in place; for a timer: installed, started, and its last run did not fail |
+| `[TODO]` | missing: the command is written below |
+| `[ATTN]` | in place, but to run again (program newer than the last `--update`, settings changed, timer stopped) or to read (failure, alert found) |
+| `[--]` | optional step, missing: not counted |
+| `[?]` | cannot be read without root |
+
+For `system-hardening.sh` and `nginx-hardening.sh`, the proof is the trace left by their last `--update` (`/var/lib/nginx-tools/updates/`): the same as the UPD-SYS and UPD-NGX indicators of `app-log-live.py`.
+
+## What each step does
+
+The same commands, to run by hand in this order if you prefer:
+
+| Step | Command (root, in `/opt/rlq-admin-tools`) | Servers | What stays in place |
+|---|---|---|---|
+| PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh` |
+| Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` |
+| Configuration | `rlq.sh --config-merge` | all | `/etc/default/*.conf` |
+| White list | by hand, or asked by `--first-setup` | all | `/etc/default/nginx-tools-white-list.conf` |
+| System | `system-hardening.sh --update` | all | security updates, auditd, AIDE, fail2ban, timer `system-hardening-notify` |
+| nginx | `nginx-hardening.sh --update` | BigBlueButton, Odoo, YunoHost | security rules, jail of the probes, logs 6 months, mail relay (asked) |
+| CrowdSec | `sync-crowdsec-blocklist.sh`, then `sync-crowdsec-blocklist.sh --install-cron` | all | `/etc/cron.d/sync-crowdsec-blocklist` |
+| ufw | `sync-crowdsec-blocklist.sh --ufw-hook` | BigBlueButton | block in `/etc/ufw/after.init` |
+| Expired bans | `nginx-log-audit.sh --unban-expired --yes --no-prompt` | BigBlueButton, Odoo, YunoHost | `/etc/cron.d/nginx-log-audit-expiry`, every day at 04:23 |
+| Monitoring | `web-monitor.py --install-timer --interval-hours 1` | BigBlueButton, Odoo, YunoHost | timer `web-monitor`, every hour |
+| Backup of Odoo | `odoo-backup.sh --install-timer` | Odoo | timer `odoo-backup`; `[ATTN]` until `REMOTE` (copy outside the server) is set |
+| Warm-up | `odoo-warmup.py --install-service` | Odoo | `odoo-warmup-NAME.service` |
+| Watch of the host | `pve-watch.py --install-timer` | Proxmox | timer `pve-watch`, every 15 minutes |
+| Daily collection | `collect-daily-to-send.sh --setup`, then `collect-daily-to-send.sh --install-timer` | Proxmox | timer `collect-daily-to-send` |
+| Backup of the guests | in the Proxmox interface | Proxmox | `/etc/pve/jobs.cfg` |
+| Optional: attack report | `attack-daily-report.py --enable-hourly` | BigBlueButton, Odoo, YunoHost | timer `attack-daily-report-hourly` |
+| Optional: health of the host | `host-perf-audit.py --install-timer` | Proxmox | timer `host-perf-audit-health` |
+| Optional: shared bans | `pve-ban-sync.py --install-timer` | Proxmox | timer `pve-ban-sync`, report only until `APPLY=yes` is set |
+
+The firewall stays the one of each server: `iptables` for Odoo, `ufw` for BigBlueButton, the one of YunoHost for YunoHost. Never install `iptables-persistent` on BigBlueButton or YunoHost, nor `ufw` on Odoo.
+
+The timer of `pve-config-sync.py` is not proposed: it would change every guest on the same day, without going through development first. `pve-watch.py` already reports the common files that are late.
+
+## After, on a BigBlueButton server
+
+```bash
+bbb-conf --check
+systemctl list-timers web-monitor.timer system-hardening-notify.timer
+sudo /opt/rlq-admin-tools/sync-crowdsec-blocklist.sh --status
+sudo /opt/rlq-admin-tools/web-monitor.py --dry-run
+```
+
+Then hold a test meeting: microphone, camera and screen sharing. After each `bbb-install.sh`, run `nginx-hardening.sh --update` again (see [Upgrading BigBlueButton](39-bbb-upgrade.md)).
+
+## After, on the Proxmox host
+
+Only if the server is a virtual machine of this host. `NNN` is its number.
+
+1. Guest agent, in the VM: `sudo apt-get install -y qemu-guest-agent`, then enable it in the options of the VM.
+2. Collect account, in the VM, with the public key of the account of the host: `sudo /opt/rlq-admin-tools/system-hardening.sh --update --collect-account NAME --collect-key FILE`.
+3. Common files of `/etc/default`, from the host: `sudo /opt/rlq-admin-tools/pve-config-sync.py --guests NNN`.
+4. Check that the collection sees it: `sudo /opt/rlq-admin-tools/collect-all-advise.sh`. If its address is not found, write `VM_HOST_NNN=ADDRESS` in `/etc/default/collect-all-advise.conf`.
+5. Add the guest to the backup job of Proxmox.
