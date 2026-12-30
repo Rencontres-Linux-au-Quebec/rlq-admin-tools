@@ -25,8 +25,9 @@ PVE = ("2026-12-21T10:10:00-05:00 pve pvedaemon[2215]: <root@pam> starting task 
        "2026-12-21T10:13:00-05:00 pve pvedaemon[2215]: <root@pam> starting task UPID:pve:00012F3E:0123ABD0:6766A1B5:vzstart:105:root@pam:\n"
        "2026-12-21T10:14:00-05:00 pve pvedaemon[2216]: authentication failure; rhost=::ffff:11.77.0.5 user=root@pam msg=Authentication failure\n"
        "2026-12-21T10:15:00-05:00 pve pvedaemon[2216]: <root@pam> successful auth for user 'root@pam'\n")
+RECENT_ISO = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() - 600))
 RECENT = time.strftime("%d/%m/%Y:%H:%M:%S %z", time.localtime(time.time() - 600))        # inside the 24 hours of history, whatever the day of the test
-ACCESS = (f'::ffff:100.111.176.48 - root@pam [{RECENT}] "POST /api2/json/access/ticket HTTP/1.1" 200 1234\n'
+ACCESS = (f'::ffff:100.111.176.48 - - [{RECENT}] "POST /api2/extjs/access/ticket HTTP/1.1" 200 792\n'
           f'::ffff:11.88.0.1 - - [{RECENT}] "POST /api2/json/access/ticket HTTP/1.1" 401 -\n'
           f'::ffff:100.111.176.48 - root@pam [{RECENT}] "GET /api2/json/version HTTP/1.1" 200 66\n')
 
@@ -77,14 +78,12 @@ class Parsing(unittest.TestCase):
         self.assertIn("Console opened root@pam host shell noVNC web interface", texts)
         self.assertNotIn("vzstart", " ".join(texts))                                   # a start is no console
         self.assertIn("Web login REFUSED root@pam 11.77.0.5 Internet, outside the VPN", texts)
-        self.assertIn("Web login root@pam", texts)
-        self.assertNotIn("Web login root@pam", [self.flat(e) for e in self.events(PVE, pve_logins=False)])   # the access log gives them, with the address
+        self.assertNotIn("Web login root@pam", texts)                                  # given by AdminWatcher, with the address of the access log
+        self.assertEqual([x[1] for x in map(self.m.web_success, PVE.splitlines()) if x], ["root@pam"])
 
-    def test_web_logins_from_the_access_log(self):
-        got = [e for e in (self.m.parse_access(l, str) for l in ACCESS.splitlines()) if e]
-        self.assertEqual([self.flat(e) for e in got], ["Web login root@pam 100.111.176.48 Tailscale VPN",
-                                                   "Web login REFUSED 11.88.0.1 HTTP 401 Internet, outside the VPN"])
-        self.assertEqual([lvl for _, lvl, _ in got], ["ok", "watch"])
+    def test_ticket_requests_of_the_access_log(self):
+        got = [e[1:] for e in map(self.m.access_post, ACCESS.splitlines()) if e]
+        self.assertEqual(got, [("100.111.176.48", "extjs", "200"), ("11.88.0.1", "json", "401")])
 
     def test_consoles_opened_from_a_shell_of_the_host(self):
         self.assertEqual(self.m.CONSOLE_PROC_RE.match("pct enter 105").group(2), "105")
@@ -201,6 +200,107 @@ class TailscaleNames(unittest.TestCase):
         self.assertEqual(self.m.parse_journal(outside, str, names=lambda ip: "desk")[1], "watch")
 
 
+class WebLogins(unittest.TestCase):
+    """1.328: one event per web login, from the journal (account, result) and the access log (address)."""
+
+    def setUp(self):
+        self.m = load()
+        self.d = tempfile.mkdtemp(prefix="test-rlq-web-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.m.PVE_ACCESS_LOG = os.path.join(self.d, "access.log")
+        self.now = int(time.time()) - 3600
+        self.w = self.m.AdminWatcher(str)
+
+    def post(self, at=0, form="extjs", status=200, ip="100.111.176.48"):
+        stamp = time.strftime("%d/%m/%Y:%H:%M:%S %z", time.localtime(self.now + at))
+        return f'::ffff:{ip} - - [{stamp}] "POST /api2/{form}/access/ticket HTTP/1.1" {status} 792'
+
+    def accepted(self, at=0):
+        return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.now + at)) + " pve pvedaemon[1]: <root@pam> successful auth for user 'root@pam'"
+
+    def refused(self, at=0, ip="11.77.0.5"):
+        return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.now + at)) + f" pve pvedaemon[1]: authentication failure; rhost=::ffff:{ip} user=root@pam msg=x"
+
+    def got(self, flush=False):
+        return [(level, " ".join(text.split())) for _, level, text in self.w.drain(flush)]
+
+    def write(self, *lines, name="access.log", age=0):
+        path = os.path.join(self.d, name)
+        with open(path, "w") as f:
+            f.write("".join(x + "\n" for x in lines))
+        os.utime(path, (time.time() - age,) * 2)
+
+    LOGIN = ("ok", "Web login root@pam 100.111.176.48 Tailscale VPN")
+
+    def test_login_page_in_both_orders(self):
+        self.w._access(self.post())
+        self.assertEqual(self.got(), [])                                               # waits for the account
+        self.w._journal(self.accepted(1))
+        self.assertEqual(self.got(), [self.LOGIN])
+        self.w._journal(self.accepted(1500))
+        self.w._access(self.post(1500))
+        self.assertEqual(self.got(True), [self.LOGIN])
+        self.assertEqual(self.got(True), [])
+
+    def test_renewal_is_not_a_login(self):
+        for at, form in ((0, "extjs"), (900, "json"), (1800, "json"), (3500, "json")):
+            self.w._access(self.post(at, form))
+            self.w._journal(self.accepted(at))
+        self.assertEqual([t.split(" root")[0] for _, t in self.got()], ["Web login", "Session renewed", "Session renewed", "Web login"])
+
+    def test_refused_login_answered_200_is_given_once(self):
+        for order in (0, 1):
+            steps = [lambda: self.w._access(self.post(ip="11.77.0.5")), lambda: self.w.put(self.w._journal(self.refused()))]
+            for step in steps[::-1] if order else steps:
+                step()
+            self.assertEqual(self.got(True), [("watch", "Web login REFUSED root@pam 11.77.0.5 Internet, outside the VPN")])
+
+    def test_login_after_refusals_is_not_a_renewal(self):
+        self.w._access(self.post(0, "json", 401, "11.77.0.5"))
+        self.w._access(self.post(20, "json", 200, "11.77.0.5"))
+        self.assertEqual([t.split(" 11.")[0] for _, t in self.got(True)], ["Web login REFUSED", "Web login"])
+
+    def test_stopped_log_and_working_log(self):
+        self.write(age=86400)                                                          # nothing written since the day before the login
+        self.w._journal(self.accepted())
+        self.assertEqual(self.got(), [])
+        self.assertEqual(self.got(True), [("watch", "Web login root@pam address unknown: access.log is no longer written")])
+        self.write()                                                                   # written since: login from elsewhere, no failure
+        self.w._journal(self.accepted())
+        self.assertEqual(self.got(True), [("ok", "Web login root@pam")])
+
+    def test_login_before_the_rotation(self):
+        self.write(self.post(), name="access.log.1", age=1800)
+        self.write(age=1700)
+        self.assertEqual(self.w._read_access_history(), 0)
+        self.w._journal(self.accepted())
+        self.assertEqual(self.got(), [self.LOGIN])
+        self.assertEqual(self.w.last_visit, self.now)
+
+    def test_empty_log_is_followed_live(self):
+        """The case of the report: the log is empty at the start, the login comes later and has its address."""
+        self.write(age=7 * 86400)
+        self.w.pve = True
+        self.w.history_hours = 24
+        journal = os.path.join(self.d, "journalctl")
+        with open(journal, "w") as f:
+            f.write("#!/bin/bash\nexec sleep 30\n")
+        os.chmod(journal, 0o755)
+        path, os.environ["PATH"] = os.environ["PATH"], self.d + ":" + os.environ["PATH"]
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        self.m.console_processes = dict
+        self.w.start()
+        self.addCleanup(self.w.stop)
+        with open(self.m.PVE_ACCESS_LOG, "a") as f:
+            f.write(self.post() + "\n")
+        self.w._journal(self.accepted())
+        events, end = [], time.time() + 15
+        while not events and time.time() < end:
+            events = self.got()
+            time.sleep(0.1)
+        self.assertEqual(events, [self.LOGIN])
+
+
 class HostMode(unittest.TestCase):
     """app-log-live.py on a Proxmox host without application: only the administration access, from the journal and the access log."""
 
@@ -210,7 +310,7 @@ class HostMode(unittest.TestCase):
         self.bin = os.path.join(self.d, "bin")
         os.makedirs(self.bin)
         with open(os.path.join(self.d, "journal.txt"), "w") as f:
-            f.write(SSH + PVE)
+            f.write(SSH + PVE + f"{RECENT_ISO} pve pvedaemon[2216]: <root@pam> successful auth for user 'root@pam'\n")
         with open(os.path.join(self.d, "access.log"), "w") as f:
             f.write(ACCESS)
         for name, body in (("journalctl", f'cat "{self.d}/journal.txt"\n'), ("ps", "exit 0\n"), ("hostname", "echo 10.0.0.2\n"),
@@ -220,18 +320,42 @@ class HostMode(unittest.TestCase):
                 f.write("#!/bin/bash\n" + body)
             os.chmod(path, 0o755)
 
-    def test_host_without_application_shows_its_administration_access(self):
+    def run_host(self):
         env = dict(os.environ, PATH=self.bin + ":" + os.environ["PATH"], ADMIN_ACCESS_PVE="1", ADMIN_ACCESS_PVE_LOG=os.path.join(self.d, "access.log"),
                    ADMIN_ACCESS_PVE_ETC=os.path.join(self.d, "pve"), APP_DETECT_ROOT=self.d, NO_COLOR="1", HOME=self.d, LANGUAGE="en")
         done = subprocess.run([sys.executable, os.path.join(ROOT, "app-log-live.py"), "--no-follow", "--lang", "en"], capture_output=True, text=True, env=env, timeout=60)
-        out = done.stdout
-        flat = " ".join(out.split())
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        return done.stdout
+
+    def test_quiet_interface_is_not_a_failure(self):
+        """1.328: access log rotated a week ago and still empty: the date of the last visit, no warning."""
+        log = os.path.join(self.d, "access.log")
+        old = time.localtime(time.time() - 8 * 86400)
+        with open(log + ".1", "w") as f:
+            f.write(time.strftime('::ffff:100.97.213.61 - - [%d/%m/%Y:%H:%M:%S %z] "GET / HTTP/1.1" 200 955\n', old))
+        open(log, "w").close()
+        with open(os.path.join(self.d, "journal.txt"), "w") as f:
+            f.write(SSH)
+        for path in (log, log + ".1"):
+            os.utime(path, (time.time() - 7 * 86400,) * 2)
+        out = self.run_host()
+        self.assertIn("no visit since " + time.strftime("%Y-%m-%d %H:%M", old), out)
+        self.assertNotIn("no longer written", out)
+        self.assertNotIn("does not exist", out)
+
+    def test_missing_log(self):
+        os.remove(os.path.join(self.d, "access.log"))
+        out = self.run_host()
+        self.assertIn("does not exist", out)
+        self.assertIn("address unknown: access.log is no longer written", out)
+
+    def test_host_without_application_shows_its_administration_access(self):
+        out = self.run_host()
+        flat = " ".join(out.split())
         self.assertIn("administration access (SSH, web interface on port 8006, consoles on the containers and VMs)", out)
         self.assertIn("ADMIN SSH login bob 11.51.100.20 password Internet, outside the VPN", flat)
         self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN desk-w11", flat)            # the access log is written: logins with the address
         self.assertIn("ADMIN Console opened root@pam guest 105 noVNC web interface", flat)
-        self.assertNotIn("ADMIN Web login root@pam ADMIN", flat)
         lines = [x for x in out.splitlines() if "ADMIN" in x]
         self.assertIn("ACCOUNT", lines[0])
         column = lines[0].index("ADDRESS / GUEST")

@@ -4220,8 +4220,17 @@ msgstr ", connexions à l'interface web de Proxmox et consoles sur les conteneur
 msgid "Proxmox host {host}: administration access (SSH, web interface on port 8006, consoles on the containers and VMs); the last {hours} h first. Ctrl-C: quit"
 msgstr "Hôte Proxmox {host} : accès d'administration (SSH, interface web sur le port 8006, consoles sur les conteneurs et les VM) ; les dernières {hours} h d'abord. Ctrl-C : quitter"
 
-msgid "The access log of the web interface ({path}) is not written: the logins come from the journal, without their address."
-msgstr "Le journal d'accès de l'interface web ({path}) n'est pas écrit : les connexions viennent du journal, sans leur adresse."
+msgid "The access log of the web interface ({path}) does not exist: the logins come from the journal, without their address."
+msgstr "Le journal d'accès de l'interface web ({path}) n'existe pas : les connexions viennent du journal, sans leur adresse."
+
+msgid "The access log of the web interface ({path}) cannot be read with this account: the logins come from the journal, without their address."
+msgstr "Le journal d'accès de l'interface web ({path}) ne peut pas être lu avec ce compte : les connexions viennent du journal, sans leur adresse."
+
+msgid "Web interface (port 8006): no recent visit in its access log."
+msgstr "Interface web (port 8006) : aucune visite récente dans son journal d'accès."
+
+msgid "Web interface (port 8006): no visit since {date}."
+msgstr "Interface web (port 8006) : aucune visite depuis le {date}."
 
 msgid "No Odoo on this server: there is no sitemap to check. Write NO_SITEMAP=yes in {path}? [Y/n] "
 msgstr "Pas d'Odoo sur ce serveur : il n'y a pas de sitemap à vérifier. Écrire NO_SITEMAP=yes dans {path} ? [O/n] "

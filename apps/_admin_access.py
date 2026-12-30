@@ -34,7 +34,8 @@ PVE_FAIL_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: authentication failure; r
 PVE_OK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> successful auth for user '([^']+)'")
 PVE_TASK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> starting task UPID:[^:]*:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:(\w+):([^:]*):([^:]*):")
 CONSOLE_TASKS = {"vncproxy": "noVNC", "termproxy": "xterm.js", "vncshell": "shell noVNC", "spiceproxy": "SPICE"}
-ACCESS_RE = re.compile(r'^(?:::ffff:)?(\S+) - (\S+) \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})[^\]]*\] "POST /api2/json/access/ticket[^"]*" (\d{3})')
+ACCESS_RE = re.compile(r'^(?:::ffff:)?(\S+) - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})[^\]]*\] "POST /api2/(extjs|json)/access/ticket[^"]*" (\d{3})')
+VISIT_RE = re.compile(r"^\S+ - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})")
 CONSOLE_PROC_RE = re.compile(r"^(?:/usr/s?bin/)?(?:pct (enter|console) (\d+)|lxc-attach (?:-n |--name[= ])?(\d+)|lxc-console (?:-n )?(\d+)|qm terminal (\d+))\b")
 PVE_ACCESS_LOG = os.environ.get("ADMIN_ACCESS_PVE_LOG", "/var/log/pveproxy/access.log")
 PVE_ETC = os.environ.get("ADMIN_ACCESS_PVE_ETC", "/etc/pve")                 # the tests give their own folders
@@ -139,6 +140,9 @@ def name_of(ip, label, names=None):
     return " - ".join(x for x in (known, device) if x)
 
 
+PAIR_GAP = 5                                        # seconds between the two traces of one web login, journal and access log (1.328)
+PAIR_WAIT = 30                                      # seconds: a trace waits that long for the other one (the journal of 24 hours can be slow to read)
+RENEWAL = 20 * 60                                   # seconds: the web page renews its session every 15 minutes
 STILL_OPEN = 300                                    # seconds: a console open longer is shown before it closes (1.325)
 COLUMNS = (22, 12, 16, 13, 21)                    # widths: action, account, address or guest, method, network; the name comes last (free width)
 
@@ -159,9 +163,9 @@ def level_of(kind, ip, label):
     return "watch" if kind == "internet" and not (label and label(ip)) else "ok"
 
 
-def parse_journal(line, tr, own=(), pve_logins=True, label=None, names=None):
+def parse_journal(line, tr, own=(), label=None, names=None):
     """(epoch, level, text) for a line of sshd, pvedaemon or pveproxy that is an administration access; None otherwise.
-    pve_logins: also the successful logins of the journal (when the access log of pveproxy, which has the address, is not written).
+    The accepted logins to the web interface are not given here: see web_success() and AdminWatcher (1.328).
     label(ip): name of the address in the white list or the places file ("" if none); names(ip): its Tailscale name."""
     epoch = journal_epoch(line)
     if epoch is None:
@@ -180,9 +184,6 @@ def parse_journal(line, tr, own=(), pve_logins=True, label=None, names=None):
     if m:
         ip, user = m.group(1).removeprefix("::ffff:"), m.group(2)
         return epoch, "watch", columns(tr("Web login REFUSED"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label, names))
-    m = PVE_OK_RE.search(line)
-    if m and pve_logins:
-        return epoch, "ok", columns(tr("Web login"), m.group(2))
     m = PVE_TASK_RE.search(line)
     if m and m.group(2) in CONSOLE_TASKS:
         user, task, vmid = m.group(1), m.group(2), m.group(3)
@@ -191,17 +192,33 @@ def parse_journal(line, tr, own=(), pve_logins=True, label=None, names=None):
     return None
 
 
-def parse_access(line, tr, own=(), label=None, names=None):
-    """(epoch, level, text) for a login to the web interface of Proxmox (POST /api2/json/access/ticket) in the access log of pveproxy."""
+def web_success(line):
+    """(epoch, account) for an accepted login to the web interface in the journal of pvedaemon, which has no address; None otherwise."""
+    m = PVE_OK_RE.search(line)
+    epoch = journal_epoch(line) if m else None
+    return None if epoch is None else (epoch, m.group(2))
+
+
+def web_refusal(line):
+    """(epoch, address) for a refused login to the web interface in the journal; None otherwise."""
+    m = PVE_FAIL_RE.search(line)
+    epoch = journal_epoch(line) if m else None
+    return None if epoch is None else (epoch, m.group(1).removeprefix("::ffff:"))
+
+
+def local_epoch(day, month, year, hour, minute, second):
+    return time.mktime((int(year), int(month), int(day), int(hour), int(minute), int(second), 0, 0, -1))
+
+
+def access_post(line):
+    """(epoch, address, form, HTTP code) for a ticket request in the access log of pveproxy; None otherwise. form: "extjs" is the login page, "json" an
+    API client or the renewal of the session by the page (every 15 minutes). The log never has the account, and the login page may answer 200 to a
+    refused login: the journal tells both."""
     m = ACCESS_RE.match(line)
     if not m:
         return None
-    ip, user, day, month, year, hour, minute, second, status = m.groups()
-    epoch = time.mktime((int(year), int(month), int(day), int(hour), int(minute), int(second), 0, 0, -1))
-    kind = network(ip, own)
-    if status == "200":
-        return epoch, level_of(kind, ip, label), columns(tr("Web login"), "" if user == "-" else user, ip, "", network_name(kind, tr), name_of(ip, label, names))
-    return epoch, "watch", columns(tr("Web login REFUSED"), "" if user == "-" else user, ip, f"HTTP {status}", network_name(kind, tr), name_of(ip, label, names))
+    ip, day, month, year, hour, minute, second, form, status = m.groups()
+    return local_epoch(day, month, year, hour, minute, second), ip, form, status
 
 
 def guest_kind(vmid, tr):
@@ -260,11 +277,9 @@ class AdminWatcher:
         self.own = own_addresses()
         self.procs, self.stopping = [], threading.Event()
         self.pve = is_proxmox_host()
-        try:
-            fresh = time.time() - os.path.getmtime(PVE_ACCESS_LOG) < 2 * 86400
-        except OSError:
-            fresh = False
-        self.access_log = self.pve and fresh        # the access log has the address; the journal only the account (used when the log is not written)
+        self.lock = threading.Lock()
+        self.accepted, self.posts, self.refusals, self.tickets = [], [], [], {}
+        self.log_state, self.last_visit = "ok", None                     # 1.328: "ok", "missing" or "denied" (no right to read it)
 
     def put(self, event):
         if event:
@@ -278,18 +293,120 @@ class AdminWatcher:
         identifiers = ["sshd", "sshd-session"] + (["pvedaemon", "pveproxy"] if self.pve else [])
         cmd = ["journalctl", "-f", "-q", "--no-pager", "-o", "short-iso"] + (["--since", f"-{self.history_hours}h"] if self.history_hours else ["-n", "0"]) \
             + [f"SYSLOG_IDENTIFIER={i}" for i in identifiers]
-        self._follow(cmd, lambda line: parse_journal(line, self.tr, self.own, pve_logins=not self.access_log, label=self.label, names=self.names))
-        if self.access_log:
-            self._follow(["tail", "-n", "2000" if self.history_hours else "0", "-F", PVE_ACCESS_LOG], lambda line: self._access(line))
         if self.pve:
+            size = self._read_access_history()       # before the journal: its logins find their address at once
+        self._follow(cmd, self._journal)
+        if self.pve:                                 # 1.328: always followed, even empty, old or not created yet
+            self._follow(["tail", "-c", f"+{size + 1}", "-F", PVE_ACCESS_LOG], self._access)
             threading.Thread(target=self._consoles, daemon=True).start()
         return self
 
-    def _access(self, line):
-        event = parse_access(line, self.tr, self.own, self.label, self.names)
-        if event and self.history_hours and event[0] < time.time() - self.history_hours * 3600:
+    def _read_access_history(self):
+        """Reads the access log and the one before the last rotation: the logins of the last hours, the date of the last visit and the state of the log.
+        Returns the size already read of the current log."""
+        size = 0
+        for path in (PVE_ACCESS_LOG + ".1", PVE_ACCESS_LOG):
+            current, last, count = path == PVE_ACCESS_LOG, None, 0
+            try:
+                with open(path, "rb") as f:
+                    for raw in f:
+                        if not raw.endswith(b"\n"):
+                            break                    # line being written: left to tail
+                        count += len(raw)
+                        last = raw
+                        if b"/access/ticket" in raw:
+                            self._access(raw.decode("utf-8", "replace").rstrip("\n"))
+            except FileNotFoundError:
+                self.log_state = "missing" if current else self.log_state
+            except OSError:
+                self.log_state = "denied" if current else self.log_state
+            m = VISIT_RE.match(last.decode("utf-8", "replace")) if last else None
+            if m:
+                self.last_visit = local_epoch(*m.groups())
+            if current:
+                size = count
+        return size
+
+    def _journal(self, line):
+        """A line of the journal. An accepted web login waits for its address (access log); a refused one is given at once."""
+        success = web_success(line)
+        if success:
+            with self.lock:
+                self.accepted.append((*success, time.monotonic()))
+            self._pair()
             return None
-        return event
+        refusal = web_refusal(line)
+        if refusal:
+            with self.lock:
+                self.refusals = [*self.refusals[-499:], refusal]
+                self.tickets.pop(refusal[1], None)
+            self._pair()
+        return parse_journal(line, self.tr, self.own, label=self.label, names=self.names)
+
+    def _access(self, line):
+        """A line of the access log: a ticket request waits for its account (journal)."""
+        post = access_post(line)
+        if post is None:
+            return
+        epoch, ip, form, status = post
+        with self.lock:
+            renewal = form == "json" and status == "200" and 0 <= epoch - self.tickets.get(ip, 0) <= RENEWAL
+            if status == "200":
+                self.tickets[ip] = epoch
+            if epoch >= time.time() - (self.history_hours * 3600 if self.history_hours else PAIR_WAIT):
+                self.posts.append((epoch, ip, renewal, status, time.monotonic()))
+        self._pair()
+
+    def _pair(self, flush=False):
+        """1.328: one event per login to the web interface, from its two traces: the journal has the account and the result, the access log has the address.
+        A trace left alone for PAIR_WAIT seconds (or flush) is given as it is."""
+        with self.lock:
+            now, waiting = time.monotonic(), []
+            for post in self.posts:
+                epoch, ip, renewal, status, seen = post
+                if any(ip == address and abs(epoch - when) <= PAIR_GAP for when, address in self.refusals):
+                    continue                         # refused: already given by the journal, with the account
+                near = [a for a in self.accepted if abs(a[0] - epoch) <= PAIR_GAP] if status == "200" else []
+                if near:
+                    match = min(near, key=lambda a: abs(a[0] - epoch))
+                    self.accepted.remove(match)
+                    self._web_event(epoch, match[1], ip, renewal, status)
+                elif flush or now - seen > PAIR_WAIT:
+                    self._web_event(epoch, "", ip, renewal, status)
+                else:
+                    waiting.append(post)
+            self.posts, waiting = waiting, []
+            for epoch, user, seen in self.accepted:
+                if flush or now - seen > PAIR_WAIT:
+                    lost = self._log_stopped(epoch)
+                    self.put((epoch, "watch" if lost else "ok", columns(self.tr("Web login"), user, "", "", "",
+                                                                       self.tr("address unknown: access.log is no longer written") if lost else "")))
+                else:
+                    waiting.append((epoch, user, seen))
+            self.accepted = waiting
+
+    def _web_event(self, epoch, user, ip, renewal, status):
+        kind = network(ip, self.own)
+        tail = (network_name(kind, self.tr), name_of(ip, self.label, self.names))
+        if status != "200":
+            self.put((epoch, "watch", columns(self.tr("Web login REFUSED"), user, ip, f"HTTP {status}", *tail)))
+        elif renewal:
+            self.put((epoch, "info", columns(self.tr("Session renewed"), user, ip, "", *tail)))
+        else:
+            self.put((epoch, level_of(kind, ip, self.label), columns(self.tr("Web login"), user, ip, "", *tail)))
+
+    @staticmethod
+    def _log_stopped(epoch):
+        """True when the access log was not written since this login: a real failure of the log, not an interface that nobody opens."""
+        dates = []
+        for path in (PVE_ACCESS_LOG, PVE_ACCESS_LOG + ".1"):
+            try:
+                dates.append(os.path.getmtime(path))
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return False                         # no right to look: nothing is known
+        return not dates or max(dates) < epoch - PAIR_GAP
 
     def _follow(self, cmd, parse):
         try:
@@ -329,8 +446,9 @@ class AdminWatcher:
         _start, vmid, command, user, _shown = session
         return columns(action, user, f"{guest_kind(vmid, self.tr)} {vmid}", command, self.tr("shell of the host"), detail)
 
-    def drain(self):
-        """The waiting events, in time order."""
+    def drain(self, flush=False):
+        """The waiting events, in time order. flush: also the web logins still waiting for their other trace (end of the program)."""
+        self._pair(flush)
         out = []
         while True:
             try:

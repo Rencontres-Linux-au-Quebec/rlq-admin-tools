@@ -4120,6 +4120,19 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.328.20261230.141930 - Proxmox web logins: always with their address, and no false failure of the access log
+
+- Title: Proxmox web logins: always with their address, and no false failure of the access log.
+- Reason for the request: question of 2026-12-30: what does the red message "The access log of the web interface is not written" mean on proxmox1, and what is to be done. The log worked: nobody had opened the interface since December 22.
+- Changes: apps/_admin_access.py: AdminWatcher always follows access.log (empty, old or not created yet) and reads the last 24 hours, the file before the last rotation included; new functions web_success(), web_refusal(), access_post(), and methods _pair(), _journal(), _log_stopped(): one event per login, the account and the result from the journal, the address from the access log; new line "Session renewed" for the renewal of the session by the page, every 15 minutes. app-log-live.py, admin_only(): date of the last visit in a neutral color when nobody opened the interface for a day; a warning only when the log does not exist; a neutral line when the account cannot read it. Translations and doc 07 in both languages.
+- Bugs fixed:
+  - Symptom: red message "not written" on a server in good health. Diagnosis: a log older than 2 days was taken for a stopped log. Correction: a stopped log is now proven by a login of the journal more recent than the last writing of access.log; the line of this login says so, in orange, also in the alert history.
+  - Symptom: with a recent access log, a login by the web page was not shown, only the renewals of its session, without account. Diagnosis: the page uses /api2/extjs/access/ticket, only /api2/json/access/ticket was read, and the access log never has the account of a login. Correction: both addresses are read, and the account comes from the journal.
+  - Symptom: a login made while the program was running had no address when the log was old at the start. Diagnosis: the choice was made once, at the start. Correction: the log is always followed.
+- Safeguards and edge cases: a trace without its other half is shown after 30 seconds, never lost; a refused login that the page answers with code 200 is given once, as refused; a login after refusals of the same address is not called a renewal; without the right to read the log, nothing is said about its state.
+- Checks performed: test_admin_access.py (21 tests, 9 new); the access logs of proxmox1 of September to December read again: 2 logins by the page and 15 renewals found, where the old version saw no login by the page; test_app_log_live (416 tests, run one by one), test_app_log_live_dashboard, test_docs, test_i18n, test_completions and test_config_defaut pass; test_conventions passes, except one PATH test that fails at times on the test machine, whose bash adds its own folders. The complete run-all.sh was not run, and nothing was run on a real Proxmox server.
+- Action required: update proxmox1, then restart app-log-live.service.
+
 ### 1.327.20261230.105350 - Indicator UPD-SVC (MAJ-SVC in French)
 
 - Title: Indicator UPD-SVC (MAJ-SVC in French).

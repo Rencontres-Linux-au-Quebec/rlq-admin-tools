@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.327.20261230.105350"
+__version__ = "1.328.20261230.141930"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -13335,17 +13335,27 @@ def admin_only(args):
     atexit.register(watcher.stop)
     print(color_code(STYLES["title"], TR("Proxmox host {host}: administration access (SSH, web interface on port 8006, consoles on the containers and VMs); "
                                          "the last {hours} h first. Ctrl-C: quit").format(host=host_name(), hours=hours)), flush=True)
-    if not watcher.access_log:
-        print(color_code(STYLES["warning"], TR("The access log of the web interface ({path}) is not written: the logins come from the journal, without their address.").format(
+    # 1.328: an old or empty access log only says that nobody opened the web interface; a log really stopped is shown on the line of the login
+    if watcher.pve and watcher.log_state == "missing":
+        print(color_code(STYLES["warning"], TR("The access log of the web interface ({path}) does not exist: the logins come from the journal, without their address.").format(
             path=module.PVE_ACCESS_LOG)), flush=True)
+    elif watcher.pve and watcher.log_state == "denied":
+        print(color_code(STYLES["debug"], TR("The access log of the web interface ({path}) cannot be read with this account: the logins come from the journal, without their address.").format(
+            path=module.PVE_ACCESS_LOG)), flush=True)
+    elif watcher.pve and watcher.last_visit is None:
+        print(color_code(STYLES["debug"], TR("Web interface (port 8006): no recent visit in its access log.")), flush=True)
+    elif watcher.pve and time.time() - watcher.last_visit > 86400:
+        print(color_code(STYLES["debug"], TR("Web interface (port 8006): no visit since {date}.").format(
+            date=time.strftime("%Y-%m-%d %H:%M", time.localtime(watcher.last_visit)))), flush=True)
     # 1.309: aligned columns; the full date on every line (a date shown only on the lines of yesterday moved the columns)
     print(color_code(STYLES["title"], TR("DATE").ljust(19) + "  " + TR("ADMIN") + "  " + module.heading(TR)), flush=True)
     try:
         while True:
-            for epoch, level, text in watcher.drain():
+            last_turn = args.no_follow and time.time() - watcher.started > 3
+            for epoch, level, text in watcher.drain(flush=last_turn):
                 style = STYLES["warning"] if level == "watch" else STYLES["connection"] if level == "ok" else STYLES["server"]
                 print(color_code(STYLES["debug"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))) + "  " + color_code(style, TR("ADMIN") + "  " + text), flush=True)
-            if args.no_follow and time.time() - watcher.started > 3:
+            if last_turn:
                 return 0
             time.sleep(1)
     except KeyboardInterrupt:
