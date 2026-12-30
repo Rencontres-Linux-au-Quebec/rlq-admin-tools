@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import unittest
 
@@ -76,6 +77,21 @@ class PveWatch(EnvTest):
         r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "en", "--no-host-health", "--no-config-check", "--chat-thread", "", *args],
                            capture_output=True, text=True, env=self.env, timeout=180, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout + r.stderr
+
+    def test_services_with_old_settings(self):
+        """1.13: host: the command of apps/_units.py; guest: its names only, never its text as a command."""
+        self.assertNotIn("old settings", self.watch()[1])
+        self.write("units/host-perf-audit-health.service", "[Service]\nType=oneshot\nNice=10\nIOSchedulingClass=idle\n"
+                   "ExecStart=/usr/bin/python3 /opt/rlq-admin-tools/host-perf-audit.py --health --inside --notify\n")
+        self.env["NGINX_TOOLS_UNITS_DIR"] = os.path.join(self.d, "units")
+        out = self.watch("--no-inside")[1]
+        self.assertIn("services installed on the host with old settings: host-perf-audit-health.service", out)
+        self.assertRegex(out, r"\$ \S+/host-perf-audit\.py --install-timer\n")
+        self.mock("python3", 'case "$*" in *_units.py*) echo "web-monitor.service|x|curl evil"; echo "a b;c.service|x|y";; *) exec ' + sys.executable + ' "$@";; esac')
+        out = self.watch()[1]
+        self.assertIn("105 (odoo18): services installed with old settings: web-monitor.service\n", out)
+        self.assertIn("pct exec 105 -- /opt/rlq-admin-tools/rlq.sh --first-setup --check", out)
+        self.assertNotIn("evil", out)
 
     def test_overview_and_problems(self):
         code, out = self.watch()
@@ -149,6 +165,31 @@ class PveWatch(EnvTest):
         r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "fr", "--help"], capture_output=True, text=True, env=self.env, timeout=60)
         self.assertIn("--yes", r.stdout)                                  # a translated short word never changes an option
         self.assertNotIn("--oui", r.stdout)
+
+    def test_same_kind_of_guest_alert_sent_once_a_day(self):
+        """1.14: 83 e-mails a day on proxmox1: each probe of a robot and each health repeated by a guest was "new"."""
+        alerts, state = self.env["PVE_WATCH_GUEST_ALERTS"], os.path.join(self.d, "state", "state.json")
+        base = int(time.time()) - 3600
+
+        def run(minute, title, detail="x"):
+            with open(alerts, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M", time.localtime(base + 60 * minute)) + f"\t{title}\t{detail}\n")
+            return self.watch("--notify")[1]
+        os.remove(alerts)
+        self.assertIn("Alert: written to", run(1, "Attack: 40 attempts", "203.0.113.9"))
+        out = run(2, "Attack: 7 attempts", "203.0.113.10")
+        self.assertIn("new alerts of the programs of the suite: 1,", out)                       # still shown and in the history
+        self.assertIn("Alert: not sent (nothing new", out)
+        self.assertIn("Alert: written to", run(3, "Health since 06:41", "\u26a0 to watch"))     # another kind: at once
+        self.assertIn("Alert: not sent", run(4, "Health since 06:51", "\u26a0 to watch"))
+        self.assertIn("Alert: written to", run(5, "Health since 07:01", "\u2716 nginx stopped"))    # a real problem: at once
+        self.assertIn("Alert: not sent", run(6, "Attack: 1 attempts"))
+        with open(state, encoding="utf-8") as f:
+            data = json.load(f)
+        data["kinds_sent"] = {k: t - 90000 for k, t in data["kinds_sent"].items()}
+        with open(state, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        self.assertIn("Alert: written to", run(7, "Attack: 2 attempts"))                         # the day after
 
     def test_alert_only_when_new_then_back_to_normal(self):
         mail = self.env["PVE_WATCH_MAIL_FILE"]

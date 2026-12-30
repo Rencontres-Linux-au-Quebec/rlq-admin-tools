@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.326.20261229.221045"
+__version__ = "1.327.20261230.105350"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7756,7 +7756,7 @@ def unit_state(service):
 # Odoo server: nginx, the Odoo unit and the PostgreSQL clusters (systemctl). BigBlueButton: the lines of bbb-conf --status; the units
 # they name are then read with systemctl for the time of their last change. The reads run in a thread: the dashboard never waits for them.
 # ------------------------------------------------------------------------------------------------------------------
-UPDATES_WATCH = {"on": False, "at": 0.0, "value": []}     # 1.316: UPD-SYS, UPD-NGX, UPD-CFG; set on by main()
+UPDATES_WATCH = {"on": False, "at": 0.0, "value": []}     # 1.316: UPD-SYS, UPD-NGX, UPD-CFG; 1.327: UPD-SVC; set on by main()
 UPDATES_TTL = 60                                          # seconds between two looks at the few small files of apps/_updates.py
 
 
@@ -7788,12 +7788,17 @@ def pending_updates():
             found = module.pending(SCRIPT_DIR) if module else []
         except Exception:                                      # noqa: BLE001 - an indicator never stops the stream
             found = []
+        try:                                                   # 1.327: services installed with the settings of an older version (apps/_units.py)
+            units = load_module("_units")
+            found += [("UPD-SVC", "service", f"{unit} ({diff})", os.path.join(SCRIPT_DIR, command)) for unit, diff, command in units.stale()] if units else []
+        except Exception:                                      # noqa: BLE001 - an indicator never stops the stream
+            pass
         reasons = {"never": TR("no --update recorded for version {value}"), "version": TR("--update not run since the new version ({value})"),
                    "settings": TR("settings changed since the last --update: {value}"), "interrupted": TR("--update of {value} was interrupted"),
-                   "nginx": TR("nginx files changed since the last --update: {value}"),
+                   "nginx": TR("nginx files changed since the last --update: {value}"), "service": TR("service installed with old settings: {value}"),
                    "damaged": TR("state of the last --update unreadable ({value})"), "config": TR("files of /etc/default behind the Proxmox host: {value}"),
                    "config-old": TR("files of /etc/default not checked by the Proxmox host since {value}")}
-        names = {"UPD-SYS": TR("UPD-SYS"), "UPD-NGX": TR("UPD-NGX"), "UPD-CFG": TR("UPD-CFG")}
+        names = {"UPD-SYS": TR("UPD-SYS"), "UPD-NGX": TR("UPD-NGX"), "UPD-CFG": TR("UPD-CFG"), "UPD-SVC": TR("UPD-SVC")}
         UPDATES_WATCH["value"] = [(names[tag], reasons[why].format(value=raw(value)),
                                    (TR("on the Proxmox host: {command}") if why.startswith("config") else TR("run: {command}")).format(command=raw(command)))
                                   for tag, why, value, command in found]

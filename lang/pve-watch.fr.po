@@ -242,6 +242,12 @@ msgstr " : intérieur non examiné : "
 msgid "ZFS: pool not healthy: "
 msgstr "ZFS : pool en mauvais état : "
 
+msgid "services installed on the host with old settings: "
+msgstr "services installés sur l'hôte avec d'anciens réglages : "
+
+msgid ": services installed with old settings: "
+msgstr " : services installés avec d'anciens réglages : "
+
 msgid "failed services on the host: "
 msgstr "services en échec sur l'hôte : "
 

@@ -11,6 +11,7 @@ import unittest
 import zipfile
 
 from helpers import sans_origine, EnvTest, sans_date
+from test_units import check_unit
 
 AGE, AGE_KEYGEN, RSYNC = (shutil.which(c) for c in ("age", "age-keygen", "rsync"))      # real tools (1.29), before the PATH of the tests
 
@@ -442,6 +443,7 @@ class EmplacementConfiguration(EnvTest):
         self.assertIn("Timer : chemin de l'ancien fichier retiré du service", err)
         self.assertIn("le timer n'a PAS été arrêté", err)
         self.assertNotIn("--config", open(unite).read())
+        check_unit(self, self.systemd, "odoo-backup")
         appels = self.appels_systemctl()
         self.assertEqual([a.split("|")[0] for a in appels],
                          ["daemon-reload", "daemon-reload", "enable odoo-backup.timer", "restart odoo-backup.timer"])

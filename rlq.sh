@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.32.20261229.223402"
+SCRIPT_VERSION="1.33.20261230.105350"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -136,6 +136,27 @@ cmd_fetch() {
     if ! { git checkout main && git fetch origin && git reset --hard origin/main; }; then die "git update failed"; fi
     chmod a+rx ./*.py 2>/dev/null
     echo "OK: $REPO_DIR at $(git rev-parse --short HEAD)"
+    units_notice
+}
+
+# 1.33: units_to_write: one line per service installed here that is not the one of the programs of today (apps/_units.py): SERVICE|DIFFERENCE|COMMAND.
+units_to_write() {
+    [ -f "$REPO_DIR/apps/_units.py" ] && command -v python3 >/dev/null 2>&1 || return 0
+    python3 -I "$REPO_DIR/apps/_units.py" "${RLQ_PLATFORM_ROOT:-}/etc/systemd/system" 2>/dev/null || true
+}
+
+# units_notice: after --fetch, the services that keep the settings of an older version, with their commands. Nothing is written.
+units_notice() {
+    local rows unit diff command
+    rows="$(units_to_write)"
+    [ -n "$rows" ] || return 0
+    echo
+    tl "[ATTN] Services installés avec d'anciens réglages : la mise à jour des programmes ne les réécrit pas. À lancer :" \
+       "[ATTN] Services installed with old settings: the update of the programs does not write them again. To run:"
+    while IFS='|' read -r unit diff command; do
+        echo "  $unit   ($diff)"
+        echo "      sudo $REPO_DIR/$command"
+    done <<< "$rows"
 }
 
 # install-completions: the completion files of completions/bash and completions/zsh, copied to the system folders (root only).
@@ -473,12 +494,13 @@ FIRST_SETUP_STEPS=(
     "pve-watch|proxmox|need|Surveillance de l'hôte et de ses machines toutes les 15 minutes|Watch of the host and its guests every 15 minutes"
     "collect|proxmox|need|Collecte quotidienne des journaux et des rapports (un seul fichier)|Daily collection of the logs and reports (a single file)"
     "backup-job|proxmox|need|Tâche de sauvegarde des machines dans Proxmox|Backup job of the guests in Proxmox"
+    "units|bbb,odoo,proxmox,yunohost|need|Services installés avec les réglages des programmes d'aujourd'hui|Services installed with the settings of the programs of today"
     "attack-hourly|bbb,odoo,yunohost|option|Rapport d'attaques toutes les heures|Attack report every hour"
     "host-health|proxmox|option|Santé des disques et des machines toutes les heures (host-perf-audit.py)|Health of the disks and guests every hour (host-perf-audit.py)"
     "ban-sync|proxmox|option|Liste d'adresses bannies partagée (rapport seulement, tant que APPLY=yes n'est pas réglé)|Shared list of banned addresses (report only, until APPLY=yes is set)"
 )
 
-# first_setup_commands ID: the commands of a step, one per line (program of the repository, then its options). Fixed texts only: nothing typed gets here.
+# first_setup_commands ID: the commands of a step, one per line (program of the repository, then its options). Nothing typed gets here.
 first_setup_commands() {
     case "$1" in
         path) echo "rlq.sh --install" ;;
@@ -494,6 +516,7 @@ first_setup_commands() {
         odoo-warmup) echo "odoo-warmup.py --install-service" ;;
         pve-watch) echo "pve-watch.py --install-timer" ;;
         collect) printf '%s\n' "collect-daily-to-send.sh --setup" "collect-daily-to-send.sh --install-timer" ;;
+        units) units_to_write | cut -d'|' -f3- ;;           # 1.33: options of apps/_units.py, values read in the installed services (root only)
         attack-hourly) echo "attack-daily-report.py --enable-hourly" ;;
         host-health) echo "host-perf-audit.py --install-timer" ;;
         ban-sync) echo "pve-ban-sync.py --install-timer" ;;
@@ -545,6 +568,9 @@ first_setup_state() {
             elif [ -d "$r/etc/pve" ] && [ ! -r "$r/etc/pve/." ] || { [ -e "$f" ] && [ ! -r "$f" ]; }; then FS_STATE=root
             elif [ -z "$r" ] && [ "$(id -u)" -ne 0 ]; then FS_STATE=root
             else FS_STATE=look; FS_REASON="$(t "aucune tâche : la créer dans l'interface de Proxmox (Centre de données, Sauvegarde)" "no job: create it in the Proxmox interface (Datacenter, Backup)")"; fi ;;
+        units)
+            FS_REASON="$(units_to_write | cut -d'|' -f1,2 | tr '|' ' ' | paste -sd';' | sed 's/;/ ; /g')"
+            if [ -n "$FS_REASON" ]; then FS_STATE=again; else FS_STATE=ok; fi ;;
         attack-hourly) first_setup_unit attack-daily-report-hourly.timer ;;
         host-health) first_setup_unit host-perf-audit-health.timer ;;
         ban-sync) first_setup_unit pve-ban-sync.timer ;;
@@ -696,6 +722,10 @@ first_setup_run() {
     if [ "$1" = white-list ]; then first_setup_white_list; return; fi
     mapfile -t lines < <(first_setup_commands "$1")
     for line in "${lines[@]}"; do
+        case "$line" in
+            *[\'\"\\]*)                                          # 1.33: a value with a space or a quote (folder of an installed service): never cut into words here
+                tl "[ATTN] à lancer vous-même : sudo $REPO_DIR/$line" "[ATTN] to run yourself: sudo $REPO_DIR/$line"; rc=1; continue ;;
+        esac
         read -r -a words <<< "$line"
         echo "+ $REPO_DIR/$line"
         case "${words[0]}" in

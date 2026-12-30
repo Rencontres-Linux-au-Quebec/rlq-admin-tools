@@ -45,7 +45,7 @@ import threading
 import time
 import tty
 
-__version__ = "1.3.20261226.183530"
+__version__ = "1.4.20261230.105350"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -94,6 +94,7 @@ def load_module(name):
 
 PVE = load_module("_pve")
 UPDATES = load_module("_updates")
+UNITS = load_module("_units")
 TR = I18N.tr if I18N else (lambda text: text)
 SCHEMA_CONFIG = {"EXCLUDE": ("exclude", str), "GUESTS": ("guests", str), "INTERVAL": ("interval", int), "VERBOSE": ("verbose", bool)}
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
@@ -318,13 +319,13 @@ def watch_findings(now):
 
 # ---------------------------------------------------------------------------------------------------------------- one refresh
 def update_command(tag, vmid, kind):
-    """The command of UPD-SYS, UPD-NGX or UPD-CFG for this server, written HERE: the text of a guest is never shown as a command to copy as root."""
+    """The command of UPD-SYS, UPD-NGX, UPD-CFG or UPD-SVC for this server, written HERE: the text of a guest is never shown as a command to copy as root."""
     if tag.endswith("-CFG"):
         return f"pve-config-sync.py --guests {vmid}"
-    program = {"-SYS": "system-hardening.sh", "-NGX": "nginx-hardening.sh"}.get(tag[-4:])
+    program = {"-SYS": "system-hardening.sh --update", "-NGX": "nginx-hardening.sh --update", "-SVC": "rlq.sh --first-setup --check"}.get(tag[-4:])
     if not program:
         return ""
-    command = f"/opt/rlq-admin-tools/{program} --update"
+    command = f"/opt/rlq-admin-tools/{program}"
     return f"pct exec {vmid} -- {command}" if kind == "lxc" else TR("in the VM: {command}").format(command=command)
 
 
@@ -411,6 +412,10 @@ class Collector:
             name = {"UPD-SYS": TR("UPD-SYS"), "UPD-NGX": TR("UPD-NGX"), "UPD-CFG": TR("UPD-CFG")}[tag]
             host["updates"].append(name)
             host["problems"].append(("warn", f"{name}: {value}", command))
+        for unit, diff, command in UNITS.stale() if UNITS else []:      # 1.4: services installed with the settings of an older version
+            if TR("UPD-SVC") not in host["updates"]:
+                host["updates"].append(TR("UPD-SVC"))
+            host["problems"].append(("warn", f"{TR('UPD-SVC')}: {unit} ({diff})", os.path.join(SCRIPT_DIR, command)))
         known = any(u == TR("UPD-CFG") or u == "UPD-CFG" or u == "MAJ-CFG" for r in rows for u in r["updates"])
         for level, key, scope, text in found:
             if key.startswith("config-sync:") and known:      # the same thing, said server by server with its files

@@ -4250,6 +4250,12 @@ msgstr "MAJ-NGX"
 msgid "UPD-CFG"
 msgstr "MAJ-CFG"
 
+msgid "UPD-SVC"
+msgstr "MAJ-SVC"
+
+msgid "service installed with old settings: {value}"
+msgstr "service installé avec d'anciens réglages : {value}"
+
 msgid "no --update recorded for version {value}"
 msgstr "aucun --update enregistré pour la version {value}"
 

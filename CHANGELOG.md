@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.211.20261230.105350 - New component apps/_units.py: services installed with old settings
+
+- Title: New component apps/_units.py: services installed with old settings.
+- Reason for the request: request of 2026-12-30: be told when an installed service is not up to date (collect-daily-to-send.service in failure every day: the program accepted exit code 3, its installed service did not).
+- Changes: apps/_units.py 1.0: table UNITS (settings that each program writes in its services and timers), differences(), install_command(), stale(). Read by rlq.sh 1.33, app-log-live.py 1.327, pve-dashboard.py 1.4 and pve-watch.py 1.13. New test_units.py; check_unit() called by the tests of the Bash programs; helpers.py: the tests never read the services of the server. doc 07, 37 and 40.
+- Bugs fixed: symptom: a service keeps the settings of the day it was installed, and nothing says so. Diagnosis: rlq.sh --fetch updates the programs, only --install-timer and --install-service write the services. Fix: the installed files are compared with the table.
+- Safeguards and edge cases: read only, nothing is written alone. Hours, paths, accounts and names are not compared, and are given again in the command (--dest, --send-user, --config, interval). A masked, damaged or foreign file says nothing. A program that changes its service without the table fails test_units.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_units (new), test_updates, test_rlq_first_setup (2 new tests), test_rlq_applicable, test_pve_watch (1 new), test_pve_dashboard, test_app_log_live_dashboard, test_collect_all_advise, test_collect_daily_to_send, test_odoo_backup, test_odoo_update_module, test_docs, test_i18n, test_completions, test_config_defaut and test_conventions pass. The services of the five machines, read in the collection of 2026-12-30: the two services known to be old are found, nothing else. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: none; run the commands shown by rlq.sh --fetch or --first-setup --check.
+
 ### 1.210.20261229.221045 - apps/_updates.py: nginx files changed since the last --update
 
 - Title: apps/_updates.py: nginx files changed since the last --update.
@@ -597,6 +607,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.33.20261230.105350 - --fetch and --first-setup find the services installed with old settings
+
+- Title: --fetch and --first-setup find the services installed with old settings.
+- Reason for the request: request of 2026-12-30: be told when an installed service is not up to date (collect-daily-to-send.service in failure every day: the program accepted exit code 3, its installed service did not).
+- Changes: units_to_write(), units_notice() called at the end of --fetch; step "units" of --first-setup; first_setup_run(): a value with a space or a quote is never cut into words, the command is shown instead.
+- Bugs fixed: symptom: --first-setup --check said "last run failed, see journalctl" for a service that only had to be installed again. Diagnosis: the content of the services was not read. Fix: apps/_units.py.
+- Safeguards and edge cases: --fetch only shows the commands, its exit code does not change; without python3 or apps/_units.py, nothing is said.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_units (new), test_updates, test_rlq_first_setup (2 new tests), test_rlq_applicable, test_pve_watch (1 new), test_pve_dashboard, test_app_log_live_dashboard, test_collect_all_advise, test_collect_daily_to_send, test_odoo_backup, test_odoo_update_module, test_docs, test_i18n, test_completions, test_config_defaut and test_conventions pass. The services of the five machines, read in the collection of 2026-12-30: the two services known to be old are found, nothing else. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: the first --fetch still runs the old rlq.sh: run rlq.sh --first-setup --check after it, once.
 
 ### 1.32.20261229.223402 - --first-setup: no more --update after each bbb-install.sh
 
@@ -4099,6 +4119,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.327.20261230.105350 - Indicator UPD-SVC (MAJ-SVC in French)
+
+- Title: Indicator UPD-SVC (MAJ-SVC in French).
+- Reason for the request: request of 2026-12-30: be told when an installed service is not up to date (collect-daily-to-send.service in failure every day: the program accepted exit code 3, its installed service did not).
+- Changes: pending_updates(): services of apps/_units.py, reason and command; lang/app-log-live.fr.po; doc 07.
+- Bugs fixed: none.
+- Safeguards and edge cases: the new indicator is not returned by apps/_updates.py: a program still running with its old version would not know it and would stop.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_units (new), test_updates, test_rlq_first_setup (2 new tests), test_rlq_applicable, test_pve_watch (1 new), test_pve_dashboard, test_app_log_live_dashboard, test_collect_all_advise, test_collect_daily_to_send, test_odoo_backup, test_odoo_update_module, test_docs, test_i18n, test_completions, test_config_defaut and test_conventions pass. The services of the five machines, read in the collection of 2026-12-30: the two services known to be old are found, nothing else. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: none (the program running must be restarted to show it).
 
 ### 1.326.20261229.221045 - UPD-NGX also when nginx files changed since the last --update
 
@@ -7882,6 +7912,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-dashboard.py
 
+### 1.4.20261230.105350 - Indicator UPD-SVC (MAJ-SVC in French)
+
+- Title: Indicator UPD-SVC (MAJ-SVC in French).
+- Reason for the request: request of 2026-12-30: be told when an installed service is not up to date (collect-daily-to-send.service in failure every day: the program accepted exit code 3, its installed service did not).
+- Changes: services of the host read by apps/_units.py; update_command(): rlq.sh --first-setup --check for a guest; lang/pve-dashboard.fr.po; doc 37.
+- Bugs fixed: none.
+- Safeguards and edge cases: the text of a guest is still never shown as a command.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_units (new), test_updates, test_rlq_first_setup (2 new tests), test_rlq_applicable, test_pve_watch (1 new), test_pve_dashboard, test_app_log_live_dashboard, test_collect_all_advise, test_collect_daily_to_send, test_odoo_backup, test_odoo_update_module, test_docs, test_i18n, test_completions, test_config_defaut and test_conventions pass. The services of the five machines, read in the collection of 2026-12-30: the two services known to be old are found, nothing else. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: none.
+
 ### 1.3.20261226.183530 - Memory without the cache
 
 - **Title**: Memory without the cache
@@ -7923,6 +7963,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: in each server: update the suite, app-log-live.py --install-service (or restart the service); on the host: pve-watch.py --install-timer.
 
 ## pve-watch.py
+
+### 1.14.20261230.110333 - The same kind of alert of a guest is sent once a day
+
+- Title: The same kind of alert of a guest is sent once a day.
+- Reason for the request: request of 2026-12-30: at most one e-mail a day for the repeated alerts, before the mail of root of proxmox1 is delivered again (83 e-mails prepared in 24 hours).
+- Changes: alert_kind(): title of the alert without its numbers; key of the finding app-alerts:VMID:KINDS; notify(): kinds_sent in state.json, each kind of each guest sent once in 24 hours.
+- Bugs fixed: symptom: an e-mail at nearly every run. Diagnosis: the key of the finding held the time of the alert, so each probe of a robot, and each health to watch repeated by a guest (UPD-CFG, UPD-SYS), was new. Fix: the key holds the kinds.
+- Safeguards and edge cases: a kind not yet sent in 24 hours leaves at once, so does a health with a real problem. The findings of the host and the state of the guests are sent as before; one that is solved and comes back is new again. Every alert stays on the screen, in the history and in the journal.
+- Checks performed: test_pve_watch (26 tests, 1 new), test_pve_dashboard, test_i18n, ruff. Replayed on the alert histories of the four guests: 91 to 96 runs with an alert a day (27 to 29 December), 9 to 13 e-mails with this version. Not run on a real host.
+- Action required: none.
+
+### 1.13.20261230.105350 - Services installed with old settings, on the host and in the guests
+
+- Title: Services installed with old settings, on the host and in the guests.
+- Reason for the request: request of 2026-12-30: be told when an installed service is not up to date (collect-daily-to-send.service in failure every day: the program accepted exit code 3, its installed service did not).
+- Changes: check_host(), INSIDE_SCRIPT (block units) and check_guest(): one finding for the host, one for each guest; lang/pve-watch.fr.po.
+- Bugs fixed: none.
+- Safeguards and edge cases: from a guest, only names of services are kept, after a check; the command is written by the host. A guest without apps/_units.py says nothing.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_units (new), test_updates, test_rlq_first_setup (2 new tests), test_rlq_applicable, test_pve_watch (1 new), test_pve_dashboard, test_app_log_live_dashboard, test_collect_all_advise, test_collect_daily_to_send, test_odoo_backup, test_odoo_update_module, test_docs, test_i18n, test_completions, test_config_defaut and test_conventions pass. The services of the five machines, read in the collection of 2026-12-30: the two services known to be old are found, nothing else. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: none.
 
 ### 1.12.20261229.122310 - The suite is updated with git, one guest at a time
 

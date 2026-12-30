@@ -13,6 +13,7 @@ import time
 import unittest
 
 from helpers import EnvTest, script_path
+from test_units import check_unit
 
 COLLECTOR = r'''#!/bin/bash
 echo "$*" >> "$FAKE_LOG"
@@ -514,6 +515,7 @@ class CollectDailyToSend(EnvTest):
             service = f.read()
         self.assertIn("\nSuccessExitStatus=3\n", service)
         self.assertIn(f'--dest "{self.dest}" --send-user {getpass.getuser()}', service)
+        check_unit(self, self.path("systemd"), "collect-daily-to-send")
         self.assertEqual(self.lancer("--uninstall-timer")[0], 0)
         self.assertEqual(os.listdir(self.path("systemd")), [])
 
