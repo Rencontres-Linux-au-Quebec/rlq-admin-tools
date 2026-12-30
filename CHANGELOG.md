@@ -2656,6 +2656,16 @@ shows the version from `__version__`.
 
 ## app-health-check.py
 
+### 2.53.20261229.195309 - --create-config works when there is no configuration
+
+- Title: --create-config works when there is no configuration.
+- Reason for the request: app-health-check.py --create-config, right after its configuration was removed, said that the file already exists.
+- Changes: create_config(), has_settings(), resolve_config_paths() (NGINX_TOOLS_ETC_DEFAULT, for the tests), main(); doc/fr and doc/en app-health-check.conf.example: every key as a comment, without the names of the group; doc/conf-history; tests.
+- Bugs fixed: symptom: "already exists" on a file removed just before. Diagnosis: the template was copied to /etc/default at the start, before --create-config. Its active values (site, database and address of the group) were then used by every new server. Fix: apps/_config.py 1.22, and a template without active values.
+- Safeguards and edge cases: a file with at least one active setting still needs --force; a file whose lines are all comments is replaced, after a dated copy; without root and without configuration, the values detected now are used, nothing is written.
+- Checks performed: test_app_health_check, test_config_defaut, test_config_commune, test_config_order, test_cles_modeles, test_conventions, test_old_config, test_i18n, test_docs, test_completions.
+- Action required: on a server whose file came from the old template: app-health-check.py --create-config --force.
+
 ### 2.52.20261229.102401 - --create-config --force: no copy when nothing changes
 
 - Title: --create-config --force: no copy when nothing changes.
@@ -17812,6 +17822,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_config.py
+
+### 1.22.20261229.195309 - The template of app-health-check.py is no longer copied at the start
+
+- Title: The template of app-health-check.py is no longer copied at the start.
+- Reason for the request: app-health-check.py --create-config, right after its configuration was removed, said that the file already exists.
+- Changes: OWN_CREATION, creer_par_defaut().
+- Bugs fixed: see app-health-check.py 2.53.
+- Safeguards and edge cases: the common file app-default.conf is still created; the other programs do not change; --config-merge still writes the template (all comments) when there is no file.
+- Checks performed: test_app_health_check, test_config_defaut, test_config_commune, test_config_order, test_cles_modeles, test_conventions, test_old_config, test_i18n, test_docs, test_completions.
+- Action required: none.
 
 ### 1.21.20261229.102401 - No copy when the merge changes nothing
 

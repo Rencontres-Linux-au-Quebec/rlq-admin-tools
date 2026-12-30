@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.52.20261229.102401"
+__version__ = "2.53.20261229.195309"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -170,6 +170,10 @@ def personal_config_path():
         return path
 
 
+SYSTEM_FOLDER = os.environ.get("NGINX_TOOLS_ETC_DEFAULT") or "/etc/default"      # the variable: tests only
+DEFAULT_CONFIG_PATH = os.path.join(SYSTEM_FOLDER, "app-health-check.conf")
+
+
 def resolve_config_paths(explicit_path):
     """Configuration files to read, IN ORDER (the last one wins) — common rule of the programs:
     /etc/default/app-health-check.conf, THEN ~/.app-health-check.conf if it exists. The current directory is NO LONGER read (2.15):
@@ -179,12 +183,12 @@ def resolve_config_paths(explicit_path):
         if not os.path.isfile(explicit_path):
             raise FileNotFoundError(f"configuration file not found: {explicit_path}")
         return [explicit_path]
-    migrate_path("/etc/default/sanity-check-odoo.conf", "/etc/default/app-health-check.conf")
+    migrate_path(os.path.join(SYSTEM_FOLDER, "sanity-check-odoo.conf"), DEFAULT_CONFIG_PATH)
     # Old file of the current directory (read until 2.14): RENAMED to /etc/default if there is none yet, otherwise reported
     # (it is no longer read: its settings have no effect any more).
-    migrate_path("./app-health-check.conf", "/etc/default/app-health-check.conf")
-    migrate_path("./sanity-check-odoo.conf", "/etc/default/app-health-check.conf")
-    candidats = ["/etc/default/app-health-check.conf", personal_config_path()]
+    migrate_path("./app-health-check.conf", DEFAULT_CONFIG_PATH)
+    migrate_path("./sanity-check-odoo.conf", DEFAULT_CONFIG_PATH)
+    candidats = [DEFAULT_CONFIG_PATH, personal_config_path()]
     found_list, seen, illisibles = [], set(), []
     for candidat in candidats:
         real = os.path.realpath(candidat)
@@ -1445,7 +1449,6 @@ def post_to_discuss(cfg, client, body):
 # never be guessed (passwords, SMTP, recipients). Avoids forgetting a setting such as
 # EXPECT_RESTRICTED_ACCESS, and values copied from another server.
 # ------------------------------------------------------------------------------------------------------------------
-DEFAULT_CONFIG_PATH = "/etc/default/app-health-check.conf"
 ODOO_CONF_CANDIDATES = ["/opt/odoo/erplibre/config.conf", "/home/utilisateur/git/erplibre/config.conf", "/etc/odoo/odoo.conf"]
 ODOO_SERVICE_CANDIDATES = ["erplibre.service", "erplibre_erplibre.service"]
 
@@ -1527,9 +1530,18 @@ def detect_google_oauth(host, verbose=False):
         return None
 
 
+def has_settings(path):
+    """2.53: True when the file holds at least one active KEY=VALUE line, or cannot be read; False for a template never filled in."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return any(re.match(r"\s*[A-Za-z_][A-Za-z0-9_]*\s*=", line) for line in f)
+    except (OSError, UnicodeDecodeError):
+        return True
+
+
 def create_config(path, force=False, verbose=False, profile=None):
     print(f"Creating the configuration file: {path}")
-    if os.path.exists(path) and not force:
+    if os.path.exists(path) and not force and has_settings(path):      # 2.53: a file whose lines are all comments is replaced
         print(f"ERROR: {path} already exists: nothing was modified. Run again with --force to replace it (a dated backup copy will be made).", file=sys.stderr)
         return 1
     detected = []
@@ -1699,7 +1711,7 @@ def main():
                         help="Only the traversal test of the query string (--target required): one line [OK] or [FAIL]; run by nginx-hardening.sh --update")
     parser.add_argument("--create-config", nargs="?", const=DEFAULT_CONFIG_PATH, metavar="PATH",
                         help=f"Create the configuration file by detecting the values on this server "
-                             f"(default: {DEFAULT_CONFIG_PATH})")
+                             "(default: /etc/default/app-health-check.conf)")
     parser.add_argument("--changelog", action="store_true",
                         help="Show the change log (version numbers in color on a terminal)")
     parser.add_argument("--changes", action="store_true",
@@ -1775,15 +1787,19 @@ def main():
     except FileNotFoundError as e:
         # First run (2.11): default configuration created automatically (detected values, same
         # function as --create-config), unless an explicit path was given or without write rights.
-        if args.config or not os.access(os.path.dirname(DEFAULT_CONFIG_PATH) or ".", os.W_OK):
+        if args.config:
             print(f"ERROR: {e}", file=sys.stderr)
             print(f"  To create it: app-health-check.py --create-config (as root: {DEFAULT_CONFIG_PATH})", file=sys.stderr)
             sys.exit(2)
-        print(f"No configuration: creating {DEFAULT_CONFIG_PATH} with the detected values (to check afterwards).")
-        if create_config(DEFAULT_CONFIG_PATH, force=False, verbose=args.verbose, profile=profile) != 0 or not os.path.isfile(DEFAULT_CONFIG_PATH):
+        writable = os.access(os.path.dirname(DEFAULT_CONFIG_PATH) or ".", os.W_OK)
+        if writable:
+            print(f"No configuration: creating {DEFAULT_CONFIG_PATH} with the detected values (to check afterwards).")
+        else:                                            # 2.53: without root, the values detected now (temporary file below)
+            print(f"  To create it: app-health-check.py --create-config (as root: {DEFAULT_CONFIG_PATH})", file=sys.stderr)
+        if writable and create_config(DEFAULT_CONFIG_PATH, force=False, verbose=args.verbose, profile=profile) != 0 or not os.path.isfile(DEFAULT_CONFIG_PATH):
             print(f"ERROR: creating {DEFAULT_CONFIG_PATH} impossible — app-health-check.py --create-config", file=sys.stderr)
             sys.exit(2)
-        config_paths = [DEFAULT_CONFIG_PATH]
+        config_paths = [DEFAULT_CONFIG_PATH] if writable else []
     if not config_paths:                                 # 2.34: only unreadable files (not root): values detected now, in a temporary file removed at the end
         import tempfile
         folder = tempfile.mkdtemp(prefix="app-health-check-")

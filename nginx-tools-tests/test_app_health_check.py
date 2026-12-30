@@ -12,6 +12,7 @@ import stat
 import subprocess
 import threading
 import unittest
+from unittest import mock
 import unittest.mock
 
 from helpers import sans_origine, EnvTest, script_path, sans_date
@@ -143,6 +144,38 @@ class SanityCheck(EnvTest):
             self.assertIn("HTTP 500", r[cle][1])
         finally:
             ETAT["health"] = True
+
+    def test_create_config_not_blocked_by_the_template(self):
+        """2.53: no configuration: --create-config writes the detected values; the template copied at the start made it stop."""
+        import subprocess, sys
+        self.mock("nginx", '[[ "$1" == -T ]] && printf "server_name www.example.org;\\n"')
+        etc = self.path("new-etc")
+        os.makedirs(etc)
+        env = dict(self.env, NGINX_TOOLS_ETC_DEFAULT=etc, HOME=self.path("new-etc"), NGINX_TOOLS_INSTALL="no")
+        env.pop("NGINX_TOOLS_CONFIG_CREER", None)
+        conf = os.path.join(etc, "app-health-check.conf")
+        run = lambda *a: subprocess.run([sys.executable, script_path("app-health-check.py"), "--app", "odoo", "--lang", "en", "--create-config", *a],
+                                        capture_output=True, text=True, env=env, timeout=90)
+        for text in (None, "# never filled in\n#ODOO_DB=\n"):
+            if text is not None:
+                with open(conf, "w", encoding="utf-8") as f:
+                    f.write(text)
+            r = run(conf) if text is None else run()
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            with open(conf, encoding="utf-8") as f:
+                made = f.read()
+            self.assertIn("by: app-health-check.py --create-config", made)
+            self.assertRegex(made, r"(?m)^ODOO_PUBLIC_HOST=")
+        r = run()                                                       # a filled file: still refused without --force
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("already exists", r.stderr)
+
+    def test_template_holds_no_name_of_the_group(self):
+        for lang in ("fr", "en"):
+            with open(script_path(f"doc/{lang}/app-health-check.conf.example"), encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotRegex(text, r"rencontres-linux|linux_meetup")
+            self.assertNotRegex(text, r"(?m)^[A-Z]")
 
     def test_create_config_detecte_et_protege(self):
         self.mock("nginx", '[[ "$1" == -T ]] && printf "server_name www.rencontres-linux.quebec;\\n'
@@ -418,6 +451,10 @@ class ProgrammeComplet(EnvTest):
         """2.11 : sans configuration, /etc/default/app-health-check.conf est créé (valeurs détectées) et le programme
         continue — avant, « aucun fichier de config trouve » (code 2) à chaque passage de web-monitor.py."""
         defaut = os.path.dirname(self.path("etc-default", "x")) + "/"
+        self.env["NGINX_TOOLS_ETC_DEFAULT"] = defaut.rstrip("/")          # 2.53: the system folder comes from this variable
+        saved = mock.patch.dict(os.environ, NGINX_TOOLS_ETC_DEFAULT=defaut.rstrip("/"))
+        saved.start()
+        self.addCleanup(saved.stop)
         prog = self.prepare("app-health-check.py", {"/etc/default/": defaut})
         rc, out, err = self.run_cmd(["python3", prog, "--target", "local"])
         self.assertNotIn("aucun fichier de config trouve", err)
@@ -484,6 +521,10 @@ class ConfigurationEnCouches(EnvTest):
         """Copie du programme dont « /etc/default/ » pointe vers un dossier de test : les fonctions qui RENOMMENT des fichiers
         (migration) ne doivent jamais toucher le vrai /etc/default (un test l'avait fait : run-all.sh le détecte maintenant)."""
         defaut = os.path.dirname(self.path("etc-default", "x")) + "/"
+        self.env["NGINX_TOOLS_ETC_DEFAULT"] = defaut.rstrip("/")          # 2.53: the system folder comes from this variable
+        saved = mock.patch.dict(os.environ, NGINX_TOOLS_ETC_DEFAULT=defaut.rstrip("/"))
+        saved.start()
+        self.addCleanup(saved.stop)
         prog = self.prepare("app-health-check.py", {"/etc/default/": defaut})
         spec = importlib.util.spec_from_file_location("ahc_redirige", prog)
         m = importlib.util.module_from_spec(spec)
@@ -572,6 +613,10 @@ class ConfigurationEnCouches(EnvTest):
 
     def test_programme_complet_lit_etc_default_puis_home(self):
         defaut = os.path.dirname(self.path("etc-default", "x")) + "/"
+        self.env["NGINX_TOOLS_ETC_DEFAULT"] = defaut.rstrip("/")          # 2.53: the system folder comes from this variable
+        saved = mock.patch.dict(os.environ, NGINX_TOOLS_ETC_DEFAULT=defaut.rstrip("/"))
+        saved.start()
+        self.addCleanup(saved.stop)
         prog = self.prepare("app-health-check.py", {"/etc/default/": defaut})
         home = os.path.dirname(self.path("home-vide", "x"))
         self.write("etc-default/app-health-check.conf", "ODOO_PUBLIC_HOST=www.exemple.org\nSMTP_HOST=smtp.exemple.org\nNOTIFY_EMAIL_TO=a@exemple.org\n")

@@ -17,9 +17,9 @@
 # APP : profil d'application (--app)
 #APP=
 # LANGUAGE : en, fr ou auto (suivre LC_ALL / LANG) ; --lang on the command line
-#LANGUAGE=auto (défaut : aucun : à donner sur la ligne de commande)
+#LANGUAGE=auto
 # TARGET : local ou external (--target)
-#TARGET= (défaut : détectée automatiquement)
+#TARGET=
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 #THEME=0
 # VERBOSE : true ou false (--verbose)
@@ -30,29 +30,29 @@
 # en plus : présence de HSTS sur la redirection elle-même (pas seulement sur la réponse finale), et qu'un seul saut
 # suffit pour atteindre ODOO_PUBLIC_HOST. Laisser vide si cette instance n'a qu'un seul nom public (cas normal pour
 # DEV/LAB). Pour PROD :
-ADDITIONAL_PUBLIC_HOSTS=rencontres-linux.quebec,odoo18.rencontres-linux.quebec
+#ADDITIONAL_PUBLIC_HOSTS=
 # Mettre à "true" UNIQUEMENT sur une instance de développement (DEV/LAB : accès restreint par IP, non publique), et
 # JAMAIS en PROD : cette option fait ATTENDRE un robots.txt « Disallow: / » - en PROD, elle masquerait donc la pire
 # panne possible pour un site public, sa désindexation complète. Le script vérifie la cohérence avec le nom de
 # domaine (ODOO_PUBLIC_HOST et ADDITIONAL_PUBLIC_HOSTS) : il SUGGÈRE l'option si un nom contient « -dev. » ou
-# « .dev. » (ou commence par « dev. »), ex. odoo-dev.rencontres-linux.quebec, et ÉCHOUE si elle est active alors
+# « .dev. » (ou commence par « dev. »), ex. odoo-dev.example.org, et ÉCHOUE si elle est active alors
 # qu'aucun nom ne le contient. Détection stricte : « devis », « device », « dev2 » ou le domaine « .dev » ne comptent
 # pas. Une DEV volontairement publique : EXPECT_RESTRICTED_ACCESS=false explicite fait taire la suggestion.
 # Mettre à "true" pour DEV/LAB (accès restreint par IP, non public) - active la vérification de X-Robots-Tag et
 # une note explicative sur l'interprétation du status obtenu pour /web/database/manager et /. Les vérifications de
 # robots.txt attendent alors « Disallow: / » (servi par nginx pour les instances non publiques, voir le map
 # $robots_disallow_all dans conf.d/odoo-global.conf) au lieu du robots.txt d'Odoo. Laisser à false pour PROD.
-EXPECT_RESTRICTED_ACCESS=false
-ODOO_PUBLIC_HOST=www.rencontres-linux.quebec
-# Pour DEV : ODOO_PUBLIC_HOST=odoo-dev.rencontres-linux.quebec
+#EXPECT_RESTRICTED_ACCESS=false
+#ODOO_PUBLIC_HOST=
+# Pour DEV : ODOO_PUBLIC_HOST=odoo-dev.example.org
 
 # --- Tests fonctionnels Odoo (JSON-RPC) - laisser vide pour ne faire QUE les tests HTTP/nginx ---
-ODOO_DB=linux_meetup_odoo_18_2026-08-06_dev
+#ODOO_DB=
 # Modèles à lire en lecture seule (search_read, limit 1) pour détecter un module cassé. Garder une liste courte et
 # non sensible - le compte de test ne devrait de toute façon avoir accès qu'à ce qui est nécessaire au test.
-ODOO_SMOKE_MODELS=res.partner,event.event
-ODOO_TEST_PASSWORD=
-ODOO_TEST_USER=sanity.check@rencontres-linux.quebec
+#ODOO_SMOKE_MODELS=res.partner,event.event
+#ODOO_TEST_PASSWORD=
+#ODOO_TEST_USER=
 
 # --- Cas particuliers ---
 # Gestionnaire de bases (/web/database/manager) : NE PAS renseigner en temps normal. L'attente dépend du mode :
@@ -62,26 +62,26 @@ ODOO_TEST_USER=sanity.check@rencontres-linux.quebec
 #EXPECT_DB_MANAGER_OPEN=
 # Mettre à "true" si l'authentification Google doit TOUJOURS être active sur cette instance - son absence devient
 # alors un échec plutôt qu'une simple information. Laisser à false si Google OAuth est optionnel/pas encore activé.
-EXPECT_GOOGLE_OAUTH=false
+#EXPECT_GOOGLE_OAUTH=false
 
 # --- Notification email (optionnel - laisser SMTP_HOST vide pour désactiver) ---
 # Sélecteur DKIM fourni par le relais SMTP (vérifié par app-health-check.py --check-email-dns)
-DKIM_SELECTOR=
+#DKIM_SELECTOR=
 # Guide complet (relais, enregistrements DNS SPF / DKIM / DMARC, test) : doc/email-setup.md
-NOTIFY_EMAIL_FROM=alertes@rencontres-linux.quebec
-NOTIFY_EMAIL_TO=info@rencontres-linux.quebec
-SMTP_HOST=
-SMTP_PASSWORD=
-SMTP_PORT=587
+#NOTIFY_EMAIL_FROM=
+#NOTIFY_EMAIL_TO=
+#SMTP_HOST=
+#SMTP_PASSWORD=
+#SMTP_PORT=587
 # starttls (587, défaut), ssl (465) ou none (relais local sans TLS : Postfix sur 127.0.0.1:25)
-SMTP_SECURITY=
-SMTP_USER=
+#SMTP_SECURITY=
+#SMTP_USER=
 
 # --- Notification Odoo Discuss (optionnel - laisser ODOO_DISCUSS_CHANNEL vide pour désactiver) ---
 # Nécessite ODOO_TEST_USER ci-dessus (le message est posté en son nom). Le canal doit déjà exister dans Odoo.
-ODOO_DISCUSS_CHANNEL=Sanity Check
+#ODOO_DISCUSS_CHANNEL=
 # discuss.channel sur Odoo 17+ ; mettre "mail.channel" si votre version est antérieure.
-ODOO_DISCUSS_MODEL=discuss.channel
+#ODOO_DISCUSS_MODEL=discuss.channel
 
 # --- Anonymisation de l'affichage ---
 # --anonymize : anonymiser ce que le programme affiche (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables (IP-4f2a9c, usager-9c1e03@anonyme.invalid) ; clé ANONYMIZE

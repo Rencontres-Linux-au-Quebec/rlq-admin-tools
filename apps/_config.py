@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.21.20261229.102401"
+__version__ = "1.22.20261229.195309"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -261,6 +261,7 @@ def lire_fichier(chemin):
         return {}
 
 
+OWN_CREATION = ("app-health-check",)      # 1.22: programs that make their own file from the values of the server (--create-config): the template is never copied for them
 SANS_CREATION = ("-h", "--help", "--version", "--changelog")      # arguments that run nothing: no file is created
 
 
@@ -302,7 +303,7 @@ def creer_par_defaut(programme, dossier_doc=None, argv=None):
         for chemin, existe in liste:
             if existe:
                 rafraichir(chemin, nom, dossier_doc)
-    if any(existe for _, existe in chemins):
+    if programme in OWN_CREATION or any(existe for _, existe in chemins):
         return None
     return _creer(chemins, programme, dossier_doc, variable="NGINX_TOOLS_CONFIG_CREE")
 
