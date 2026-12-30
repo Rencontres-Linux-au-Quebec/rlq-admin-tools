@@ -121,8 +121,6 @@ class ModelesComplets(unittest.TestCase):
     def test_cles_de_configuration_en_commentaire(self):
         """Le modèle est copié tel quel : aucune ligne active (CLÉ=valeur sans #)."""
         for programme in self.PROGRAMMES:
-            if programme == "app-health-check.py":
-                continue                                   # its model holds real values on purpose (copied by --create-config, then filled)
             with self.subTest(programme=programme):
                 modele = open(script_path("doc/en/" + re.sub(r"\.(py|sh)$", "", programme) + ".conf.example"), encoding="utf-8").read()
                 self.assertEqual([l for l in modele.splitlines() if l.strip() and not l.lstrip().startswith("#")], [])
