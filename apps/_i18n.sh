@@ -446,6 +446,9 @@ config_verifier_valeurs() {
     return 0
 }
 
+# _config_t FRENCH ENGLISH: the text in the language given by the program or the translator (NGINX_TOOLS_I18N_LANGUE), French otherwise.
+_config_t() { if [[ "${NGINX_TOOLS_I18N_LANGUE:-fr}" == en* ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
 # config_defaut VARIABLE KEY OPTION [TYPE]: if the file defines KEY, VARIABLE takes that value (default value: the command line replaces it afterwards).
 # TYPE: text (default), number (positive or zero integer) or boolean (yes/no, true/false, 1/0 -> 1 or 0). Invalid value: reported by config_afficher, ignored.
 # English values only: an old oui / non / vrai / faux is still read, and config_afficher asks for it to be written in English.
@@ -460,12 +463,12 @@ config_defaut() {
     case "$type" in
         nombre)
             if [[ "$valeur" =~ ^[0-9]+$ ]]; then printf -v "$variable" '%s' "$valeur"; CFG_OPTIONS+=("$option $valeur")
-            else CFG_PROBLEMES+=("$cle=$valeur (entier attendu)"); fi ;;
+            else CFG_PROBLEMES+=("$cle=$valeur$(_config_t " (entier attendu)" " (whole number expected)")"); fi ;;
         booleen)
             case "${valeur,,}" in
                 1|true|yes|oui|on|vrai) printf -v "$variable" '%s' 1; CFG_OPTIONS+=("$option yes") ;;
                 0|false|no|non|off|faux) printf -v "$variable" '%s' 0; CFG_OPTIONS+=("$option no") ;;
-                *) CFG_PROBLEMES+=("$cle=$valeur (yes ou no attendu)") ;;
+                *) CFG_PROBLEMES+=("$cle=$valeur$(_config_t " (yes ou no attendu)" " (yes or no expected)")") ;;
             esac ;;
         *) printf -v "$variable" '%s' "$valeur"; CFG_OPTIONS+=("$option $valeur") ;;
     esac

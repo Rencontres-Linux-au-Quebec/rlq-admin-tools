@@ -23,6 +23,8 @@ MENU_ENTREES=("${MENU_ENTREES[@]+"${MENU_ENTREES[@]}"}")
 
 declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # 1.x: apps/_i18n.sh absent: no terminal preparation
 _menu_langue_en() { [[ "${NGINX_TOOLS_I18N_LANGUE:-fr}" == en* ]]; }
+# _menu_t FRENCH ENGLISH: the text in the language of the menu.
+_menu_t() { if _menu_langue_en; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 # menu_si_demande PROGRAMME ARGS... : si --menu est demandé (et pas --help / --version / --changelog), lance le menu et quitte.
 menu_si_demande() {
@@ -56,7 +58,7 @@ _menu_confirmer() {     # _menu_confirmer QUESTION : 0 si oui
         "$DIALOG_BIN" --title "${MENU_TITRE:-menu}" --yesno "$1" 8 72 || rc=$?
         return "$rc"
     fi
-    tty_ligne; read -e -r -p "$1 [o/N] " rep || return 1
+    tty_ligne; read -e -r -p "$1 $(_menu_t "[o/N]" "[y/N]") " rep || return 1
     case "${rep,,}" in o|oui|y|yes) return 0 ;; esac
     return 1
 }
@@ -73,7 +75,7 @@ _menu_relancer() {
     echo
     bash "$programme" ${args[@]+"${args[@]}"} || rc=$?
     echo
-    if (( rc == 0 )); then echo "${C_GREEN:-}Terminé${C_RESET:-} (code 0)."; else echo "${C_RED:-}Code de retour : $rc${C_RESET:-}"; fi
+    if (( rc == 0 )); then echo "${C_GREEN:-}$(_menu_t "Terminé" "Done")${C_RESET:-} (code 0)."; else echo "${C_RED:-}$(_menu_t "Code de retour : " "Exit code: ")$rc${C_RESET:-}"; fi
 }
 
 # _menu_config : fichiers lus et options par défaut qu'ils donnent (CFG_* de config_lire) ; sans config_lire : rien.
@@ -97,9 +99,9 @@ _menu_config() {
         else for f in "${CFG_FICHIERS[@]}"; do echo "  $f"; done; fi
         echo; echo "Options par défaut lues dans ces fichiers (la ligne de commande les remplace) :"
     fi
-    if (( ${#CFG_OPTIONS[@]} == 0 )); then echo "  aucune"
+    if (( ${#CFG_OPTIONS[@]} == 0 )); then echo "  $(_menu_t "aucune" "none")"
     else for p in "${CFG_OPTIONS[@]}"; do echo "  ${p%% *} ${p#* }"; done; fi
-    for p in ${CFG_PROBLEMES[@]+"${CFG_PROBLEMES[@]}"}; do echo "  [ATTN] valeur ignorée : $p"; done
+    for p in ${CFG_PROBLEMES[@]+"${CFG_PROBLEMES[@]}"}; do echo "  [ATTN] $(_menu_t "valeur ignorée : " "value ignored: ")$p"; done
     return 0
 }
 
@@ -114,8 +116,8 @@ _menu_action() {
     IFS='|' read -r tag fr en confirme <<< "${MENU_ENTREES[$choix]}"
     local libelle="$fr"
     _menu_langue_en && libelle="$en"
-    if [[ "${confirme:-0}" == "1" ]] && ! _menu_confirmer "$libelle : confirmer ?"; then
-        echo "Annulé : rien n'est modifié."; return 0
+    if [[ "${confirme:-0}" == "1" ]] && ! _menu_confirmer "$libelle$(_menu_t " : confirmer ?" ": confirm?")"; then
+        _menu_t "Annulé : rien n'est modifié." "Cancelled: nothing is changed."; echo; return 0
     fi
     read -r -a mots <<< "$tag"
     _menu_relancer "$programme" ${mots[@]+"${mots[@]}"}
@@ -125,7 +127,7 @@ _menu_action() {
 menu_principal() {
     local programme="$1" choix="" i n libelle tag fr en confirme
     if [[ ! -t 0 || ! -t 2 ]]; then
-        echo "ERREUR: --menu demande un terminal (entrée et sortie interactives)." >&2
+        printf '%s\n' "$(_menu_t "ERREUR: --menu demande un terminal (entrée et sortie interactives)." "ERROR: --menu needs a terminal (interactive input and output).")" >&2
         exit 1
     fi
     MENU_TITRE="$("$programme" --version 2>/dev/null | head -1)"; MENU_TITRE="${MENU_TITRE:-$(basename "$programme")}"
@@ -133,7 +135,7 @@ menu_principal() {
         MENU_UI="dialog"
     else
         MENU_UI="texte"
-        command -v "$DIALOG_BIN" >/dev/null 2>&1 || echo "[ATTN] commande dialog absente : menu texte (sudo apt install dialog pour le menu graphique)." >&2
+        command -v "$DIALOG_BIN" >/dev/null 2>&1 || printf '%s\n' "$(_menu_t "[ATTN] commande dialog absente : menu texte (sudo apt install dialog pour le menu graphique)." "[ATTN] dialog command missing: text menu (sudo apt install dialog for the graphical menu).")" >&2
     fi
     n=${#MENU_ENTREES[@]}
     while true; do

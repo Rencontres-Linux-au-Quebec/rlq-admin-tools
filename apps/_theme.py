@@ -36,7 +36,7 @@ import os
 import re
 import sys
 
-__version__ = "1.2.20261221.225221"
+__version__ = "1.3.20261230.143505"
 
 ENV_VARIABLE = "NGINX_TOOLS_THEME"
 # number -> (name in French, name in English, reference background, default text, minimum contrast); theme 0 has no reference
@@ -306,6 +306,22 @@ def _config_value(path):
     return value
 
 
+def _theme_error(error, value, program, explicit):
+    """The text of a wrong theme in the language of the run: the one of the translator, else --lang, the configuration and the environment."""
+    language = os.environ.get("NGINX_TOOLS_I18N_LANGUE", "")
+    if not language:
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import _config
+            import _i18n
+            language = _i18n.langue(argv=sys.argv, configuration=_config.lire(program, explicit)[0].get("LANGUAGE", ""))
+        except Exception:                       # a message in the wrong language is better than no message
+            language = "en"
+    if not language.startswith("fr"):
+        return str(error)
+    return f"thème attendu, un nombre parmi {', '.join(str(n) for n in sorted(THEMES))} (reçu : {value!r})"
+
+
 def choose(cli_value, program, explicit=None):
     """The theme of the program, exported in NGINX_TOOLS_THEME: --theme (cli_value), then THEME of the configuration (with -c: that file ALONE;
     otherwise /etc/default/app-default.conf, /etc/default/PROGRAM.conf, ~/.app-default.conf, ~/.PROGRAM.conf: the last one that sets it), then
@@ -326,7 +342,7 @@ def choose(cli_value, program, explicit=None):
         try:
             return set_theme(found[1])
         except ValueError as error:
-            print(f"{found[0]}: THEME: {error}", file=sys.stderr)
+            print(f"{found[0]}: THEME: {_theme_error(error, found[1], program, explicit)}", file=sys.stderr)
     return set_theme(current())
 
 
@@ -371,7 +387,7 @@ def _choose_cli(argv):
     try:
         number = choose(cli_value, program, explicit)
     except ValueError as error:
-        print(f"--theme: {error}", file=sys.stderr)
+        print(f"--theme: {_theme_error(error, cli_value, program, explicit)}", file=sys.stderr)
         return 2
     print(number)
     for code in os.environ.get("THEME_CODES", "").split():

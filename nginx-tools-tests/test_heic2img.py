@@ -25,6 +25,7 @@ content="$(tr -d '\\0')"
 case "$content" in
     *codec*) echo "magick: Unsupported feature: Unsupported codec" >&2; exit 1 ;;
     *empty*) exit 0 ;;
+    *damaged*) echo "magick: insufficient image data in file" >&2; exit 1 ;;
     *exif*) cat "$FAKE_JPEG" ;;
     *) echo "$*" ;;
 esac
@@ -71,7 +72,7 @@ class Heic2Img(unittest.TestCase):
         self.photo("sub/B.HEIC")
         os.utime(os.path.join(self.photos, "a.heic"), (1000000000, 1000000000))
         out = self.run_program()
-        self.assertIn("2 converted, 0 skipped, 0 error(s)", out)
+        self.assertIn("2 converted, 0 skipped, 0 errors", out)
         self.assertEqual(self.read("a.jpg"), b"heic:- -orient TopLeft -quality 95 -sampling-factor 4:4:4 jpeg:-\n")
         self.assertTrue(os.path.isfile(os.path.join(self.photos, "sub", "B.jpg")))
         self.assertEqual(self.read("a.heic"), HEIC)
@@ -120,7 +121,7 @@ class Heic2Img(unittest.TestCase):
         self.photo("b.heic", HEIC + b" empty")
         self.photo("c.heic")
         out = self.run_program(code=1)
-        self.assertIn("1 converted, 0 skipped, 2 error(s)", out)
+        self.assertIn("1 converted, 0 skipped, 2 errors", out)
         self.assertIn("libheif-plugin-libde265", out)
         self.assertEqual(sorted(f for f in os.listdir(self.photos) if f.endswith(".jpg")), ["c.jpg"])
         self.run_program(os.path.join(self.d, "absent"), code=1)
@@ -144,6 +145,35 @@ class Heic2Img(unittest.TestCase):
         for args in (("--quality", "0"), ("--quality", "101"), ("--format", "gif"), ("--jobs", "x"), ("--quality",), ("--unknown",)):
             with self.subTest(args=args):
                 self.assertRegex(self.run_program(*args, code=2), re.compile("ERROR:"))
+
+    FRENCH = re.compile(r"[éèêàçùîô]|\b(?:le|la|les|des|une|dans|pour|attendu|parmi|erreurs?|lue)\b", re.IGNORECASE)
+    ENGLISH = re.compile(r"\b(?:the|of|with|expected|errors?|read|missing|picture|must|one)\b", re.IGNORECASE)
+
+    def messages(self, *args, code=0, **env):
+        """Output without the text that is the same in both languages: name of the program, paths, tags, settings, options."""
+        text = self.run_program(*args, code=code, **env)
+        return re.sub(r"--[\w-]+|" + re.escape(self.d) + r"\S*|" + re.escape(script_path("")) + r"\S*", "", text)
+
+    def test_every_message_in_french_and_in_english(self):
+        """2026-12-30: each run gives one language only, also for the messages of the shared components (menu, report, configuration, theme)."""
+        self.photo("a.heic")
+        self.photo("b.heic", HEIC + b" codec")
+        self.photo("c.heic", HEIC + b" damaged")
+        bad = os.path.join(self.d, "bad.conf")
+        self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
+        runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
+                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
+                (("absent.heic",), 1), (("--quality",), 2))
+        for args, code in runs:
+            for language, wrong in (("en", self.FRENCH), ("fr", self.ENGLISH)):
+                with self.subTest(args=args, language=language):
+                    text = self.messages("--lang", language, *args, code=code, LANG="fr_CA.UTF-8" if language == "en" else "en_US.UTF-8")
+                    self.assertEqual([x for x in text.splitlines() if wrong.search(x)], [])
+
+    def test_language_of_the_environment(self):
+        for locale, expected in (("fr_CA.UTF-8", "Bilan"), ("en_CA.UTF-8", "Summary"), ("de_DE.UTF-8", "Summary"), ("", "Bilan")):
+            with self.subTest(locale=locale):
+                self.assertIn(expected, self.run_program("--dry-run", LANG=locale))
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.1.20261230.140123"
+readonly SCRIPT_VERSION="1.2.20261230.143505"
 readonly SCRIPT_NAME="heic2img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -61,7 +61,11 @@ case " $* " in *" --version "*) ;; *) echo "$SCRIPT_FILE v$SCRIPT_VERSION" ;; es
 
 # Shared libraries (apps/): the reading of the configuration is required, the others are optional.
 if [[ ! -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
-    echo "ERROR: apps/_i18n.sh is missing next to $SCRIPT_FILE (run it from the rlq-admin-tools folder)." >&2
+    case " $* ${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}" in
+        *" --lang en"*|*" --lang=en"*) echo "ERROR: apps/_i18n.sh is missing next to $SCRIPT_FILE (run it from the rlq-admin-tools folder)." >&2 ;;
+        *" --lang fr"*|*" --lang=fr"*|*" fr"*) echo "ERREUR : apps/_i18n.sh est absent à côté de $SCRIPT_FILE (le lancer depuis le dossier rlq-admin-tools)." >&2 ;;
+        *) echo "ERROR: apps/_i18n.sh is missing next to $SCRIPT_FILE (run it from the rlq-admin-tools folder)." >&2 ;;
+    esac
     exit 2
 fi
 # shellcheck source=/dev/null  # library shipped next to the program
@@ -80,6 +84,7 @@ t() {
 stop() { printf '%s %s\n' "${C_RED}$(t "ERREUR :" "ERROR:")${C_RESET}" "$1" >&2; exit 2; }
 
 # choose_language ARGUMENTS...: --lang LANG, then NGINX_TOOLS_LANG, then LANGUAGE of the configuration (en, fr, auto), then the locale.
+# Same rule as apps/_i18n.py: a French locale, or none, gives French; any other one gives English.
 choose_language() {
     local value="" i
     local -a args=("$@")
@@ -92,7 +97,7 @@ choose_language() {
     [[ -n "$value" ]] || value="${NGINX_TOOLS_LANG:-}"
     if [[ -z "$value" || "$value" == auto ]]; then value="${CFG[LANGUAGE]:-auto}"; fi
     if [[ "$value" == auto ]]; then value="${LC_ALL:-${LC_MESSAGES:-${LANG:-fr}}}"; fi
-    case "$value" in en*|EN*) UI_LANGUAGE="en" ;; *) UI_LANGUAGE="fr" ;; esac
+    case "$value" in fr*|FR*) UI_LANGUAGE="fr" ;; *) UI_LANGUAGE="en" ;; esac
     export NGINX_TOOLS_I18N_LANGUE="$UI_LANGUAGE"
 }
 
@@ -265,8 +270,12 @@ convert_one() {
 
     if (( VERBOSE )); then printf '+ %s < %q > %q\n' "${cmd[*]}" "$source" "$target" >&2; fi
     if ! error="$("${cmd[@]}" 2>&1 >"$TMP_FILE" <"$source")"; then
-        if [[ "$error" == *"Unsupported codec"* ]]; then echo codec >> "$RESULTS"; fi
-        failed "${error%%$'\n'*}"
+        if (( VERBOSE )); then printf '%s\n' "$error" >&2; fi      # text of ImageMagick, in English only
+        if [[ "$error" == *"Unsupported codec"* ]]; then
+            echo codec >> "$RESULTS"
+            failed "$(t "décodeur HEVC absent" "HEVC decoder missing")"
+        fi
+        failed "$(t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)")"
     fi
     if [[ "$FORMAT" == jpg ]] && ! fix_exif_header "$TMP_FILE"; then
         failed "$(t "impossible d'écrire les données EXIF" "cannot write the EXIF data")"
@@ -358,7 +367,7 @@ convert_all() {
     echo
     printf '%s ' "$(t "Bilan :" "Summary:")"
     if (( DRY_RUN )); then planned="$(count planned)"; printf '%s, ' "$(t "$planned à convertir" "$planned to convert")"; fi
-    printf '%s, %s, %s\n' "$(count ok) $(t "converti(s)" "converted")" "$(count skipped) $(t "ignoré(s)" "skipped")" "$(count error) $(t "erreur(s)" "error(s)")"
+    printf '%s, %s, %s\n' "$(count ok) $(t "converties" "converted")" "$(count skipped) $(t "ignorées" "skipped")" "$(count error) $(t "erreurs" "errors")"
     if (( $(count codec) > 0 )); then
         printf '[ATTN] %s\n' "$(t "le décodeur HEVC de libheif manque : sudo apt-get install libheif-plugin-libde265" \
             "the HEVC decoder of libheif is missing: sudo apt-get install libheif-plugin-libde265")" >&2

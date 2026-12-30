@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.213.20261230.174249 - Messages of --menu and of the refused values in French and in English
+
+- Title: Messages of --menu and of the refused values in French and in English.
+- Reason for the request: request of 2026-12-30: heic2img.sh must be in French and in English, like the other programs.
+- Changes: apps/_menu.sh: _menu_t(): result, confirmation, cancellation, missing terminal, missing dialog. apps/_i18n.sh: _config_t(): "(whole number expected)", "(yes or no expected)". apps/_rapport.sh: language given to the report.
+- Bugs fixed: symptom: these texts were in French in the Bash programs that do not go through the translator (admin-menu.sh, collect-*.sh, yunohost-check.sh, heic2img.sh). Diagnosis: one text only in the shared components. Fix: they follow NGINX_TOOLS_I18N_LANGUE.
+- Safeguards and edge cases: without that variable, French as before.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_heic2img (13 tests, 2 new), test_theme, test_rapport, test_menu, test_conventions, test_i18n, test_completions, test_docs, test_requis, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_saisie_terminal and test_ctrl_c pass. test_yunohost_check, test_collect_all_advise, test_collect_daily_to_send, test_sync_crowdsec, test_app_health_check, test_nginx_log_audit and test_system_hardening: 227 failures in the session, exactly the same with and without this change. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.212.20261230.132811 - Option --color and key COLOR for every program
 
 - Title: Option --color and key COLOR for every program.
@@ -1123,7 +1133,6 @@ Earlier history was archived outside this repository when this file was created.
 - Checks performed: py_compile; test_pve_security_audit (46 tests OK), test_pve_security_audit_couleurs and _historique OK; time_problems replayed on a same-zone guest, a UTC container, a VM without NTP and 60 s late, and the host.
 - Action required: none. The check runs with the normal audit; to check the guests by hand, see the commands in the report.
 
-
 ### 1.51.20261217.083614 - Ubuntu: pending security updates shown instead of "not applicable"
 
 - Reason for the request: the BigBlueButton VM (Ubuntu) showed "Paquets vulnérables (debsecan, Debian) : non applicable (Ubuntu : autre suivi de sécurité)", so no security information was given for this machine.
@@ -1722,7 +1731,6 @@ Earlier history was archived outside this repository when this file was created.
 - Checks performed: py_compile; file_lines on a plain, a .gz and an .xz file gives the same lines.
 - Action required: none.
 
-
 ### 0.2.20261129.193730 - Odoo score, archives of collect-all-advise.sh, Lynis by default, --config-merge and --days
 
 - Title: linux-scores.py reads the archives of the collection (run it after collect-all-advise.sh), scores the Odoo logs, installs Lynis by default and supports the common options
@@ -2206,7 +2214,6 @@ shows the version from `__version__`.
 - Safeguards and edge cases: a plain file is read as before; the other suffixes are unchanged.
 - Checks performed: python3 -m py_compile; test_logs_xz (plain, .gz and .xz give the same text); test_sqli_investigate OK (15 tests).
 - Action required: none.
-
 
 ### 0.3.20261127.090500 - Results written to /var/lib/sqli-investigate/ instead of the home folder
 
@@ -3143,7 +3150,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 2.28.20261022.171858
 
 - Title: Configuration file present but unreadable without root is reported, not treated as missing.
@@ -3329,7 +3335,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 2.24.20261022.012000 - Title: Settings key: BY_HOUR.
 - Reason: Reason: the report mode --by-hour is a setting that can stay in the file; --last remains a one-shot window and stays on the command line.
@@ -3791,7 +3796,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: bash -n; test_collect_all_advise OK (38 tests).
 - Action required: none on the hosts; xz-utils is needed in the containers (it is part of the Debian base system).
 
-
 ### 1.24.20261129.195104 - Logs folder readable by the user who ran sudo (ACL)
 
 - Reason: the raw logs of /var/lib/collect-all-advise/ were readable by root only; the user who runs sudo must be able to read them and to send them, without copying them by hand with root.
@@ -3800,7 +3804,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: other users get no access; the folder stays 0750 and the archives 0640 (the ACL only adds SUDO_USER); without setfacl (package acl) the script prints an [ATTN] line with the advice to install acl and the folder stays root-only; the function is called after chmod 0750 so that the mode does not remove the ACL.
 - Checks performed: bash -n on the script; the function called without SUDO_USER and with SUDO_USER=root (no output, return 0); with SUDO_USER set and setfacl absent (the [ATTN] line, return 0). Not checked: the ACL itself (setfacl is not installed on the development machine): to check on a host with getfacl. Tests: test_collect_all_advise and test_alignement OK. The full run-all.sh was interrupted before its end (no global verdict); ruff reports no error.
 - Action required: install the package acl on the hosts if setfacl is missing (apt install acl); then check with getfacl /var/lib/collect-all-advise that SUDO_USER has r-x. The archives already created stay as they are (root-only); run collect-all-advise.sh again to get readable ones.
-
 
 ### 1.23.20261128.224302 - Criterion 1 now counts suspicious rows and accounts from new e-mail domains
 
@@ -4740,7 +4743,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: only the very next request of the same address counts; a different page, or any request in between, is not excused; a 404 without a preceding redirect is still a scan (existing test: 5 different pages still ban).
 - Checks performed: test_retour_de_connexion_404_n_est_pas_un_balayage (new), plus the existing 404 scan test.
 - Action required: none. Note: /chat/<id>/<token> answering 404 to a visitor who has just logged in may itself be a link to check on the site.
-
 
 ### 1.284.20261217.232155 - Robot information URL (+https://...) in white bold
 
@@ -5740,7 +5742,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: a plain file keeps its seek to the end of large files; only the compressed branches changed.
 - Checks performed: python3 -m py_compile; test_logs_xz. The module test_app_log_live shows failures that also exist on main (environment: commands missing from the test PATH).
 - Action required: none.
-
 
 ### 1.211.20261127.235500 - SQL injection attempts are shown in inverse video, with one pattern list
 
@@ -7647,7 +7648,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.103.20261022.215046 - Title: RLQ* groups show their identifier and category, so homonyms can be told apart.
 - Reason: request: the G key and the end summary listed « RLQ22-Visiteur = 0 » three times without any way to tell the three groups apart. Odoo allows several groups with the same name.
 - Changes:
@@ -8346,6 +8346,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## heic2img.sh
 
+### 1.2.20261230.143505 - Every message in French and in English
+
+- Title: Every message in French and in English.
+- Reason for the request: request of 2026-12-30: heic2img.sh must be in French and in English, like the other programs.
+- Changes: choose_language(): a French locale, or none, gives French, any other one gives English (same rule as apps/_i18n.py; before, English only for en_*). Bilingual reasons for a picture that cannot be read (the text of ImageMagick is shown with --verbose). Message of a missing apps/ folder in both languages. No more "(s)" in the summary. Shared components: apps/_rapport.py 1.16, apps/_theme.py 1.3, suite 1.213. completions/zsh/_heic2img.sh generated again, in English. test_heic2img.py: every kind of run in both languages.
+- Bugs fixed: symptom: with --lang en, the menu, the error report and the refused values of the configuration were in French; with --lang fr, a wrong --theme and the errors of ImageMagick were in English. Diagnosis: these texts came from the shared components or from ImageMagick, not from t(). Fix: the components follow the language of the program.
+- Safeguards and edge cases: the test fails when a line of a French run is in English, or the reverse.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_heic2img (13 tests, 2 new), test_theme, test_rapport, test_menu, test_conventions, test_i18n, test_completions, test_docs, test_requis, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_saisie_terminal and test_ctrl_c pass. test_yunohost_check, test_collect_all_advise, test_collect_daily_to_send, test_sync_crowdsec, test_app_health_check, test_nginx_log_audit and test_system_hardening: 227 failures in the session, exactly the same with and without this change. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.1.20261230.140123 - Same rules as the other programs of the repository
 
 - Title: heic2img.sh joins the repository, with the shared components; default JPEG quality 95.
@@ -8932,7 +8942,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.4.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-chat-post.py
@@ -9046,7 +9055,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.9.20261022.012000 - Title: Settings keys: BOT_LOGIN and CATALOG.
 - Reason: Reason: every setting in the command line gets a key; actions remain on the command line.
@@ -9231,7 +9239,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.4.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-mail-retry.py
@@ -9366,7 +9373,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.15.20261022.012000 - Title: The common file now reaches LOG_KEEP_DAYS and ANONYMIZE.
 - Reason: Reason: same as odoo-warmup.py: the common-file filter discarded LOG_KEEP_DAYS and ANONYMIZE.
@@ -10087,7 +10093,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.10.20261022.012000 - Title: The common file now reaches LOG_KEEP_DAYS and ANONYMIZE.
 - Reason: Reason: app-default.conf defines five common keys (apps/_config.py CLES_COMMUNES), but this program read only LANGUAGE, VERBOSE and DEBUG_LEVEL from it.
 - Changes: - read_config(): the common file accepts LOG_KEEP_DAYS and ANONYMIZE. - LOG_KEEP_DAYS and ANONYMIZE are exported as NGINX_TOOLS_LOG_KEEP_DAYS and NGINX_TOOLS_ANONYMIZE (only if not already set in the environment). - Comment updated to list the five keys.
@@ -10310,7 +10315,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: py_compile; test_logs_xz; test_web_monitor OK (87 tests).
 - Action required: none.
 
-
 ### 2.92.20261118.215549 - Visitors and requests per hour (--hourly)
 
 - Title: new option --hourly: visitors, page views and requests per hour of the day, averaged over the past days, and today.
@@ -10532,7 +10536,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 2.77.20261022.110306 - Title: Option values in English only in the configuration summary; template sorted.
 - Reason: Request: add MIN=yes, UNDERLINE=10 and -2026- in HIGHLIGHT to the default settings of /etc/default/app-log-live.conf; arguments in English only (oui -> yes, non -> no); options of the default configuration files in /etc/default in alphabetical order.
 - Changes: - Configuration summary line: boolean options shown as yes / no in every language (was oui / non in French). - doc/en and doc/fr web-monitor.conf.example: keys in alphabetical order, yes / no values.
@@ -10636,7 +10639,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.15.20261020.211944 - Current version. Earlier history archived outside the repository.
 
@@ -10924,7 +10926,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.20.20261022.012000 - Title: Comment corrected for the common file (no behaviour change).
 - Reason: Reason: the comment said only VERBOSE and DEBUG_LEVEL are read from app-default.conf. LANGUAGE and ANONYMIZE are in fact read through apps/_i18n.sh, and LOG_KEEP_DAYS does not apply to this program.
@@ -11658,7 +11659,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.15.20261022.133552 - Title: Activity guard: no module update while the site writes; 60-minute wait; the update is cancelled unless --force-busy; new --check-activity.
 - Reason: request: update the modules only when the site is idle. A single visitor can write (survey answer, chat message, registration, contact form), and the former guard, which counted visitors only, let such an update through.
 - Changes: - Guard (site_reasons, wait_for_quiet_site): the site is busy while one of these holds: active visitors (BUSY_VISITORS threshold); write requests in the nginx logs during the last ACTIVITY_WINDOW seconds (POST, PUT, PATCH, DELETE, except the known read-only requests of Odoo); open PostgreSQL sessions on the database; write locks on ir_cron; writes in the activity tables (counters of pg_stat_user_tables, sampled twice ACTIVITY_SAMPLE seconds apart). - WAIT_QUIET default: 60 minutes (was 15). 0 = a single check. - At the end of the wait the update is CANCELLED (exit 3, nothing stopped) instead of going ahead. --force-busy (FORCE_BUSY=yes) runs it anyway. - New option --check-activity: state of the site now, changes nothing; exit 0 = quiet, 3 = busy. - PostgreSQL commands run through runuser when the program runs as root, through « sudo -n -u postgres » otherwise (no root needed). - The regular expressions of the nginx logs accept several spaces between columns. - Test hooks: ODOO_UPDATE_MODULE_NOW (clock), ODOO_UPDATE_MODULE_PG_AS (command used in place of sudo), ODOO_UPDATE_MODULE_SAMPLE, ODOO_UPDATE_MODULE_WINDOW. - Calm-site messages state the threshold instead of claiming "no active visitor" when one visitor is below it. - Files: odoo-update-module.sh; lang/odoo-update-module.en.po; doc/en and doc/fr odoo-update-module.conf.example and 09-odoo-update-module.md; nginx-tools-tests/test_odoo_update_module.py; nginx-tools-tests/fixtures/ (anonymized recording used by the tests).
@@ -11709,7 +11709,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: the rule matches only a file name with an optional language prefix (xx or xx_YY), not a path containing these words (/logs-du-serveur, /en_CA/errors-page and /en_CA/error_log/extra stay served). Refusal is logged in blocked-probes.log, so the existing jail sees it.
 - Checks performed: nginx-tools-tests/test_nginx_sondes_logs.py (refused and served paths, rule read from the snippet itself).
 - Action required: none for the configuration itself; on each server, run nginx-hardening.sh --update (or copy the snippet), then nginx -t and systemctl reload nginx.
-
 
 ### 1.39.20261214.152135 - get_web_dialog_size_config: own rate limit zone instead of no limit
 
@@ -12109,7 +12108,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: the failure branch still sets ko=1 and reports the same message; a successful chown/chmod still counts in corrige.
 - Checks performed: ShellCheck 0.11.0 on the 24 programs of the repository: 0 finding; bash -n on nginx-hardening.sh.
 - Action required: none.
-
 
 ### 2.172.20261216.224141 - CDN detection from the response headers (information only)
 
@@ -12772,7 +12770,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: bash -n; the sed transformations tested on sample rule files (with and without a compress line, and with nocompress); test_nginx_hardening: the same 3 failures as on main (postgres journal tests).
 - Action required: run nginx-hardening.sh --update on each machine. logrotate is not installed in the development environment: check with logrotate -d /etc/logrotate.d/nginx on a host. For the Odoo rule created earlier, change /etc/logrotate.d/odoo by hand: rotate 26 and compresscmd /usr/bin/xz, uncompresscmd /usr/bin/unxz, compressext .xz.
 
-
 ### 2.131.20261129.195104 - Default log retention of 6 months (was 3)
 
 - Reason: the logs of the machines (nginx, fail2ban, Linux, Odoo, PostgreSQL) must be kept at least 6 months; the default of 3 months was too short for the reports and the trends.
@@ -12781,7 +12778,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: --log-retention-months still accepts 1 to 24; a value already set in nginx-hardening.conf is kept; the rotation of the Odoo and PostgreSQL logs is not changed by this version (their own rotation).
 - Checks performed: bash -n on the script; the doc and the example configuration show the same default. Tests: test_nginx_hardening, test_docs, test_conventions, test_cdn_config and test_config_defaut fail the same way on main (postgres journal tests 283/291/293, documentation and configuration tests); no new failure. The full run-all.sh was interrupted before its end.
 - Action required: run nginx-hardening.sh --update on each machine (or set LOG_RETENTION_MONTHS in the configuration file); the report of step 11 shows the rotate applied. Check the disk space of /var/log after the first full rotation.
-
 
 ### 2.130.20261127.192500 - Copies of 2.127/2.128 moved out of logrotate.d, opt-in corrections for the jail nginx-badrequests and for list_db
 
@@ -13924,7 +13920,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 2.54.20261022.171858
 
 - Title: Run the initial-setup check without root: unverifiable points are warnings, not failures.
@@ -14111,7 +14106,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: the list of files and the awk program are unchanged.
 - Checks performed: bash -n; test_logs_xz; test_nginx_link_page OK (91 tests).
 - Action required: none.
-
 
 ### 1.61.20261122.161500 - Absolute "nofollow" links for the Theme menu and the other theme
 
@@ -16123,7 +16117,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: bash -n; the lire_journal function tested on plain, .gz and .xz files (test_logs_xz). The module test_nginx_log_audit shows failures that also exist on main: the sandbox PATH lacks rm (environment).
 - Action required: none.
 
-
 ### 2.100.20261122.170000 - 404 on static files of Odoo no longer counted in the error rate
 
 - Reason for the request: same case as app-log-live.py 1.208 (2026-11-22 16:53): an internal user opening Apps gets about 40 404 on the icons of modules missing on the disk; the investigation (section [10], --investigate) counted them in "Taux d'erreurs", a strong sign of hostility (20 errors or more and half of the requests).
@@ -17031,7 +17024,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Isolated test of the summary block with 6 IPs (summary shown, with mixed statuses) and 5 IPs (nothing shown).
 - Action required: none.
 
-
 ### 2.44.20261022.231529 - Code comments translated to English
 
 - Title: Code comments translated to English (repository convention).
@@ -17048,7 +17040,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 2.43.20261022.162206
 
@@ -17332,7 +17323,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
@@ -17893,6 +17883,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_theme.py
 
+### 1.3.20261230.143505 - Wrong theme reported in the language of the program
+
+- Title: Wrong theme reported in the language of the program.
+- Reason for the request: request of 2026-12-30: heic2img.sh must be in French and in English, like the other programs.
+- Changes: _theme_error(): text of a wrong --theme or THEME in French or in English.
+- Bugs fixed: symptom: "theme must be one of..." in English in a French run. Diagnosis: one text only. Fix: both languages.
+- Safeguards and edge cases: the language comes from the translator, --lang, the configuration, then the environment; when it cannot be known, English.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_heic2img (13 tests, 2 new), test_theme, test_rapport, test_menu, test_conventions, test_i18n, test_completions, test_docs, test_requis, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_saisie_terminal and test_ctrl_c pass. test_yunohost_check, test_collect_all_advise, test_collect_daily_to_send, test_sync_crowdsec, test_app_health_check, test_nginx_log_audit and test_system_hardening: 227 failures in the session, exactly the same with and without this change. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.2.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -17971,7 +17971,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: plain files are read as before.
 - Checks performed: py_compile; test_logs_xz (read_tail of an xz rotation gives the last request).
 - Action required: none.
-
 
 ### 1.18.20261120.082630 - Odoo errors over before the last start: information
 
@@ -18282,7 +18281,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.3.20261020.203430 - Current version. Earlier history archived outside the repository.
 
 ## apps/_bbb.py
@@ -18346,7 +18344,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.3.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_cache_ip.py
@@ -18407,7 +18404,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
@@ -18560,7 +18556,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.9.20261022.110306 - Title: English-only values: French values detected; DEBUG_LEVEL gives VERBOSE=yes.
 - Reason: Request: add MIN=yes, UNDERLINE=10 and -2026- in HIGHLIGHT to the default settings of /etc/default/app-log-live.conf; arguments in English only (oui -> yes, non -> no); options of the default configuration files in /etc/default in alphabetical order.
 - Changes: - FRANCAIS (new map oui/non/vrai/faux/aucun -> yes/no/true/false/none) and valeurs_francaises(cfg) (new): list of « KEY=oui -> yes » for the configuration banner. - lire(): DEBUG_LEVEL >= 1 now sets VERBOSE=yes (was oui). - All templates doc/en and doc/fr *.conf.example (read by creer_par_defaut / rafraichir): options in alphabetical order (one « Options » section; inside each section for app-health-check and nginx-tools-mail, which hold real values), boolean values yes / no, « booléens : yes / no » in the header. No key added or removed (check: no line lost apart from the old section titles).
@@ -18600,7 +18595,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.2.20261022.133552 - Title: PostgreSQL query of the connections through sudo -n when the account is not root.
 - Changes: POSTGRES_RUN (see apps/_odoo_db.py 1.20).
@@ -18649,7 +18643,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.3.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## apps/_email_check.py
@@ -18680,7 +18673,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
@@ -18876,7 +18868,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.19.20261022.110306 - Title: Option values in English only; warning for French values (Python and Bash).
 - Reason: Request: add MIN=yes, UNDERLINE=10 and -2026- in HIGHLIGHT to the default settings of /etc/default/app-log-live.conf; arguments in English only (oui -> yes, non -> no); options of the default configuration files in /etc/default in alphabetical order.
 - Changes: - oui_non(): always yes / no (summary « Options : ... »). - afficher_configuration(): after the ignored values, one warning per French value (« valeur en français, écrire l'anglais dans le fichier de configuration : MIN=oui -> yes »); lang/_i18n.en.po translated. - apps/_i18n.sh: config_defaut collects French values in CFG_FRANCAIS (new array) and config_afficher prints the same warning; booleans shown as yes / no; « yes ou no attendu » for an invalid value; DEBUG_LEVEL gives VERBOSE=yes; lang/_config.en.po updated.
@@ -18898,7 +18889,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Safeguards and edge cases: plain files are read as before.
 - Checks performed: py_compile.
 - Action required: none.
-
 
 ### 1.3.20261030.153422 - No plural marker "(s)" in the displayed texts
 
@@ -18926,7 +18916,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.1.20261019.150215 - Current version. Earlier history archived outside the repository.
 
@@ -18988,7 +18977,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.3.20261020.211944 - Current version. Earlier history archived outside the repository.
 
@@ -19071,7 +19059,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.3.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## apps/_odoo_db.py
@@ -19138,7 +19125,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.20.20261022.133552 - Title: PostgreSQL queries run as the postgres user through sudo -n when the account is not root.
 - Changes: POSTGRES_RUN (runuser when root, « sudo -n -u postgres » otherwise) replaces the runuser prefix of the six queries.
 - Action required: none beyond the sudoers rules of app-log-live.py 1.100.
@@ -19164,10 +19150,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_rapport.py
+
+### 1.16.20261230.174249 - Error report in English when the Bash program runs in English
+
+- Title: Error report in English when the Bash program runs in English.
+- Reason for the request: request of 2026-12-30: heic2img.sh must be in French and in English, like the other programs.
+- Changes: construire_rapport(): parameter lang (fr by default); option --lang, given by apps/_rapport.sh (NGINX_TOOLS_I18N_LANGUE). The line "Configuration read:" is taken in the context.
+- Bugs fixed: symptom: the report of a Bash program was in French with --lang en. Diagnosis: its texts existed in French only. Fix: both languages.
+- Safeguards and edge cases: the report in French is unchanged. The Python programs still give it in French.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_heic2img (13 tests, 2 new), test_theme, test_rapport, test_menu, test_conventions, test_i18n, test_completions, test_docs, test_requis, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_saisie_terminal and test_ctrl_c pass. test_yunohost_check, test_collect_all_advise, test_collect_daily_to_send, test_sync_crowdsec, test_app_health_check, test_nginx_log_audit and test_system_hardening: 227 failures in the session, exactly the same with and without this change. The complete run-all.sh was not run.
 
 ### 1.15.20261230.132811 - Common option --color
 
@@ -19205,7 +19199,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.12.20261019.150215 - Current version. Earlier history archived outside the repository.
 
@@ -19247,7 +19240,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.2.20261022.133552 - Title: PostgreSQL samples mandatory; context/system.txt; writes per table; sudo -n for the journal of the service.
 - Changes: start() refuses the recording without psql, without a database, or without PostgreSQL access; context/system.txt (uid, sudo, operating system, kernel, Python, tool versions, no user name); db/writes-BASE.log (write counters per activity table at each sample); privileged() for the journal of the service.
@@ -19326,7 +19318,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.3.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_sysperf.py
@@ -19347,7 +19338,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
@@ -19617,7 +19607,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
 
-
 ### 1.195.20261022.083937 - Title: test_record: steps of the test (N key of app-log-live.py).
 - Reason: New test of the step markers (N key) of the test recording.
 - Changes: - nginx-tools-tests/test_record.py: archive() accepts etapes; new test_etapes_debut_fin_dans_records_log_et_steps_txt. - Merged with main (1.194): this change takes 1.195; nginx-tools 1.142.
@@ -19673,7 +19662,6 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
   - Syntax check (bash -n or python py_compile) and a diff check showing that only comments changed.
   - Test suite nginx-tools-tests/run-all.sh (result given in the pull request).
 - Action required: none.
-
 
 ### 1.5.20261019.150215 - Current version. Earlier history archived outside the repository.
 
