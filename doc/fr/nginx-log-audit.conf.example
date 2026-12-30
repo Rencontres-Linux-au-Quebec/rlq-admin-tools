@@ -32,6 +32,8 @@
 #BLOC_ENV_MIN=3
 # --bot-exempt-days (2.97) : durée en jours d'une exemption du refus par User-Agent écrite par --bot-exempt ou --verify-bots (0 : sans fin)
 #BOT_EXEMPT_DAYS=30
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --coordination-ips N : --scan-coordination, nombre d'adresses distinctes (non protégées) avec le même User-Agent d'outil de script dans une fenêtre
 #COORDINATION_IPS=3
 # --coordination-window S : --scan-coordination, largeur de la fenêtre de temps, en secondes

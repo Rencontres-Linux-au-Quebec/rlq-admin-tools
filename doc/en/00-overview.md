@@ -83,7 +83,7 @@ The programs and the tests come from the same repository: they are always at the
 
 **Checked values.** Every configuration value is checked by its name at start: an existing PostgreSQL database for `*DB`, a whole number for `*_DAYS`, `*_MAX`, `*_TIMEOUT`..., a port from 1 to 65535, an existing file or folder, an `http://` or `https://` address, an e-mail address. A wrong value is reported with its reason; the program goes on with its default values.
 
-**Important messages in red.** Errors and configuration warnings are shown in bold red on a terminal (not in redirected output, and not when `NO_COLOR` is set).
+**Important messages in red.** Errors and configuration warnings are shown in bold red on a terminal (not in redirected output, except with `--color always`, and not when `NO_COLOR` is set).
 
 **Language.** Programs speak English and French (other languages: add `lang/NAME.XX.po`, see *Translation*). Priority: `--lang` > `NGINX_TOOLS_LANG` > the program's variable (`WEB_MONITOR_LANG`...) > `LANG=` or `LANGUAGE=` in the configuration files (the last one read wins) > the environment as gettext: GNU `LANGUAGE` (`fr_CA:fr:en`, ignored under the `C` locale), then `LC_ALL`, `LC_MESSAGES`, `LANG` - the first defined wins, so a forgotten `LC_ALL` hides `LANG`. The *Options* line at start-up says which setting decided: `--lang en (LC_ALL=C.UTF-8 ; LANG=fr_CA.UTF-8 ignored)`.
 
@@ -117,18 +117,19 @@ Every program reads its settings in this order. The **last** source that sets a 
 Example: the server has `LANG=en_US.UTF-8` and `/etc/default/app-default.conf` contains `LANG=fr`. The programs are shown in French; `--lang=en` gives English for one run.
 
 - In the files, `LANG=fr`, `LANG=fr_CA.UTF-8` and `LANGUAGE=fr` are the same setting. `auto` follows the environment.
-- The common files give only the common settings: `ANONYMIZE`, `DEBUG_LEVEL`, `LANG` / `LANGUAGE`, `LOG_KEEP_DAYS`, `THEME`, `VERBOSE`.
+- The common files give only the common settings: `ANONYMIZE`, `COLOR`, `DEBUG_LEVEL`, `LANG` / `LANGUAGE`, `LOG_KEEP_DAYS`, `THEME`, `VERBOSE`.
 - `-c FILE` replaces the four files by that one alone.
 - The start line "Options: --lang fr (LANG=fr ...)" says where the language comes from.
 - `NGINX_TOOLS_LANG` and `NAME_OF_THE_PROGRAM_LANG` are not settings of the system: a program of the suite uses them to give its language to those it starts. They are worth `--lang`.
 
 ## Common options
 
-Every administration program has these ten options, with the same meaning everywhere. A test of the suite (`test_conventions`, `OptionsCommunes`) checks that each program lists them in its `--help`.
+Every administration program has these eleven options, with the same meaning everywhere. A test of the suite (`test_conventions`, `OptionsCommunes`) checks that each program lists them in its `--help`.
 
 | Option | Effect | Configuration key |
 |---|---|---|
-| `--changelog` | Shows the section of the program in `CHANGELOG.md`, newest version first; version numbers in color on a terminal only | none |
+| `--changelog` | Shows the section of the program in `CHANGELOG.md`, newest version first; version numbers in color (rule of `--color`) | none |
+| `--color WHEN` | Colors: `auto` on a terminal only (default), `always` also in a pipe or a file, `never` none | `COLOR` |
 | `-c, --config FILE` | Reads this configuration file ALONE (instead of `/etc/default/NAME.conf` and `~/.NAME.conf`) | none |
 | `--config-merge` | Rewrites the configuration file from the new template, keeping the values set (copy `FILE.bak-YYYYMMDD-HHMMSS` first, in `/etc/default/old-cfg` for a file of `/etc/default`), then exits. For every program at once: `rlq.sh --config-merge` | none |
 | `-h, --help` | Shows the help: options in alphabetical order, in color on a terminal | none |
@@ -139,7 +140,26 @@ Every administration program has these ten options, with the same meaning everyw
 | `-v, --verbose` | Shows each external command run (and each web request for the Python programs) on the error output | `VERBOSE` (where the program reads it) |
 | `--version` | Shows the name and the version of the program | none |
 
-`LANGUAGE`, `THEME` and `VERBOSE` can also be set once for every program in `/etc/default/app-default.conf`; the reading order above applies. Other options found in many programs keep a meaning of their own: `--anonymize` (only where the output holds addresses, e-mails or identifiers), `--yes`, `--dry-run`, `--install-timer`. The test runner `nginx-tools-tests/run-all.sh` is not an administration program and has only some of these options.
+`COLOR`, `LANGUAGE`, `THEME` and `VERBOSE` can also be set once for every program in `/etc/default/app-default.conf`; the reading order above applies. Other options found in many programs keep a meaning of their own: `--anonymize` (only where the output holds addresses, e-mails or identifiers), `--yes`, `--dry-run`, `--install-timer`. The test runner `nginx-tools-tests/run-all.sh` is not an administration program and has only some of these options.
+
+### Colors in a pipe
+
+By default a program writes its colors on a terminal only: `PROGRAM | less` has none. Two ways to keep them:
+
+```bash
+glances-events.py --color always | less -R      # this time only
+```
+
+or, once and for all, `COLOR=always` in `/etc/default/app-default.conf` (every program) or in the file of one program. `less -R` is needed: without `-R`, `less` shows the codes (`ESC[1;31m`) instead of the colors.
+
+The first rule that applies wins:
+
+1. `--color always` or `--color never` on the command line.
+2. `NO_COLOR` set, or `TERM=dumb`: no color.
+3. `COLOR=never`: no color. `COLOR=always`: colors on a terminal, and in a pipe started from a terminal.
+4. Otherwise (`auto`): colors on a terminal only.
+
+`COLOR=always` never writes codes in a file (`> report.txt`), in cron, in a service, in an e-mail, nor in an output that another program of the repository reads. Beware of `PROGRAM | tee file` or `PROGRAM | grep ...` started from a terminal: it is a pipe, the codes are there; add `--color never`.
 
 ## Anonymized output (`--anonymize`)
 

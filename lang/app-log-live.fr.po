@@ -10,6 +10,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
 msgid "available only for Odoo (reading PostgreSQL)."
 msgstr "disponible seulement pour Odoo (lecture de PostgreSQL)."
 

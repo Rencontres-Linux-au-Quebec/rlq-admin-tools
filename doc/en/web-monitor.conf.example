@@ -12,6 +12,8 @@
 #ANONYMIZE=no
 # --app : profil d'application (odoo, bbb...) (défaut : détectée automatiquement)
 #APP=
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --csv : avec --list-users, écrire aussi toutes les valeurs dans ce fichier CSV (séparateur « ; »)
 #CSV=
 # --days : jours de journaux analysés (défaut : 30 avec --summary)

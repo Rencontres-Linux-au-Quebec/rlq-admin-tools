@@ -7,11 +7,11 @@ _rlq_odoo_docs_py() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --api-url|--db|--docs-dir|--lang|--login|--output|--root|--theme)
+        --api-url|--color|--db|--docs-dir|--lang|--login|--output|--root|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --api-url --changelog --check --config --config-merge --db --docs-dir --dry-run --lang --login --menu --output --report-err --root --target --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --api-url --changelog --check --color --config --config-merge --db --docs-dir --dry-run --lang --login --menu --output --report-err --root --target --theme --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

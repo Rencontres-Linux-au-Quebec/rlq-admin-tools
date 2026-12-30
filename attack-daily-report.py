@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.33.20261222.140038"
+__version__ = "0.34.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -375,6 +375,31 @@ VERBOSE = False
 def tr(french, english):
     """Bilingual text: the language chosen with --lang, LANGUAGE in the configuration, or the environment."""
     return french if LANG == "fr" else english
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("attack-daily-report", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 
 
 def eprint(*args):
@@ -2083,7 +2108,7 @@ def show_changelog():
         elif inside:
             section.append(line)
     text = "\n".join(section) + "\n" if section else f"No entry for {SCRIPT_NAME}.py in {CHANGELOG_FILE}\n"
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -2147,6 +2172,9 @@ def build_parser(argv):
     parser.add_argument("--app", metavar="NAME[,NAME]", help=tr("applications a traiter (odoo, bbb, yunohost) au lieu de la detection",
                                                                "applications to report (odoo, bbb, yunohost) instead of detecting them"))
     parser.add_argument("--changelog", action="store_true", help=tr("Affiche le journal de ce programme", "Show the changelog of this program"))
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help=tr("Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)",
+                                "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"))
     parser.add_argument("-c", "--config", metavar="FILE", help=tr("ce fichier de configuration SEULEMENT", "this configuration file ONLY"))
     parser.add_argument("--config-merge", action="store_true",
                         help=tr("Fusionne le fichier de configuration avec le modele, puis quitte",
@@ -2495,7 +2523,7 @@ def main(argv=None):
     args.advise_run = not args.no_advise_run and yes_no(setting("ADVISE_RUN", values), True)
     report = build(args, values, files, warnings)
     output = args.output or values.get("OUTPUT") or ""
-    color = fmt == "text" and not output and sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    color = fmt == "text" and not output and colors_wanted()
     text = render(report, fmt, args.details, color)
     output = output_file(output, report, args.hourly)
     # 0.26: a page of the hourly folder is read by Odoo: encrypted like the daily one; nothing is written when it should be and cannot

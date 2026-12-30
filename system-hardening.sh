@@ -85,7 +85,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.38.20261230.110826"
+readonly SCRIPT_VERSION="1.39.20261230.132811"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -131,7 +131,14 @@ NOTIFY_TIMER="$SYSTEMD_DIR/system-hardening-notify.timer"
 readonly AUDIT_KEYS="rlq-sudo rlq-sudo-exec rlq-ssh-keys rlq-sshd rlq-cron rlq-identity rlq-pam rlq-preload rlq-systemd rlq-apt"
 readonly AUDIT_ALERT_KEYS="rlq-sudo rlq-ssh-keys rlq-sshd rlq-cron rlq-identity rlq-pam rlq-preload"   # changes worth a mail (not each sudo run)
 
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide system-hardening "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_RED=$'\x1b[1;31m'; C_GREEN=$'\x1b[1;32m'; C_YELLOW=$'\x1b[1;33m'; C_CYAN=$'\x1b[1;36m'; C_DIM=$'\x1b[2m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_GREEN=""; C_YELLOW=""; C_CYAN=""; C_DIM=""; C_RESET=""
@@ -229,6 +236,7 @@ usage() {
         "collect account (collect-all-advise.sh) on a VM: key only, sudo without password; with --collect-key")"
     opt "--collect-key FILE" "$(t "fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)" \
         "public key file of this account (one line: ssh-ed25519 AAAA... comment)")"
+    opt "--color WHEN" "$(t "couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)" "colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)")"
     opt "-c, --config FILE" "$(t "ce fichier de configuration SEUL (défaut : /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)" \
         "this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)")"
     opt "--config-merge" "$(t "réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte" \
@@ -1825,6 +1833,8 @@ while [[ $# -gt 0 ]]; do
         --notify) MODE="notify"; shift ;;
         --pcp-local) PCP_LOCAL=1; shift ;;
         --report-err) shift ;;                          # read before (apps/_rapport.sh)
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         --rollback) MODE="rollback"; shift ;;

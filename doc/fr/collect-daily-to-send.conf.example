@@ -6,6 +6,8 @@
 # Important : RUN_1... (programmes lancés avant), SEND_USER (qui transfère le fichier), DEST (où il est créé), TIMER_TIME (heure du passage quotidien).
 
 # --- Options (ordre alphabétique / alphabetical order) ---
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --days : période des rapports en jours, de 1 à 366
 #DAYS=2
 # --dest : dossier du fichier à envoyer (vide : audit/collect-daily-to-send dans le dossier personnel de SEND_USER)

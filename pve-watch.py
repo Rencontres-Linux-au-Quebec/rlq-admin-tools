@@ -55,7 +55,7 @@ import tempfile
 import time
 import traceback
 
-__version__ = "1.14.20261230.110333"
+__version__ = "1.15.20261230.132811"
 NOTIFY_ERROR = 3                  # exit code of --notify when the program itself failed; 0 nothing, 1 to watch, 2 problems
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -115,6 +115,31 @@ def _start():
 I18N = _start()
 if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("pve-watch", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 T = I18N.tr if I18N else (lambda text: text)       # column titles: translated BEFORE padding
 LANG = (getattr(I18N, "langue", None) or "en") if I18N else "en"    # language passed to host-perf-audit.py
 
@@ -141,7 +166,7 @@ SCHEMA_CONFIG = {"ACME_DOMAIN": ("acme_domain", str), "CERT_WARN": ("cert_warn",
                  "METRICS_PROTO": ("metrics_proto", str), "METRICS_SERVER": ("metrics_server", str), "METRICS_TOKEN": ("metrics_token", str),
                  "NO_CONFIG_CHECK": ("no_config_check", bool), "NO_HOST_HEALTH": ("no_host_health", bool), "NO_INSIDE": ("no_inside", bool),
                  "STORAGE_WARN": ("storage_warn", float), "TASKS_HOURS": ("tasks_hours", float), "VERBOSE": ("verbose", bool)}
-COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+COLOR = colors_wanted()
 ORDER = {"bad": 0, "warn": 1, "info": 2, "ok": 3}
 
 
@@ -1250,7 +1275,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -1330,6 +1355,8 @@ def main():
     parser.add_argument("--cert-warn", type=float, default=20, metavar="DAYS",
                         help="Alert when the certificate of the web interface expires within DAYS days (default: 20, Proxmox renews it from 30; 0: no check); key CERT_WARN")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--chat-thread", default="Odoo-Erreurs/Linux", metavar="CHANNEL/THREAD",
                         help="With --notify: Odoo discussion thread of the alerts, through odoo-chat-post.py (default: Odoo-Erreurs/Linux; empty: none); key CHAT_THREAD")
     parser.add_argument("-c", "--config", metavar="FILE",

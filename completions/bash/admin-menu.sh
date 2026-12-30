@@ -7,11 +7,11 @@ _rlq_admin_menu_sh() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --lang|--theme)
+        --color|--lang|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --config --config-merge --install-dialog --lang --list --report-err --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --install-dialog --lang --list --report-err --theme --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

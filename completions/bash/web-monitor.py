@@ -7,11 +7,11 @@ _rlq_web_monitor_py() {
         --config|--csv)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --app|--ban-odoo-user|--days|--group|--interval-hours|--investigate-user|--lang|--sort|--table-fields|--theme|--unban-odoo-user|--unwatch-odoo-user|--watch-odoo-user)
+        --app|--ban-odoo-user|--color|--days|--group|--interval-hours|--investigate-user|--lang|--sort|--table-fields|--theme|--unban-odoo-user|--unwatch-odoo-user|--watch-odoo-user)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--alert-history --anonymize --app --apply --ban-odoo-user --ban-recommended --changelog --config --config-merge --csv --days --details --dry-run --group --hourly --install-timer --internet --interval-hours --investigate-user --lang --list-users --menu --no-pager --no-prompt --repeat-header --report-err --reverse --run --save-recommended --sort --stats --status --summary --suspect-users --table --table-fields --theme --unban-check --unban-odoo-user --uninstall-timer --unwatch-odoo-user --verbose --version --watch-odoo-user --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--alert-history --anonymize --app --apply --ban-odoo-user --ban-recommended --changelog --color --config --config-merge --csv --days --details --dry-run --group --hourly --install-timer --internet --interval-hours --investigate-user --lang --list-users --menu --no-pager --no-prompt --repeat-header --report-err --reverse --run --save-recommended --sort --stats --status --summary --suspect-users --table --table-fields --theme --unban-check --unban-odoo-user --uninstall-timer --unwatch-odoo-user --verbose --version --watch-odoo-user --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

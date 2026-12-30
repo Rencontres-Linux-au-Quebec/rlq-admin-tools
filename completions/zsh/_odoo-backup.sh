@@ -3,6 +3,7 @@
 _arguments -s \
   '--anonymize[anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[show the change log]' \
+  '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[this configuration file ALONE (default - /etc/default/odoo-backup.conf, then ~/.odoo-backup.conf if it exists; the command line takes precedence)]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--db[a single database (with --restore - name of the created database)]:NAME:' \

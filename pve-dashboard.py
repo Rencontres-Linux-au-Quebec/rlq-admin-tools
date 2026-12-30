@@ -45,7 +45,7 @@ import threading
 import time
 import tty
 
-__version__ = "1.4.20261230.105350"
+__version__ = "1.5.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -78,6 +78,31 @@ if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
 
 
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("pve-dashboard", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
+
+
 def eprint(*args):
     print(*args, file=sys.stderr, flush=True)
 
@@ -97,7 +122,7 @@ UPDATES = load_module("_updates")
 UNITS = load_module("_units")
 TR = I18N.tr if I18N else (lambda text: text)
 SCHEMA_CONFIG = {"EXCLUDE": ("exclude", str), "GUESTS": ("guests", str), "INTERVAL": ("interval", int), "VERBOSE": ("verbose", bool)}
-COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+COLOR = colors_wanted()
 ORDER = {"bad": 0, "news": 1, "warn": 2, "ok": 3, "off": 4}
 CODES = {"bad": "31", "news": "35", "warn": "33", "ok": "32", "off": "90"}
 
@@ -690,7 +715,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -755,9 +780,11 @@ def main():
         description="Live dashboard of the Proxmox host and of its LXC containers and VMs: figures of Proxmox, health, errors, attacks and bans of the last hour, updates "
                     "to run, refreshed every minute. Read-only.")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/pve-dashboard.conf, then the personal file .pve-dashboard.conf; "
-                             "keys EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)")
+                             "keys COLOR, EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)")
     parser.add_argument("--exclude", default=None, metavar="IDS", help="Guests not shown, by number: 120,430; key EXCLUDE")
     parser.add_argument("--guests", default=None, metavar="IDS", help="The containers and VMs, by number (101,105,433) or « all » (default: all, templates left out); key GUESTS")
     parser.add_argument("--interval", type=int, default=60, metavar="SECONDS", help="Seconds between two refreshes (10 to 3600, default: 60); key INTERVAL")

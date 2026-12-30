@@ -7,11 +7,11 @@ _rlq_odoo_sql_maint_sh() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --database|--language|--since|--until)
+        --color|--database|--language|--since|--until)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --config --config-merge --database --dry-run --language --list --since --until --verbose --version --yes" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --database --dry-run --language --list --since --until --verbose --version --yes" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

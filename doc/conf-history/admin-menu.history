@@ -1,6 +1,7 @@
 # Comment lines of every shipped version of the template admin-menu.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history admin-menu
+098a6e6218d7ea9e
 0b0d7d538a240c82
 2064465251df5197
 2242aa45eaa02f89
@@ -15,10 +16,12 @@
 5d44a821ff3aa4ae
 639a5e6b8165e8f7
 6703791599a376ed
+71c690c55f0e584f
 817c87198cde3afb
 8607d9c8a6321b01
 9a02103e3ceeec61
 a08c197af4b6555e
+ba8850509bae59cf
 c19fd4b7236b035a
 d0ecc6038ec2e51d
 dbf1b7769a1fcb5b

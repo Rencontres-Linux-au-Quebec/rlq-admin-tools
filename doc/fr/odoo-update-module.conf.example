@@ -16,6 +16,8 @@
 #BACKUP=no
 # sans effet depuis 1.39 : tout utilisateur connecté actif retarde la mise à jour (conservé pour compatibilité)
 #BUSY_VISITORS=3
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # commande d'Odoo ; vide : ./odoo_bin.sh du dossier du service, sinon odoo-bin (défaut : ./odoo_bin.sh du dossier du service, sinon odoo-bin)
 #COMMAND=
 # un utilisateur connecté compte seulement s'il a été actif dans les N dernières minutes (la session peut rester valide)

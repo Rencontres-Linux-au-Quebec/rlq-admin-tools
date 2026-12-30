@@ -7,11 +7,11 @@ _rlq_odoo_mail_retry_py() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --batch|--days|--db|--interval|--lang|--sent|--theme)
+        --batch|--color|--days|--db|--interval|--lang|--sent|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --batch --changelog --config --config-merge --days --db --details --fix --interval --invalid-emails --lang --menu --no-prompt --report-err --resend --sent --theme --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --batch --changelog --color --config --config-merge --days --db --details --fix --interval --invalid-emails --lang --menu --no-prompt --report-err --resend --sent --theme --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

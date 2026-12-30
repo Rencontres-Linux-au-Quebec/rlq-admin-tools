@@ -6,6 +6,7 @@ _arguments -s \
   '--check[vérification seulement (par défaut)]' \
   '--clean-ssh-keys[liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, sil faut la retirer (root, dans un terminal)]' \
   '--collect-key[fichier de la clé publique de ce compte (une ligne  - ssh-ed25519 AAAA... commentaire)]:file:_files' \
+  '--color[couleurs  - auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (défaut  - /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte]' \
   '--integrity-refresh[après le contrôle quotidien dAIDE (utilisé par sa minuterie)  - garde le rapport, puis nouvelle référence si des paquets ont été mis à jour]' \

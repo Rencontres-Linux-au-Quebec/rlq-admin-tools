@@ -3,6 +3,7 @@
 # administrator. Updated by: python3 apps/_config.py --history sync-crowdsec-blocklist
 00dcf70fdc6107f3
 060be2309c4ab64b
+098a6e6218d7ea9e
 0a674320d3ee531c
 112084f12c00fd92
 1687fc021352f184
@@ -26,6 +27,7 @@
 69daacd76e29eaf5
 6ba2586e324c36e8
 6e50a0b882fa1ee4
+71c690c55f0e584f
 724026452c9572e7
 7768dafb615f10e9
 7bb4d085e61f7f2a
@@ -48,6 +50,7 @@ ab2a1121f5826701
 ac93a61ab238e5c4
 b3dd01ba2c12bba3
 b81749f32e4e4282
+ba8850509bae59cf
 bc8b5706ee9dc2a1
 cee8f58ecab9b50e
 d049d40d087a579e

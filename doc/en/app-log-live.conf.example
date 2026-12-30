@@ -26,6 +26,8 @@
 #CHIME=
 # --cms : CMS du site (odoo, wordpress ou auto) : sous WordPress, /wp-admin, xmlrpc.php, *.php ne sont pas suspects (défaut : auto)
 #CMS=auto
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --connections : % d'une limite (descripteurs, connexions PostgreSQL, nginx, websocket/chat) à partir duquel un WARNING s'affiche, vérifié chaque minute (défaut : 80 % ; 0 = jamais)
 #CONNECTIONS=80
 # --country: show only the lines whose first address is in these countries (two-letter codes, comma between them; empty = all)

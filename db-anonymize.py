@@ -17,7 +17,7 @@
 #   * Before the archive is announced: it is read again to look for real values, then really imported into a temporary database (deleted afterwards), as an
 #     ordinary PostgreSQL account, stopping at the first error, and the rows of every table are counted.
 # Configuration (common rule): /etc/default/db-anonymize.conf THEN ~/.db-anonymize.conf (the last one wins), then the command line; -c/--config: that file ALONE. Keys: ANONYMIZE,
-# CLEAR_MESSAGES, COLUMNS, DB, DEST, EMAIL_DOMAIN, FILESTORE, FILESTORE_DIR, KEEP_ADDRESSES, KEEP_USERS, LANGUAGE, NO_IMPORT_TEST, PG_USER, THEME, VERBOSE.
+# CLEAR_MESSAGES, COLOR, COLUMNS, DB, DEST, EMAIL_DOMAIN, FILESTORE, FILESTORE_DIR, KEEP_ADDRESSES, KEEP_USERS, LANGUAGE, NO_IMPORT_TEST, PG_USER, THEME, VERBOSE.
 # How: the text dump is read twice. Pass 1 learns the contacts, the columns and the unique constraints; pass 2 rewrites the COPY rows.
 #
 import argparse
@@ -42,7 +42,7 @@ import uuid
 import zipfile
 import zlib
 
-__version__ = "1.0.20261223.091918"
+__version__ = "1.1.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -63,6 +63,31 @@ def _start():
 
 
 I18N = _start()
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("db-anonymize", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 SCHEMA_CONFIG = {"CLEAR_MESSAGES": ("clear_messages", bool), "COLUMNS": ("columns", str), "DB": ("db", str), "DEST": ("dest", str), "EMAIL_DOMAIN": ("email_domain", str),
                  "FILESTORE": ("filestore", str), "FILESTORE_DIR": ("filestore_dir", str), "KEEP_ADDRESSES": ("keep_addresses", bool), "KEEP_USERS": ("keep_users", str),
                  "NO_IMPORT_TEST": ("no_import_test", bool), "PG_USER": ("pg_user", str)}
@@ -79,7 +104,7 @@ def say(template, **values):
 
 
 def color(code, text):
-    return f"\x1b[{code}m{text}\x1b[0m" if sys.stdout.isatty() and not os.environ.get("NO_COLOR") else text
+    return f"\x1b[{code}m{text}\x1b[0m" if colors_wanted() else text
 
 
 def ok(template, **values):
@@ -1298,7 +1323,7 @@ def show_changelog():
     except OSError:
         print(fmt("Changelog not found: {file}", file=CHANGELOG_FILE), file=sys.stderr)
         return 1
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     sys.stdout.write(text)
     sys.stdout.flush()
@@ -1344,6 +1369,8 @@ def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Anonymized copy of an Odoo database (names, e-mail addresses and phone numbers of all the contacts), tested and ready to import on a development server.")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--clear-messages", action="store_true", help="Empty the text of all the messages and e-mails (discussions, history of the records)")
     parser.add_argument("--columns", default=None, metavar="LIST",
                         help="Rules for the columns of your own modules: TABLE.COLUMN:KIND, separated by commas; kinds: clear, email, keep, name, phone, text")

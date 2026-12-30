@@ -39,7 +39,7 @@ import signal
 import socket
 import sys
 
-__version__ = "1.6.20261229.192154"
+__version__ = "1.7.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -74,6 +74,31 @@ if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
 
 
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("pve-config-sync", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
+
+
 def eprint(*args):
     print(*args, file=sys.stderr, flush=True)
 
@@ -91,7 +116,7 @@ def load_module(name):
 PVE = load_module("_pve")
 SCHEMA_CONFIG = {"APPLY_COMMAND": ("apply_command", str), "EXCLUDE": ("exclude", str), "FILES": ("files", str), "GUESTS": ("guests", str),
                  "SOURCE": ("source", str), "VERBOSE": ("verbose", bool)}
-COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+COLOR = colors_wanted()
 
 
 def color(code, text):
@@ -460,7 +485,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -530,6 +555,8 @@ def main():
                         help=f"Command run in a guest whose lists of nginx-tools changed (white list, places, bots, CMS) when its program is there; empty: none "
                              f"(default: {DEFAULT_APPLY_COMMAND}); key APPLY_COMMAND")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--check", action="store_true", help="Report only, write nothing; exit code 1 when a guest lacks a file or entries of the host (for pve-watch.py)")
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/pve-config-sync.conf, then the personal file .pve-config-sync.conf; "

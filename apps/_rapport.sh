@@ -34,7 +34,8 @@ rapport_si_demande() {
     tmp=$(mktemp "${TMPDIR:-/tmp}/report-err.XXXXXX") || return 0
     debut=$SECONDS
     # La sortie du programme passe par tee (donc n'est plus un terminal) : on lui dit si NOTRE sortie en est un, pour qu'il garde ses couleurs.
-    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then export REPORT_ERR_COULEUR=1; fi
+    # COLOR_ON: decision of apps/_color.sh (--color, NO_COLOR, COLOR, terminal); a program that did not load it: the terminal.
+    if [[ "${COLOR_ON:-}" == 1 ]] || { [[ -z "${COLOR_ON:-}" && -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; }; then export REPORT_ERR_COULEUR=1; fi
     # The program's exit code is that of the FIRST element of the pipe (tee must not hide it).
     if REPORT_ERR_ENFANT=1 bash "$script" ${restant[@]+"${restant[@]}"} 2>&1 | tee "$tmp"; then code=0; else code=${PIPESTATUS[0]}; fi
     commande="$(basename "$script")"

@@ -7,11 +7,11 @@ _rlq_system_hardening_sh() {
         --collect-key|--config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --lang|--sudo-admins|--theme)
+        --color|--lang|--sudo-admins|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--baseline-update --changelog --check --clean-ssh-keys --collect-key --config --config-merge --integrity-refresh --integrity-report --ipv6-accept --ipv6-drop --lang --menu --notify --pcp-local --report-err --rollback --sudo-admins --sudo-roles --theme --update --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--baseline-update --changelog --check --clean-ssh-keys --collect-key --color --config --config-merge --integrity-refresh --integrity-report --ipv6-accept --ipv6-drop --lang --menu --notify --pcp-local --report-err --rollback --sudo-admins --sudo-roles --theme --update --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

@@ -22,6 +22,8 @@
 #BADREQUESTS_GATE=no
 # --cdn : CDN devant les sites : none (défaut) ou cloudflare (adresse réelle du visiteur par CF-Connecting-IP) ; --cdn sur la ligne de commande l'enregistre ici
 #CDN=none
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # journal systemd gardé sur disque (Storage=persistent) par --update : les raisons des arrêts d'Odoo survivent à un redémarrage (étape 11) ; no = laissé tel quel
 #JOURNAL_PERSISTENT=yes
 # en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG). Ordre de choix : --lang, NGINX_TOOLS_LANG, NGINX_HARDENING_LANG, cette clé, LC_ALL, LC_MESSAGES, LANG.

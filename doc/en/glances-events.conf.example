@@ -8,6 +8,8 @@
 # Important: INTERVAL (seconds between two measures of the service), KEEP_DAYS (history kept). After a change: systemctl restart glances-events
 
 # --- Options (alphabetical order / ordre alphabétique) ---
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --days: period of the report in days, 1 to 366
 #DAYS=1
 # --interval: seconds between two measures of --record (2 to 60)

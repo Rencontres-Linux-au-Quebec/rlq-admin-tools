@@ -2,6 +2,8 @@
 # Lecture : /etc/default/linux-scores.conf, puis ~/.linux-scores.conf (le dernier lu l'emporte). Les options de la ligne de commande ont priorité.
 # Lancez-le APRÈS collect-all-advise.sh : il lit les archives de cette collecte.
 
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # Jours gardés dans le rapport (défaut : tous les jours des journaux)
 #DAYS=14
 

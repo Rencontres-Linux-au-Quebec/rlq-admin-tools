@@ -10,6 +10,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
 msgid "Installs the common configuration files of /etc/default of the Proxmox host in every LXC container and VM where they are missing, and merges them where they exist (the entries of the host are added, the values of the guest are kept)."
 msgstr "Installe les fichiers de configuration communs de /etc/default de l'hôte Proxmox dans chaque conteneur LXC et VM où ils manquent, et les fusionne là où ils existent (les entrées de l'hôte sont ajoutées, les valeurs de l'invité sont gardées)."
 

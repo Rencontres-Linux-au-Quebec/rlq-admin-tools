@@ -390,7 +390,7 @@ config_lire() {
         fichiers=("$CFG_EXPLICITE")
     else
         config_creer_defaut "$programme" "${args[@]}"
-        # COMMON file for all the programs (app-default.conf): only LANG / LANGUAGE, VERBOSE, DEBUG_LEVEL, LOG_KEEP_DAYS, ANONYMIZE and THEME are read there.
+        # COMMON file for all the programs (app-default.conf): only LANG / LANGUAGE, VERBOSE, DEBUG_LEVEL, LOG_KEEP_DAYS, ANONYMIZE, COLOR and THEME are read there.
         config_migrer_ancien "${HOME:-/root}/.app-default.conf"          # 1.16: ~/.NAME.conf (a legacy ~/.NAME.cfg is renamed; the name to read is in CFG_A_LIRE)
         communs=("${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/app-default.conf" "$CFG_A_LIRE")
         config_migrer_ancien "${HOME:-/root}/.$programme.conf"
@@ -410,7 +410,7 @@ config_lire() {
             cle="${ligne%%=*}"; valeur="${ligne#*=}"
             if [[ "$valeur" =~ ^[[:space:]]+# ]]; then valeur=""; fi          # "KEY=    # comment": empty value, not the text of the comment
             cle="${cle//[[:space:]]/}"; cle="${cle^^}"
-            if (( commun )); then case "$cle" in LANG|LANGUAGE|VERBOSE|DEBUG_LEVEL|LOG_KEEP_DAYS|ANONYMIZE|THEME) ;; *) continue ;; esac; fi
+            if (( commun )); then case "$cle" in LANG|LANGUAGE|VERBOSE|DEBUG_LEVEL|LOG_KEEP_DAYS|ANONYMIZE|COLOR|THEME) ;; *) continue ;; esac; fi
             valeur="${valeur#"${valeur%%[![:space:]]*}"}"; valeur="${valeur%"${valeur##*[![:space:]]}"}"
             if [[ "${valeur:0:1}" == '"' || "${valeur:0:1}" == "'" ]] && [[ "${valeur: -1}" == "${valeur:0:1}" && ${#valeur} -ge 2 ]]; then
                 valeur="${valeur:1:${#valeur}-2}"

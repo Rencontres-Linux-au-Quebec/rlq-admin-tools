@@ -37,7 +37,7 @@ import sqlite3
 import sys
 from datetime import datetime
 
-__version__ = "1.2.20261208.134237"
+__version__ = "1.3.20261230.132811"
 
 RETENTION_DAYS = 180
 SORTS = ("score", "date", "ip", "verdict")
@@ -299,6 +299,18 @@ def english_options(argv):
             for i, a in enumerate(out)]
 
 
+def _colors(program):
+    """Colors on the standard output: the choice of the program that starts this one, NO_COLOR, COLOR, the terminal (apps/_color.py)."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(os.path.dirname(os.path.abspath(__file__)), "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.enabled(program, argv=[])
+    except (OSError, ImportError):
+        return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
 def main(argv=None):
     argv = english_options(sys.argv[1:] if argv is None else argv)
     p = argparse.ArgumentParser(prog="_resultats_ip.py", add_help=True)
@@ -365,7 +377,7 @@ def main(argv=None):
             if args.format == "csv":
                 sys.stdout.write(csv_texte(rows))
             else:
-                couleur = sys.stdout.isatty() and not args.no_color and "NO_COLOR" not in os.environ
+                couleur = not args.no_color and _colors("nginx-log-audit")
                 sys.stdout.write(texte(rows, args.lang, couleur, args.seuil, args.largeur))
         else:
             p.print_help()

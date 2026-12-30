@@ -55,7 +55,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.10.20261221.225221"
+__version__ = "0.11.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -149,6 +149,31 @@ def status_tag(kind):
     """[OK], [ATTN], [FAIL], [trace]: the tags of the repository (no special character)."""
     label, style = {"ok": ("[OK]", "green"), "attn": ("[ATTN]", "yellow"), "fail": ("[FAIL]", "red"), "trace": ("[trace]", "cyan")}[kind]
     return paint(label, style, "bold")
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("linux-scores", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 
 
 def eprint(*args):
@@ -820,7 +845,7 @@ def show_changelog():
         elif inside:
             section.append(line)
     text = "\n".join(section) + "\n" if section else f"No entry for {SCRIPT_NAME}.py in {CHANGELOG_FILE}\n"
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -872,6 +897,8 @@ def build_parser():
                                      description="Daily health score (100 % to 0 %) of the Linux servers, from the logs collected "
                                                  "by collect-all-advise.sh, with the Lynis hardening index.")
     parser.add_argument("--changelog", action="store_true", help="Display the changelog of this program")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="couleurs : auto (terminal seulement), always (aussi dans un tube : --color always | less -R), never / colors: auto (terminal only), always (in a pipe too: --color always | less -R), never (COLOR)")
     parser.add_argument("-c", "--config", default=None, metavar="FILE", help="Read this configuration file ALONE")
     parser.add_argument("--config-merge", action="store_true",
                         help="Rewrite the configuration file from the new default configuration, keeping the values already set; "
@@ -884,7 +911,7 @@ def build_parser():
     parser.add_argument("--menu", action="store_true",
                         help="menu interactif des opérations courantes (dialog si installé ; terminal requis) / "
                              "interactive menu of the common operations (dialog if installed; terminal required)")
-    parser.add_argument("--no-color", action="store_true", help="No colours in the terminal output")
+    parser.add_argument("--no-color", action="store_true", help="No colours in the terminal output (same as --color never)")
     parser.add_argument("--no-install", action="store_true", help="Never install Lynis on a host where it is missing")
     parser.add_argument("--no-lynis", action="store_true", help="No Lynis audit: the reports stored in the output folder are read")
     parser.add_argument("--outage-margin", type=int, default=None, metavar="SECONDS",
@@ -932,7 +959,7 @@ def main(argv=None):
         i18n = load_module("_i18n")
         language = i18n.langue([], "LINUX_SCORES_LANG") if i18n is not None else "fr"
     LANGUAGE = "en" if str(language).lower().startswith("en") else "fr"
-    COLOR = sys.stdout.isatty() and not args.no_color
+    COLOR = colors_wanted() and not args.no_color
     theme = load_module("_theme")                                       # common option --theme (apps/_theme.py)
     if theme is not None:
         theme.install(args.theme, SCRIPT_NAME, args.config)

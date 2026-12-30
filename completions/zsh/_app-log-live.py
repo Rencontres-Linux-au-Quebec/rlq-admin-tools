@@ -16,6 +16,7 @@ _arguments -s \
   '--changelog[Show the change log]' \
   '--chime[Beep (in byobu/tmux too - see the tips shown) when a displayed line is an error - 0 = any error (4xx, 5xx, Odoo ERROR), 1 = 4xx, 2 = 5xx and 4xx (0 without value)]:N:' \
   '--cms[Site CMS - odoo (/wp-admin, xmlrpc.php, *.php... are suspect), wordpress (normal pages) or auto (default - a wp-config.php under /var/www, /srv, /opt...)]:CMS:' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/app-log-live.conf, then the personal file .app-log-live.conf; options in UPPERCASE - APP, CONNECTIONS, DAYS, DNS_MAX, ERRORS_ONLY, HEALTH, HI]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--connections[Every minute, WARNING in the stream when a connection limit (Odoo chat / websocket, HTTP, PostgreSQL, nginx) is used at PCT % or more, with the setting to change (default - 80; 0 = never)]:PCT:' \

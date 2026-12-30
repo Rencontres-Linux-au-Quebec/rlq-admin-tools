@@ -5,6 +5,7 @@ _arguments -s \
   '--apply-command[Command run in a guest whose lists of nginx-tools changed (white list, places, bots, CMS) when its program is there; empty - none (default - /opt/rlq-admin-tools/nginx-hardening.sh --update --yes); ke]:CMD:' \
   '--changelog[Show the change log]' \
   '--check[Report only, write nothing; exit code 1 when a guest lacks a file or entries of the host (for pve-watch.py)]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-config-sync.conf, then the personal file .pve-config-sync.conf; keys APPLY_COMMAND, EXCLUDE, FILES, GUESTS, LANGUAGE, SOURCE, VERBOSE)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--diff[Show the differences between each file of a guest and the one of the host (passwords, tokens and keys hidden)]' \

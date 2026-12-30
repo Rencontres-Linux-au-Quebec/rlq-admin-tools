@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.188.20261229.104509"
+readonly SCRIPT_VERSION="2.189.20261230.132811"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -139,7 +139,14 @@ readonly STATE_FILE="${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}/${SCRIPT_NAME}.con
 : "${LC_ALL:=C.UTF-8}"
 export LC_ALL
 
-if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide nginx-hardening "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_YELLOW=""; C_GREEN=""; C_RESET=""
@@ -324,7 +331,7 @@ while [[ $# -gt 0 ]]; do
                 echo "Changelog introuvable : $CHANGELOG_FILE" >&2
                 exit 1
             fi
-            if [[ -t 1 ]]; then
+            if (( COLOR_ON )); then
                 changelog_section | sed -E "s/^(### [0-9]+\.[0-9]+\.[0-9]{8}\.[0-9]{6}.*)$/$(printf '\x1b[1;36m')\1$(printf '\x1b[0m')/" | (trap '' PIPE; less -R 2>/dev/null || cat) || true  # lecteur ferme plus tot (| head) : SIGPIPE attendu, pas une erreur
             else
                 changelog_section || true  # lecteur ferme plus tot (| head) : SIGPIPE attendu, pas une erreur
@@ -345,6 +352,7 @@ Options (par ordre alphabétique) :
   --cdn NOM                    CDN devant les sites : none (défaut), cloudflare (CF-Connecting-IP) ou akamai (True-Client-IP, plages dans nginx/cdn/akamai-ips.txt)
   --changelog                  affiche le journal des modifications
   --check                      vérification seule (comportement par défaut)
+  --color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   -c, --config FILE            fichier de configuration à lire SEUL (défaut : /etc/default/nginx-hardening.conf puis ~/.nginx-hardening.conf)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --cron-threads N             tâches planifiées d'Odoo (max_cron_threads) pour la suggestion de limites mémoire de l'étape 6 (défaut : odoo.conf ou run.sh, sinon 2)
@@ -399,6 +407,8 @@ AIDE
         --lang) shift 2 ;;                     # handled earlier (apps/_i18n.sh: i18n_relancer)
         --lang=*) shift ;;
         --report-err) shift ;;                 # handled earlier (apps/_rapport.sh); accepted here with --help, --version...
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         *) echo "Argument inconnu: $1" >&2; exit 1 ;;

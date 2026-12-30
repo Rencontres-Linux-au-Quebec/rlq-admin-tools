@@ -9,6 +9,8 @@
 #AUDIT_WATCH_CONTAINERS=yes     # sur un hôte Proxmox : surveiller aussi les fichiers sensibles des conteneurs LXC en marche
 #AUTOMATIC_REBOOT=no            # yes : redémarre tout seul quand un correctif l'exige (coupe Odoo, les conférences BigBlueButton...)
 #AUTOMATIC_REBOOT_TIME=03:30    # heure de ce redémarrage (HH:MM, heure locale)
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 #DISABLE_SERVICES=              # services à arrêter et désactiver avec --update, séparés par des espaces (ex. rpcbind si rien n'utilise NFS) ; option --disable-services NOMS
 #FAIL2BAN=yes                   # conteneur LXC : fail2ban installé et démarré (--update), jails chargées, adresses bannies vraiment dans le pare-feu
 #FIREWALL=yes                   # conteneur LXC : son propre pare-feu ; --update l'applique si rien ne filtre (YunoHost : yunohost firewall reload ; sinon iptables : SSH, 80, 443, politique DROP)

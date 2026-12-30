@@ -32,6 +32,7 @@
 #   --changelog                  affiche le journal des modifications
 #   --check-activity             état du site maintenant (visiteurs, écritures HTTP, base PostgreSQL) sans rien changer : 0 = calme, 3 = occupé
 #   --check-order                vérifier l'ordre de démarrage et d'arrêt des services (Odoo, PostgreSQL, nginx, app-log-live, préchauffage) ; lecture seule, rien n'est modifié
+#   --color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
 #   -c, --config FILE            ce fichier de configuration SEUL (défaut : /etc/default/odoo-update-module.conf, puis
 #                                ~/.odoo-update-module.conf s'il existe ; la ligne de commande est prioritaire)
 #   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
@@ -126,7 +127,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.28.20261221.223117"
+readonly SCRIPT_VERSION="2.29.20261230.132811"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -156,7 +157,14 @@ if [[ -r "$SCRIPT_DIR/apps/_odoo_conf.sh" ]]; then
     . "$SCRIPT_DIR/apps/_odoo_conf.sh"
 fi
 
-if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide odoo-update-module "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
     C_CYAN=$'\x1b[1;36m'; C_BOLD=$'\x1b[1m'; C_DIM=$'\x1b[90m'
 else C_RED=""; C_YELLOW=""; C_GREEN=""; C_RESET=""; C_CYAN=""; C_BOLD=""; C_DIM=""; fi
@@ -251,7 +259,7 @@ while [[ $# -gt 0 ]]; do
                 echo "Changelog introuvable : $CHANGELOG_FILE" >&2
                 exit 1
             fi
-            if [[ -t 1 ]]; then
+            if (( COLOR_ON )); then
                 # Numeros de version en cyan gras ; SIGPIPE (ex. "| head") laisse terminer proprement par defaut.
                 changelog_section | sed -E $'s/([0-9]+\\.[0-9]+\\.[0-9]{8}\\.[0-9]{6})/\\x1b[1;36m\\1\\x1b[0m/' || true  # lecteur ferme plus tot (| head) : SIGPIPE attendu
             else
@@ -283,6 +291,8 @@ while [[ $# -gt 0 ]]; do
         --install-service) INSTALL_SERVICE=1; shift ;;      # 2.13: --install-service is the only name for this option
         --uninstall-service|--remove-service) REMOVE_SERVICE=1; shift ;;      # 2.8: --remove-service is a former name, still accepted
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         --service) SERVICE="${2:-}"; shift 2 ;;

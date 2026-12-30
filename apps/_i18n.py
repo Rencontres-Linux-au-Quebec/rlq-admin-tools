@@ -27,7 +27,7 @@ try:                    # line editing in all the input() prompts (backspace ^H 
 except ImportError:     # Windows, Python sans readline
     pass
 
-__version__ = "1.27.20261221.225221"
+__version__ = "1.28.20261230.132811"
 LANGUE_SOURCE = "fr"          # langue des messages dans le code
 
 
@@ -486,10 +486,14 @@ class Contexte:
 
 
 def rouge(texte, flux=None):
-    """Important message (error or warning) in bold red, only when the stream is a terminal and NO_COLOR is not set.
+    """Important message (error or warning) in bold red, when the colors are wanted on this stream (apps/_color.py).
     apps/_theme.py remaps the colour when the person chose another theme."""
     flux = flux or sys.stderr
-    if os.environ.get("NO_COLOR") or not flux.isatty():
+    try:                                       # --color, NO_COLOR, COLOR, terminal: apps/_color.py
+        couleur = _module_voisin("_color").enabled(os.path.splitext(os.path.basename(sys.argv[0] or ""))[0], flux)
+    except Exception:
+        couleur = flux.isatty() and not os.environ.get("NO_COLOR")
+    if not couleur:
         return texte
     return f"\x1b[1;31m{texte}\x1b[0m"
 

@@ -17,6 +17,8 @@
 #BOT_LOGIN=tux-bot
 # --catalog: channels and threads catalogue (JSON); default: the catalogue shipped in doc/
 #CATALOG=
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --db : base de données d'Odoo
 #DB=
 # --event : événements dont les fils sont créés (virgule = plusieurs ; défaut : JPOL26)

@@ -29,7 +29,7 @@ import re
 import subprocess
 import sys
 
-__version__ = "1.2.20261109.222500"
+__version__ = "1.3.20261230.132811"
 
 # Typed options of Odoo 18 (odoo/tools/config.py, type="int" or "float"); the others are text. "True"/"False" are accepted for all of them
 # (Odoo turns them into booleans before the casts).
@@ -258,6 +258,18 @@ def check(path, odoo_bin=None, python=None, language="fr", use_odoo=True):
     return sorted(res, key=lambda r: (order[r[0]], r[1]))
 
 
+def _colors(program):
+    """Colors on the standard output: the choice of the program that starts this one, NO_COLOR, COLOR, the terminal (apps/_color.py)."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(os.path.dirname(os.path.abspath(__file__)), "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.enabled(program, argv=[])
+    except (OSError, ImportError):
+        return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
 def main(argv=None):
     import argparse
     lang_env = os.environ.get("NGINX_TOOLS_I18N_LANGUE") or os.environ.get("LANG", "fr")
@@ -274,7 +286,7 @@ def main(argv=None):
         print(_t("unreadable", args.lang, e=args.file), file=sys.stderr)
         return 2
     results = check(args.file, args.odoo_bin, args.python, args.lang)
-    colour = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    colour = _colors("app-default")
     tags = {"error": ("[ÉCHEC]" if args.lang == "fr" else "[FAIL]", "31"), "warning": ("[ATTN]", "33"), "info": ("[INFO]", "36")}
     for level, line, key, message in results:
         if args.tsv:

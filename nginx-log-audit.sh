@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.212.20261230.101804"
+readonly SCRIPT_VERSION="2.213.20261230.132811"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -197,6 +197,13 @@ if [[ -r "$SCRIPT_DIR/apps/_i18n.sh" ]]; then
     i18n_relancer nginx-log-audit NGINX_LOG_AUDIT_LANG "$0" "$@"
     config_fusion_si_demande nginx-log-audit "$@"      # --config-merge (apps/_i18n.sh -> apps/_config.py): rewrites the configuration from the new default one, then exits
 fi
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide nginx-log-audit "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
 # l'installation n'a pas ete reorganisee.
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -432,6 +439,8 @@ while [[ $# -gt 0 ]]; do
         --account-form-posts) ACCOUNT_FORM_POSTS="${2:-}"; shift 2 ;;
         --f2b-repeat-bans) F2B_REPEAT_BANS="${2:-}"; shift 2 ;;
         --facet-sweep) FACET_SWEEP_N="${2:-}"; shift 2 ;;
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) THEME="${2:-}"; shift 2 ;;
         --theme=*) THEME="${1#--theme=}"; shift ;;
         --parallel-threshold) PARALLEL_THRESHOLD="${2:-}"; shift 2 ;;
@@ -443,7 +452,7 @@ while [[ $# -gt 0 ]]; do
                 echo "Changelog introuvable : $CHANGELOG_FILE" >&2
                 exit 1
             fi
-            if [[ -t 1 ]]; then
+            if (( COLOR_ON )); then
                 # Version numbers (X.Y.AAAAMMDD.HHMMSS) in bold cyan - standard ANSI colors, adapt to
                 # theme clair/sombre du terminal plutot que d'imposer une couleur fixe potentiellement illisible.
                 changelog_section | sed -E $'s/([0-9]+\\.[0-9]+\\.[0-9]{8}\\.[0-9]{6})/\\x1b['"$(theme_sgr '1;36')"$'m\\1\\x1b[0m/' 2>/dev/null || true  # lecteur ferme plus tot (| head) : SIGPIPE attendu, pas une erreur
@@ -482,9 +491,10 @@ Options (par ordre alphabétique) :
   --bot-exempt-days N          durée d'une exemption en jours (défaut : 30 ; 0 : sans fin) ; clé BOT_EXEMPT_DAYS
   --cache-hours N              avec --unban-check et --unban-recommended : réutiliser le résultat de la table des moins de N heures, de cette machine et de cet environnement, sauf une levée et sauf un résultat sans rapport complet (défaut : 24 ; 0 : jamais)
   --changelog                  affiche le journal des modifications
+  --color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   --compare [FICHIER]          compare les dernières 24 h avec les 24 h précédentes (codes, blocages, IP, chemins) et écrit le rapport dans FICHIER (mode 600) ; lecture seule
   -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;
-                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
+                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, COLOR, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --coordination-ips N         adresses distinctes avec le même outil (User-Agent) dans une fenêtre à partir desquelles --scan-coordination signale un groupe (défaut : 3)
   --coordination-window S      largeur de la fenêtre de temps de --scan-coordination, en secondes (défaut : 60)
@@ -694,7 +704,7 @@ fi
 export NGINX_TOOLS_THEME="$THEME"
 
 # --- Couleur conditionnelle : jamais si la sortie n'est pas un terminal (fichier, mail, pipe) -------------------
-if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then
+if (( COLOR_ON )); then
     C_RED=$'\x1b['"$(theme_sgr '1;31')"m; C_YELLOW=$'\x1b['"$(theme_sgr '1;33')"m; C_GREEN=$'\x1b['"$(theme_sgr '1;32')"m; C_RESET=$'\x1b[0m'; C_BOLD=$'\x1b['"$(theme_sgr '1')"m
     C_MAL=$'\x1b['"$(theme_sgr '1;35')"m     # magenta : elements malveillants (URL sensibles, codes de blocage ou d'erreur, IP a bannir)
 else
@@ -2522,7 +2532,7 @@ if [[ -n "$BAN_IP" ]]; then
     progres "Enquête sur $BAN_IP (nginx-log-audit.sh --investigate)"
     # 2.170: the output is captured (no terminal), so the colours of the investigation were off. REPORT_ERR_COULEUR=1 turns them
     # on for the displayed copy; the checks below read the same text without the colour codes.
-    enquete_coul=$(REPORT_ERR_COULEUR=1 NGINX_TOOLS_LOT_DIR="$ban_lot" bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
+    enquete_coul=$(REPORT_ERR_COULEUR="${C_RESET:+1}" NGINX_TOOLS_LOT_DIR="$ban_lot" bash "$SELF_PATH" --investigate "$BAN_IP" --no-prompt ${APP_FORCE:+--app "$APP_FORCE"} 2>&1 \
               | sed -n '/▶/,$p' | grep -v '^=====') || enquete_coul=""
     if [[ -n "$ban_lot" && -e "$ban_lot/lot.ok" ]]; then export NGINX_TOOLS_BATCH_CACHE="$ban_lot"; scan_lister "$ban_lot"; fi
     LOT_IP="$BAN_IP"

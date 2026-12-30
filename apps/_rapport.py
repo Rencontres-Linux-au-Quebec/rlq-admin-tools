@@ -31,7 +31,7 @@ import sys
 import time
 import traceback
 
-__version__ = "1.14.20261030.153422"
+__version__ = "1.15.20261230.132811"
 
 # Programs of the suite whose version is read (detects an incomplete deployment: files of different ages).
 FICHIERS_SUITE = ["nginx-hardening.sh", "nginx-log-audit.sh", "sync-crowdsec-blocklist.sh", "odoo-backup.sh",

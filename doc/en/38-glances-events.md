@@ -44,7 +44,7 @@ On a terminal, the colors say where to look (1.2). They do not follow the word C
 | Use of a disk | 70 % | 90 % |
 | Waiting for the disks, the processor, the memory | 5 %, 10 %, 2 % | 15 %, 25 %, 10 % |
 
-An event under these limits is gray, on its whole line. The most active container or VM and the busiest hour are in bold. Without a terminal (file, pipe) or with `NO_COLOR`, there is no color. `--theme` adapts the colors to the background of the terminal.
+An event under these limits is gray, on its whole line. The most active container or VM and the busiest hour are in bold. Without a terminal (file, pipe) or with `NO_COLOR`, there is no color; to keep them in `less`: `glances-events.py --color always | less -R`. `--theme` adapts the colors to the background of the terminal.
 
 - **Recorded: N % of the period**: the periods without a measure are named. "No event" is said only of what was recorded.
 - **CPU_IOWAIT**: by default, Glances writes CRITICAL as soon as one single processor waits for the disks, that is 100 divided by the number of processors (2.1 % with 48). Look at the total time, the maximum and the hours.

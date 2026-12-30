@@ -24,7 +24,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.18.20261229.182057"
+__version__="1.19.20261230.132811"
 
 set -u
 set -o pipefail
@@ -417,7 +417,16 @@ cleanup_temp() {
 }
 
 init_colors() {
-  if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != "dumb" ]]; then
+  # Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+  COLOR_ON=0
+  if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide odoo-sql-maint "$@"
+  elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    COLOR_ON=1
+  fi
+  if (( COLOR_ON )); then
     C_OPT=$'\e[1;36m'
     C_VER=$'\e[1;33m'
     C_ERR=$'\e[1;31m'
@@ -913,6 +922,7 @@ Usage / Utilisation: $PROGRAM [options]
 
 Options (alphabetical / ordre alphabetique):
   ${C_OPT}--changelog${C_RST}        Show this program's changelog / Afficher le journal de ce programme
+  ${C_OPT}--color WHEN${C_RST}       Colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR) / Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   ${C_OPT}--config FILE${C_RST}      Read only FILE / Lire seulement FILE
   ${C_OPT}--config-merge${C_RST}     Rewrite the configuration from the new default one, keeping its values (copy FILE.bak-...) / Réécrire la configuration d'après la nouvelle configuration par défaut en gardant ses valeurs (copie FILE.bak-...)
   ${C_OPT}--database NAME${C_RST}    Target database (detected and confirmed when missing) / Base cible (detectee et confirmee si absente)
@@ -949,7 +959,7 @@ parse_args() {
         val="${opt#*=}"
         opt="${opt%%=*}"
         ;;
-      --config|--database|--export-drop-table|--language|--run|--since|--until)
+      --color|--config|--database|--export-drop-table|--language|--run|--since|--until)
         if [[ $# -lt 2 ]]; then
           printf '%s\n' "$(t missing_value "$opt")" >&2
           exit 2
@@ -960,6 +970,7 @@ parse_args() {
     esac
     case "$opt" in
       --changelog) ACTION="changelog" ;;
+      --color)     ;;                                 # read before (apps/_color.sh)
       --config)    CONFIG_OVERRIDE="$val" ;;
       --config-merge) ACTION="config-merge" ;;
       --database)  CLI_DATABASE="$val" ;;
@@ -998,7 +1009,7 @@ main() {
   case " $* " in *" --version "*) ;; *) printf '%s v%s\n' "$PROGRAM" "$__version__" ;; esac
 
   parse_args "$@"
-  init_colors
+  init_colors "$@"
 
   case "$ACTION" in
     version)   printf '%s %s\n' "$PROGRAM" "$__version__"; return 0 ;;

@@ -3,7 +3,8 @@
 _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Show the change log]' \
-  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/glances-events.conf, then the personal file .glances-events.conf; keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)]:file:_files' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
+  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/glances-events.conf, then the personal file .glances-events.conf; keys COLOR, DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--days[Period of the report in days, 1 to 366 (default - 1); key DAYS]:N:' \
   '--install-service[Install and start the service that records the events (--record), at each start of the server too (root)]' \

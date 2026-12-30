@@ -44,7 +44,7 @@ Dans un terminal, les couleurs disent où regarder (1.2). Elles ne suivent pas l
 | Occupation d'un disque | 70 % | 90 % |
 | Attente des disques, du processeur, de la mémoire | 5 %, 10 %, 2 % | 15 %, 25 %, 10 % |
 
-Un événement sous ces seuils est en gris, sur toute sa ligne. Le conteneur ou la VM le plus actif et l'heure la plus chargée sont en gras. Sans terminal (fichier, tube) ou avec `NO_COLOR`, il n'y a aucune couleur. `--theme` adapte les couleurs au fond du terminal.
+Un événement sous ces seuils est en gris, sur toute sa ligne. Le conteneur ou la VM le plus actif et l'heure la plus chargée sont en gras. Sans terminal (fichier, tube) ou avec `NO_COLOR`, il n'y a aucune couleur ; pour les garder dans `less` : `glances-events.py --color always | less -R`. `--theme` adapte les couleurs au fond du terminal.
 
 - **Enregistré : N % de la période** : les périodes non mesurées sont nommées. « Aucun événement » ne porte que sur ce qui a été enregistré.
 - **CPU_IOWAIT** : par défaut, Glances écrit CRITICAL dès qu'un seul processeur attend les disques, soit 100 divisé par le nombre de processeurs (2,1 % avec 48). Regarder la durée totale, le maximum et les heures.

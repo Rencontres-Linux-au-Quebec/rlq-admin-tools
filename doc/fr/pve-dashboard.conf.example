@@ -8,6 +8,8 @@
 # Important : INTERVAL (secondes entre deux lectures), GUESTS et EXCLUDE (quels serveurs).
 
 # --- Options (ordre alphabétique / alphabetical order) ---
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --exclude : invités non affichés, par numéro : 120,430
 #EXCLUDE=
 # --guests : les conteneurs et VM, par numéro (101,105,433) ou all (tous, modèles exclus)

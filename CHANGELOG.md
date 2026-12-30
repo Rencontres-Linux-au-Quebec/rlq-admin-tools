@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.212.20261230.132811 - Option --color and key COLOR for every program
+
+- Title: Option --color and key COLOR for every program.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: new apps/_color.py and apps/_color.sh; --color auto|always|never in 32 programs; heic2img.sh and rlq.sh, which have an open pull request (890), follow after its merge (WITHOUT_COLOR of test_conventions.py); COLOR in app-default.conf and in each configuration file; apps/_resultats_ip.py follows it. doc 00 (section "Colors in a pipe") and 38, CLAUDE.md (eleven common options), test_color.py (new), test_conventions, test_cles_modeles.
+- Bugs fixed: symptom: no color in "PROGRAM | less -R". Diagnosis: each program tested the terminal by itself, and some of them ignored NO_COLOR. Fix: one shared decision, with an option.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: complete run of run-all.sh (3279 tests, mawk and gawk), then the modules corrected after it; ShellCheck and ruff without a finding. Not run on a real server before the pull request.
+- Action required: none; to have the colors in less all the time: COLOR=always in /etc/default/app-default.conf, then PROGRAM | less -R. Wait for rlq.sh to have the option: it reads the output of other programs and does not say it yet.
+
 ### 1.211.20261230.105350 - New component apps/_units.py: services installed with old settings
 
 - Title: New component apps/_units.py: services installed with old settings.
@@ -945,6 +955,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.68.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.67.20261229.113107 - The erase key works in the passwords
 
 - Title: The erase key works in the passwords.
@@ -1604,6 +1624,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.11.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions. --no-color is kept (same as --color never).
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 0.10.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -1704,6 +1734,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.34.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 0.33.20261222.140038 - SQL syntax errors of our own tools are not injections
 - Title: a syntax error of the PostgreSQL account "postgres" is no longer counted as a possible injection.
@@ -2098,6 +2138,16 @@ shows the version from `__version__`.
 
 ## sqli-investigate.py
 
+### 0.9.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 0.8.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -2314,6 +2364,16 @@ shows the version from `__version__`.
 
 ## admin-menu.sh
 
+### 1.9.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.8.20261223.091918 - description of db-anonymize.py in the menu
 
 - Title: description of db-anonymize.py in the menu.
@@ -2425,6 +2485,16 @@ shows the version from `__version__`.
 - Action required: run admin-menu.sh once on a terminal. If dialog is missing, answer o to install it; then check the window menu. No other action.
 
 ## odoo-sql-maint.sh
+
+### 1.19.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.18.20261229.182057 - Default configuration: in order, in one language, every key as a comment
 
@@ -2711,6 +2781,16 @@ shows the version from `__version__`.
 
 ## db-anonymize.py
 
+### 1.1.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.0.20261223.091918 - Anonymized copy of an Odoo database, ready to import on DEV
 
 - Title: new program: anonymized copy of an Odoo database, tested by a real import.
@@ -2735,6 +2815,16 @@ shows the version from `__version__`.
 - Action required from the user: run it once on the PROD server, then import the result on DEV.
 
 ## app-health-check.py
+
+### 2.55.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 2.54.20261229.224123 - ruff: f-string without a variable
 
@@ -3080,6 +3170,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-check.py
 
+### 2.37.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 2.36.20261212.221602 - Catalogue: explanation of access refusals updated for the per-day grouping
 
 - Title: French catalogue entry aligned with the 2.35 explanation text.
@@ -3233,6 +3333,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 2.23.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## collect-all-advise.sh
+
+### 1.68.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.67.20261229.131648 - The views with a script are in the archive that is sent
 
@@ -4119,6 +4229,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy collect-all-advise.sh to the Proxmox host (for example /home/dcp9370/bin/), check --program (path of app-log-live.py on the guests) and the VM_HOST_<VMID> addresses in /etc/default/collect-all-advise.conf, and make sure ssh and sudo work without a password for the VM account (SSH_USER).
 
 ## app-log-live.py
+
+### 1.329.20261230.144318 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.328.20261230.141930 - Proxmox web logins: always with their address, and no false failure of the access log
 
@@ -7611,6 +7731,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## pve-ban-sync.py
 
+### 1.2.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.1.20261229.110144 - Webmasters protected on every server
 
 - Title: the addresses of the webmasters signed in to Odoo are sent to the other servers, which never ban them.
@@ -7632,6 +7762,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required from the user: fill in the white list of every server, update nginx-log-audit.sh to 2.201 in the guests, read the reports for a few days, then set APPLY=yes.
 
 ## pve-config-sync.py
+
+### 1.7.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.6.20261229.192154 - Files whose comments alone differ have the same settings
 
@@ -7703,6 +7843,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host, copy the suite (git pull in the folder of rlq-admin-tools), then run pve-config-sync.py once to see what it would do, answer y to write; optional: pve-config-sync.py --install-timer. Guests saved or managed by another team: EXCLUDE in /etc/default/pve-config-sync.conf.
 
 ## collect-daily-to-send.sh
+
+### 1.19.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.18.20261229.113107 - The erase key works in every question
 
@@ -7893,6 +8043,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## glances-events.py
 
+### 1.3.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: symptom: no color in "glances-events.py | less -r". Diagnosis: the colors are written on a terminal only, and nothing could ask for them in a pipe. Fix: --color always, or COLOR=always.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.2.20261225.083703 - Colors that say where to look
 
 - Title: Colors that say where to look.
@@ -7924,6 +8084,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host: update the suite, then sudo glances-events.py --install-service.
 
 ## pve-dashboard.py
+
+### 1.5.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.4.20261230.105350 - Indicator UPD-SVC (MAJ-SVC in French)
 
@@ -7976,6 +8146,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: in each server: update the suite, app-log-live.py --install-service (or restart the service); on the host: pve-watch.py --install-timer.
 
 ## pve-watch.py
+
+### 1.15.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.14.20261230.110333 - The same kind of alert of a guest is sent once a day
 
@@ -8155,6 +8335,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## host-perf-audit.py
+
+### 1.42.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.41.20261230.101804 - A problem found no longer puts the hourly service in failure
 
@@ -8715,6 +8905,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-chat-post.py
 
+### 1.18.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.17.20261228.231628 - Old configuration kept in /etc/default/old-cfg
 
 - Title: Old configuration kept in /etc/default/old-cfg.
@@ -8828,6 +9028,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.8.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-docs.py
+
+### 1.17.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.16.20261209.065633 - Help of --output with a literal default
 
@@ -8994,6 +9204,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-mail-retry.py
 
+### 1.26.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.25.20261221.225221 - Settings read in the common order
 
 - Title: Settings read in the common order.
@@ -9127,6 +9347,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.14.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-warmup.py
+
+### 1.51.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.50.20261221.225221 - Settings read in the common order
 
@@ -9838,6 +10068,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## web-monitor.py
 
+### 2.111.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 2.110.20261229.211553 - BigBlueButton: the visits to the meetings are kept 180 days
 
 - Title: BigBlueButton: the visits to the meetings are kept 180 days.
@@ -10274,6 +10514,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## zip-versions.py
 
+### 1.22.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.py. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.21.20261207.081148 - Common options --theme and --verbose
 
 - Title: Common options --theme and --verbose.
@@ -10359,6 +10609,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.15.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-backup.sh
+
+### 1.45.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: symptom: colors although NO_COLOR is set. Diagnosis: the variable was not read. Fix: common decision.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.44.20261222.200226 - Runs without the HOME variable (systemd timer)
 
@@ -10646,6 +10906,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.19.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-update-module.sh
+
+### 2.29.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: symptom: colors although NO_COLOR is set. Diagnosis: the variable was not read. Fix: common decision.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 2.28.20261221.223117 - Older versions of a module: question to delete their .zip archives
 
@@ -11530,6 +11800,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## yunohost-check.sh
 
+### 0.9.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 0.8.20261229.113107 - The erase key works in every question
 
 - Title: The erase key works in every question.
@@ -11625,6 +11905,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.189.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: symptom: colors although NO_COLOR is set. Diagnosis: the variable was not read. Fix: common decision.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 2.188.20261229.104509 - YunoHost: probes of shared relays closed without an answer, /.dev.vars refused
 
@@ -13632,6 +13922,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-link-page.sh
 
+### 1.77.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: symptom: colors although NO_COLOR is set. Diagnosis: the variable was not read. Fix: common decision.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.76.20261229.175520 - A configuration left empty is not an error
 
 - Title: A configuration left empty is not an error.
@@ -14529,6 +14829,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.213.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions. The investigation shown by --ban follows the colors of this run.
+- Bugs fixed: symptom: colors although NO_COLOR is set. Diagnosis: the variable was not read. Fix: common decision.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 2.212.20261230.101804 - No ban recommended for the address of a CDN
 
@@ -16734,6 +17044,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.49.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: symptom: colors although NO_COLOR is set. Diagnosis: the variable was not read. Fix: common decision.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
+
 ### 1.48.20261221.105224 - Proxmox host: no iptables-persistent, DROP rule before the Proxmox firewall, cluster nodes protected
 
 - Reason: request of 2026-12-21: put the CrowdSec community list on the Proxmox host proxmox1, to protect the host itself (SSH, web interface on port 8006).
@@ -16985,6 +17305,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.39.20261230.132811 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: option --color auto|always|never and key COLOR (this program or app-default.conf), decided by apps/_color.sh. Templates doc/fr and doc/en, translations and completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto).
+- Checks: test_color.py (new: option, configuration and pipes, for this program too); see the suite for the complete run. Not run on a real server before the pull request.
+- Action required: none.
 
 ### 1.38.20261230.110826 - The messages of the system to root reach a person
 
@@ -17517,6 +17847,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks performed: nginx-tools-tests/test_odoo_warmup.py test_143 and test_app_log_live.py AppLogLive199.
 - Action required: none.
 
+## apps/_color.py
+
+### 1.0.20261230.132811 - One decision for the colors of every program
+
+- Title: One decision for the colors of every program.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: new component, with apps/_color.sh for the Bash programs: enabled() and for_child() in Python, color_decide in Bash. Order: --color, the choice of the parent on the same output, NO_COLOR or TERM=dumb, COLOR of the configuration, the terminal.
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto). NGINX_TOOLS_COLOR_OUT gives the device and inode of the output: a program recognizes an output read by its parent. A report kept in memory never gets a code.
+- Checks: test_color.py (new, 10 tests), the same cases for Python and Bash.
+- Action required: none.
+
 ## apps/_theme.py
 
 ### 1.2.20261221.225221 - Settings read in the common order
@@ -18039,6 +18381,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_config.py
 
+### 1.23.20261230.132811 - Common option --color
+
+- Title: Common option --color.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: COLOR is a common key (CLES_COMMUNES); also apps/_i18n.sh (config_lire).
+- Bugs fixed: none.
+- Safeguards and edge cases: without apps/_color.py, the former rule applies.
+- Checks: test_color.py, test_i18n.py, test_rapport.py.
+- Action required: none.
+
 ### 1.22.20261229.195309 - The template of app-health-check.py is no longer copied at the start
 
 - Title: The template of app-health-check.py is no longer copied at the start.
@@ -18302,6 +18654,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## apps/_odoo_conf_check.py
 
+### 1.3.20261230.132811 - Common option --color
+
+- Title: Common option --color.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: colors decided by apps/_color.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: without apps/_color.py, the former rule applies.
+- Checks: test_color.py, test_i18n.py, test_rapport.py.
+- Action required: none.
+
 ### 1.2.20261109.222500 - Old key names read by Odoo are not unknown keys
 
 - Title: xmlrpc_port, xmlrpc_interface and xmlrpc are reported as old names read by Odoo, not as unknown keys.
@@ -18377,6 +18739,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## apps/_i18n.py
+
+### 1.28.20261230.132811 - Common option --color
+
+- Title: Common option --color.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: rouge() follows apps/_color.py; also apps/_valeurs.sh.
+- Bugs fixed: none.
+- Safeguards and edge cases: without apps/_color.py, the former rule applies.
+- Checks: test_color.py, test_i18n.py, test_rapport.py.
+- Action required: none.
 
 ### 1.27.20261221.225221 - Settings read in the common order
 
@@ -18764,6 +19136,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.2.20261019.150215 - Current version. Earlier history archived outside the repository.
 
 ## apps/_rapport.py
+
+### 1.15.20261230.132811 - Common option --color
+
+- Title: Common option --color.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: apps/_rapport.sh: --report-err keeps the colors that apps/_color.sh decided, not only on a terminal.
+- Bugs fixed: none.
+- Safeguards and edge cases: without apps/_color.py, the former rule applies.
+- Checks: test_color.py, test_i18n.py, test_rapport.py.
+- Action required: none.
 
 ### 1.14.20261030.153422 - No plural marker "(s)" in the displayed texts
 
@@ -19216,6 +19598,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.194.20261021.130912 - Current version. Earlier history archived outside the repository.
 
 ## apps/_traduire.py
+
+### 1.8.20261230.132811 - Common option --color
+
+- Title: Common option --color.
+- Reason: request of 2026-12-30: no color in "glances-events.py | less -r"; add an option for it to every program that shows colors, and to app-default.conf.
+- Changes: the program behind the translator receives the choice made for the real output (NGINX_TOOLS_COLOR_OUT).
+- Bugs fixed: none.
+- Safeguards and edge cases: without apps/_color.py, the former rule applies.
+- Checks: test_color.py, test_i18n.py, test_rapport.py.
+- Action required: none.
 
 ### 1.7.20261205.211747 - SIGPIPE restored BEFORE launching a program in French
 

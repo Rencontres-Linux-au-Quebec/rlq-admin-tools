@@ -7,11 +7,11 @@ _rlq_yunohost_check_sh() {
         --compare|--config|--list|--save|--targets)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --lang|--theme|--timeout)
+        --color|--lang|--theme|--timeout)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --compare --config --config-merge --external --internal --lang --list --menu --report-err --save --targets --theme --timeout --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --compare --config --config-merge --external --internal --lang --list --menu --report-err --save --targets --theme --timeout --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

@@ -5,6 +5,7 @@ _arguments -s \
   '--api-url[Odoo address (e.g. https -//erp.example.org); URL key of the configuration file]:URL:' \
   '--changelog[Show the change log]' \
   '--check[Validate only - connection, module installed and WORKING (real test - create, read back and delete a temporary page), publishes nothing]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/odoo-docs.conf, then the personal file .odoo-docs.conf; UPPERCASE options - API_KEY, DB, DOCS_DIR, LANGUAGE, LOGIN, ROOT, TARGET, URL)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--db[Odoo database]:NAME:' \

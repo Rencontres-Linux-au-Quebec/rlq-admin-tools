@@ -83,8 +83,9 @@ Un programme qui modifie le système refuse de démarrer sans root, avant tout t
 - **Versions** : `MAJEUR.MINEUR.AAAAMMJJ.HHMMSS` (heure locale). `--version` l'affiche, `--changelog` montre les modifications du programme.
 - **Configuration en couches** : comme les programmes Linux habituels, du plus général au plus précis ; la dernière source qui définit un réglage l'emporte (voir [Ordre de lecture de la configuration](#ordre-de-lecture-de-la-configuration)). Au démarrage, le programme indique les fichiers lus. Les fichiers sont analysés, jamais exécutés.
 - **Valeurs vérifiées** : chaque valeur de configuration est contrôlée d'après son nom au démarrage (base PostgreSQL existante pour `*DB`, entier pour `*_DAYS`, `*_MAX`, `*_TIMEOUT`..., port de 1 à 65535, fichier ou dossier existant, adresse `http://` ou `https://`, adresse courriel). Une valeur fausse est signalée avec sa raison ; le programme continue avec ses valeurs par défaut.
-- **Messages importants en rouge** : les erreurs et les avertissements de configuration sont affichés en rouge gras dans un terminal (pas dans une sortie redirigée, et pas si `NO_COLOR` est défini).
+- **Messages importants en rouge** : les erreurs et les avertissements de configuration sont affichés en rouge gras dans un terminal (pas dans une sortie redirigée, sauf avec `--color always`, et pas si `NO_COLOR` est défini).
 - **Langue** : anglais ou français (`--lang`, `LANG` ou `LANGUAGE` dans un fichier de configuration, sinon la langue du système).
+- **Quand il y a des couleurs** : sur un terminal seulement, sauf avec `--color always` ou `COLOR=always` (voir [Couleurs dans un tube](#couleurs-dans-un-tube)).
 - **Couleurs** : `--theme N` adapte les couleurs au fond du terminal (0 = couleurs du terminal, 1 et 2 fond sombre et clair, 3 et 4 contraste élevé).
 - **Options** : toujours en anglais, classées par ordre alphabétique dans l'aide.
 - **`--anonymize`** : remplace adresses IP, courriels et identifiants par des pseudonymes stables, pour partager une sortie sans révéler les personnes.
@@ -107,18 +108,19 @@ Tous les programmes lisent leurs réglages dans cet ordre. La **dernière** sour
 Exemple : le serveur a `LANG=en_US.UTF-8` et `/etc/default/app-default.conf` contient `LANG=fr`. Les programmes s'affichent en français ; `--lang=en` donne l'anglais pour une seule exécution.
 
 - Dans les fichiers, `LANG=fr`, `LANG=fr_CA.UTF-8` et `LANGUAGE=fr` sont le même réglage. `auto` suit l'environnement.
-- Les fichiers communs ne donnent que les réglages communs : `ANONYMIZE`, `DEBUG_LEVEL`, `LANG` / `LANGUAGE`, `LOG_KEEP_DAYS`, `THEME`, `VERBOSE`.
+- Les fichiers communs ne donnent que les réglages communs : `ANONYMIZE`, `COLOR`, `DEBUG_LEVEL`, `LANG` / `LANGUAGE`, `LOG_KEEP_DAYS`, `THEME`, `VERBOSE`.
 - `-c FICHIER` remplace les quatre fichiers par celui-là seul.
 - La ligne « Options : --lang fr (LANG=fr du fichier de configuration ...) » du démarrage dit d'où vient la langue.
 - `NGINX_TOOLS_LANG` et `NOM_DU_PROGRAMME_LANG` ne sont pas des réglages du système : un programme de la suite s'en sert pour transmettre sa langue à ceux qu'il lance. Elles valent `--lang`.
 
 ## Options communes
 
-Chaque programme d'administration a ces dix options, avec le même sens partout. Un test de la suite (`test_conventions`, `OptionsCommunes`) vérifie que chaque programme les affiche dans son `--help`.
+Chaque programme d'administration a ces onze options, avec le même sens partout. Un test de la suite (`test_conventions`, `OptionsCommunes`) vérifie que chaque programme les affiche dans son `--help`.
 
 | Option | Effet | Clé de configuration |
 |---|---|---|
-| `--changelog` | Affiche la section du programme dans `CHANGELOG.md`, version la plus récente en premier ; numéros de version en couleur dans un terminal seulement | aucune |
+| `--changelog` | Affiche la section du programme dans `CHANGELOG.md`, version la plus récente en premier ; numéros de version en couleur (règle de `--color`) | aucune |
+| `--color WHEN` | Couleurs : `auto` sur un terminal seulement (défaut), `always` aussi dans un tube ou un fichier, `never` aucune | `COLOR` |
 | `-c, --config FICHIER` | Lit ce fichier de configuration SEUL (au lieu de `/etc/default/NOM.conf` et `~/.NOM.conf`) | aucune |
 | `--config-merge` | Réécrit le fichier de configuration d'après le nouveau modèle en gardant les valeurs réglées (copie `FICHIER.bak-AAAAMMJJ-HHMMSS` d'abord, dans `/etc/default/old-cfg` pour un fichier de `/etc/default`), puis quitte. Pour tous les programmes à la fois : `rlq.sh --config-merge` | aucune |
 | `-h, --help` | Affiche l'aide : options par ordre alphabétique, en couleur dans un terminal | aucune |
@@ -129,7 +131,26 @@ Chaque programme d'administration a ces dix options, avec le même sens partout.
 | `-v, --verbose` | Affiche chaque commande externe lancée (et chaque requête web pour les programmes Python) sur la sortie d'erreur | `VERBOSE` (là où le programme la lit) |
 | `--version` | Affiche le nom et la version du programme | aucune |
 
-`LANGUAGE`, `THEME` et `VERBOSE` peuvent aussi être réglées une fois pour tous les programmes dans `/etc/default/app-default.conf` ; l'ordre de lecture ci-dessus s'applique. D'autres options présentes dans beaucoup de programmes gardent un sens propre à chacun : `--anonymize` (seulement là où la sortie contient des adresses, des courriels ou des identifiants), `--yes`, `--dry-run`, `--install-timer`. Le lanceur de tests `nginx-tools-tests/run-all.sh` n'est pas un programme d'administration et n'a qu'une partie de ces options.
+`COLOR`, `LANGUAGE`, `THEME` et `VERBOSE` peuvent aussi être réglées une fois pour tous les programmes dans `/etc/default/app-default.conf` ; l'ordre de lecture ci-dessus s'applique. D'autres options présentes dans beaucoup de programmes gardent un sens propre à chacun : `--anonymize` (seulement là où la sortie contient des adresses, des courriels ou des identifiants), `--yes`, `--dry-run`, `--install-timer`. Le lanceur de tests `nginx-tools-tests/run-all.sh` n'est pas un programme d'administration et n'a qu'une partie de ces options.
+
+### Couleurs dans un tube
+
+Par défaut, un programme n'écrit ses couleurs que sur un terminal : dans `PROGRAMME | less`, il n'y en a pas. Deux façons de les garder :
+
+```bash
+glances-events.py --color always | less -R      # cette fois seulement
+```
+
+ou, une fois pour toutes, `COLOR=always` dans `/etc/default/app-default.conf` (tous les programmes) ou dans le fichier d'un programme. `less -R` est nécessaire : sans `-R`, `less` montre les codes (`ESC[1;31m`) au lieu des couleurs.
+
+La première règle qui s'applique l'emporte :
+
+1. `--color always` ou `--color never` sur la ligne de commande.
+2. `NO_COLOR` défini, ou `TERM=dumb` : aucune couleur.
+3. `COLOR=never` : aucune couleur. `COLOR=always` : couleurs sur un terminal, et dans un tube lancé d'un terminal.
+4. Sinon (`auto`) : couleurs sur un terminal seulement.
+
+`COLOR=always` ne met jamais de codes dans un fichier (`> rapport.txt`), dans cron, dans un service, dans un courriel, ni dans une sortie qu'un autre programme du dépôt lit. Attention à `PROGRAMME | tee fichier` ou `PROGRAMME | grep ...` lancés d'un terminal : c'est un tube, les codes y sont ; ajouter `--color never`.
 
 ## Installation (administrateur)
 

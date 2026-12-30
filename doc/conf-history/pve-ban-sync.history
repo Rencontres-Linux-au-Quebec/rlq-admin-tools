@@ -1,6 +1,7 @@
 # Comment lines of every shipped version of the template pve-ban-sync.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history pve-ban-sync
+098a6e6218d7ea9e
 0df2da9738251981
 184ef447ce8c8b0f
 21ac5a40fa769ee4
@@ -24,6 +25,7 @@
 6737918b5e76a950
 6a394a267bc4dbf3
 6cbb6bc26c4d1c81
+71c690c55f0e584f
 76d40b74c1ae3f83
 7c9877d0ba5517aa
 817c87198cde3afb
@@ -42,6 +44,7 @@ a7c256e30a6a5143
 a7d6855d831b84f0
 a8e08abcd29bef41
 b459f2babc3c46a3
+ba8850509bae59cf
 bc8feb4058653bcc
 c8b13b62b2870245
 c957d30b657921cf

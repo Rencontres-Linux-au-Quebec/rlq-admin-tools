@@ -10,6 +10,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
 msgid "Overview of a Proxmox VE server: the host and every container and VM in one table, then the problems found (pools, storages, failed tasks, backups, services, firewall, updates, full disks, alerts of the programs of the suite), with alerts when something new appears."
 msgstr "Vue d'ensemble d'un serveur Proxmox VE : l'hôte et chaque conteneur et VM dans un tableau, puis les problèmes trouvés (pools, stockages, tâches en échec, sauvegardes, services, pare-feu, mises à jour, disques pleins, alertes des programmes de la suite), avec des alertes quand quelque chose de nouveau apparaît."
 

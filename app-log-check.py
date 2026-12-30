@@ -67,7 +67,7 @@ import urllib.parse
 from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 
-__version__ = "2.36.20261212.221602"
+__version__ = "2.37.20261230.132811"
 
 DEFAULT_SERVICE = "erplibre_erplibre.service"
 STATE_DIR = os.environ.get("APP_LOG_CHECK_STATE_DIR") or os.path.expanduser("~/.local/state/app-log-check")
@@ -104,6 +104,31 @@ def _start():
 
 
 I18N = _start()
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("app-log-check", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 LANGUAGE = I18N.langue if I18N else "fr"
 TR = I18N.tr if I18N else (lambda text_value: text_value)
 if I18N:
@@ -124,7 +149,7 @@ def vcmd(cmd):
 
 
 # Magenta for malicious elements (IP of protocol attacks) - terminal only, never in a pipe.
-BAD, END_BAD = ("\x1b[1;35m", "\x1b[0m") if sys.stdout.isatty() else ("", "")
+BAD, END_BAD = ("\x1b[1;35m", "\x1b[0m") if colors_wanted() else ("", "")
 
 
 def eprint(*args, **kwargs):
@@ -162,7 +187,7 @@ def show_changelog():
         eprint(f"Changelog not found: {path}")
         sys.exit(1)
     content = changelog_section(path, "app-log-check.py")
-    if sys.stdout.isatty():
+    if colors_wanted():
         content = re.sub(
             r"^(### [0-9]+\.[0-9]+\.[0-9]{8}\.[0-9]{6}.*)$",
             "\x1b[1;36m\\1\x1b[0m",
@@ -985,7 +1010,7 @@ def hour_ranges(hour_values):
 def hours_table(counter, columns=14):
     """Hour (rows) × day (columns) table of problems — only the hours where there are some — with totals and a bar per hour;
     colors in a terminal."""
-    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+    color = colors_wanted()
     day_count = sorted({j for j, _ in counter})
     displayed = day_count[-columns:]
     maximum = max(counter.values(), default=1)
@@ -1260,6 +1285,8 @@ def main():
                         help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
     parser.add_argument("--version", action="version", version=f"app-log-check.py version {__version__}")
     parser.add_argument("--changelog", action="store_true", help="Show the changelog")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--app", metavar="NAME",
                         help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
     if "--version" not in sys.argv[1:]:       # first line of EVERY run, even --help: name and version (--version displays it itself)

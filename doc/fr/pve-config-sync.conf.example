@@ -10,6 +10,8 @@
 # --- Options (ordre alphabétique / alphabetical order) ---
 # --apply-command : commande lancée dans un invité dont les listes de nginx-tools ont changé (liste blanche, lieux, robots, CMS), si son programme y est ; vide : aucune
 #APPLY_COMMAND=/opt/rlq-admin-tools/nginx-hardening.sh --update --yes
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --exclude : invités jamais touchés, par numéro (une VM Windows, un invité d'une autre équipe) : 120,430
 #EXCLUDE=
 # --files : noms des fichiers de /etc/default envoyés aux invités (installés s'ils manquent, fusionnés s'ils existent)

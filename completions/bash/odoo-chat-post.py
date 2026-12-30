@@ -7,11 +7,11 @@ _rlq_odoo_chat_post_py() {
         --bot-config|--catalog|--config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --api-url|--bot-login|--db|--event|--group|--lang|--login|--members|--message|--post|--theme)
+        --api-url|--bot-login|--color|--db|--event|--group|--lang|--login|--members|--message|--post|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --api-url --bot-config --bot-login --catalog --changelog --config --config-merge --create --create-bot --db --dry-run --event --group --lang --list --login --members --menu --message --no-members --post --renew-key --report-err --suggested --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --api-url --bot-config --bot-login --catalog --changelog --color --config --config-merge --create --create-bot --db --dry-run --event --group --lang --list --login --members --menu --message --no-members --post --renew-key --report-err --suggested --theme --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi
