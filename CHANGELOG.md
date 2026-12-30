@@ -9672,6 +9672,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## web-monitor.py
 
+### 2.109.20261229.202149 - BigBlueButton: exit time and time spent in the meetings
+
+- Title: BigBlueButton: exit time and time spent in the meetings.
+- Reason for the request: request of 2026-12-29: know when a participant leaves BigBlueButton.
+- Changes: --list-users on BigBlueButton: new column left (last exit), minutes filled with the time spent in the meetings, and a section with the 20 latest visits (entry, exit, duration, how it ended). bbb_visits(), bbb_presence(), show_latest_visits() (new), list_users(), users_table(). Files: web-monitor.py, lang/web-monitor.fr.po, doc/fr, doc/en, completions, nginx-tools-tests/test_web_monitor.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: BigBlueButton writes no exit line for those who stay until the end: the end of the meeting is used. Meeting in progress, or server stopped during it: no exit, not counted. Two tabs at the same time count once. The logs of BigBlueButton may be kept for less time than those of nginx: "-". Names are shown without control characters. The column does not exist on Odoo.
+- Checks performed: 1 new test; test_web_monitor, test_web_monitor_enquete, test_web_monitor_historique, test_i18n, test_conventions, test_docs, test_completions, tests of the configuration; display checked with the logs of bbb3-30 of 27 to 29 December.
+- Action required: update the suite on the BigBlueButton server.
+
 ### 2.108.20261229.134840 - BigBlueButton: the logins of the logs compared with the Greenlight database
 
 - Title: BigBlueButton: the logins of the logs compared with the Greenlight database.

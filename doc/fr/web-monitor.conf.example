@@ -42,7 +42,7 @@
 #STATS=no
 # --table : tableau compact
 #TABLE=no
-# --table-fields : champs du tableau, dans cet ordre, séparés par des virgules (all : tous) - num,uid,ip,ipseen,ipcountry,vpn,name,login,created,first,last,logins,
+# --table-fields : champs du tableau, dans cet ordre, séparés par des virgules (all : tous) - num,uid,ip,ipseen,ipcountry,vpn,name,login,created,first,last,left,logins,
 # minutes,type,events,surveys,phone,country,city,groups,tags,systems,browsers,read,written,received,sent,email (vide : tous sauf tags et email)
 # ipcountry et vpn : propriétaire du bloc de chaque adresse cherché UNE fois sur Internet (rdap.org, sinon whois), puis mis en cache 90 jours ;
 # NGINX_TOOLS_INTERNET=off : le cache seulement. Les retirer de la liste évite toute recherche.

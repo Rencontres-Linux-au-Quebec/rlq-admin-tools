@@ -3020,3 +3020,52 @@ msgstr "  (un invité tape le nom qu'il veut : le même nom qu'un compte n'est p
 
 msgid "   [ATTN]: the logs cover this date, but no sign-in request within 15 seconds: rotated or erased log, or another way in)"
 msgstr "   [ATTN] : les journaux couvrent cette date, mais aucune demande de connexion à 15 secondes près : journal effacé ou en rotation, ou autre voie d'accès)"
+
+# 2.109: BigBlueButton: exit time and time spent in the meetings
+msgid "──── Latest visits to the meetings: entry, exit, duration ────"
+msgstr "──── Dernières visites aux réunions : entrée, sortie, durée ────"
+
+msgid "  (no visit in the logs of BigBlueButton, /var/log/bigbluebutton/bbb-web*.log: root required?)"
+msgstr "  (aucune visite dans les journaux de BigBlueButton, /var/log/bigbluebutton/bbb-web*.log : root requis ?)"
+
+msgid "left before the end"
+msgstr "parti avant la fin"
+
+msgid "stayed until the end of the meeting"
+msgstr "resté jusqu'à la fin de la réunion"
+
+msgid "in progress, or end not recorded"
+msgstr "en cours, ou fin non notée"
+
+msgid "Name typed"
+msgstr "Nom tapé"
+
+msgid "Entry time"
+msgstr "Entrée"
+
+msgid "Exit time"
+msgstr "Sortie"
+
+msgid "Time spent"
+msgstr "Durée"
+
+msgid "How the visit ended"
+msgstr "Fin de la visite"
+
+msgid "({n} latest visits out of {total} since {date})"
+msgstr "({n} dernières visites sur {total} depuis le {date})"
+
+msgid "  (a loss of network looks like an exit: the person who comes back has a new line)"
+msgstr "  (une perte de réseau ressemble à une sortie : la personne qui revient a une nouvelle ligne)"
+
+msgid "  (minutes and last exit: time spent in the meetings according to the logs of BigBlueButton (bbb-web), two tabs at the same time count once;"
+msgstr "  (minutes et dernière sortie : temps passé en réunion d'après les journaux de BigBlueButton (bbb-web), deux onglets en même temps comptent une fois ;"
+
+msgid "   « - »: no log of BigBlueButton for this participant any more, they are kept for less time than those of nginx)"
+msgstr "   « - » : plus aucun journal de BigBlueButton pour ce participant, ils sont gardés moins longtemps que ceux de nginx)"
+
+msgid "    Meetings        : "
+msgstr "    Réunions        : "
+
+msgid " minutes, last exit "
+msgstr " minutes, dernière sortie "
