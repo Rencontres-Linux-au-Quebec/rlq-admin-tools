@@ -2,7 +2,7 @@
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
 # Options (all start with --): --applicable (the programs that can run on this machine), --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
 # is accepted too), --fetch (update
-# to origin/main), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
+# to origin/main), --first-setup (every step of a new BigBlueButton server), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --move-old-config (old versions of the files of /etc/default to old-cfg), --status, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_DIALOG,
 # RLQ_BASH_COMPLETION_DIR, RLQ_ZSH_COMPLETION_DIR.
@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.27.20261229.190616"
+SCRIPT_VERSION="1.28.20261229.213714"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -45,6 +45,9 @@ Options:
                       writes, and writes nothing when it refuses). No file is created for a
                       program that cannot run here (--applicable). --config-merge-all is accepted too.
   --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
+  --first-setup       a new BigBlueButton server, after the git clone: shows the steps (configuration, hardening,
+                      bans, timers), then runs those that remain, one question for each (root, on a terminal;
+                      otherwise shows the commands only). A step already done is skipped: it can be run again.
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
   --install           add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
@@ -433,6 +436,169 @@ cmd_config_merge_all() {
     [ $((n_refus + n_erreur)) -eq 0 ]
 }
 
+# --- 1.28: first-setup: a new BigBlueButton server, from the git clone to a working suite -------------------------------------------------------
+# Each step: ID|FRENCH|ENGLISH. The order matters: the trusted address first, so that no ban reaches the administrator; the ufw hook after the first
+# download of the list it restores. A step already done is skipped, so the option can be run again at any time.
+FIRST_SETUP_STEPS=(
+    "path|PATH et alias pour tous les comptes|PATH and aliases for every account"
+    "completions|Complétion des commandes (touche Tab)|Completion of the commands (Tab key)"
+    "config|Fichiers de configuration de /etc/default|Configuration files of /etc/default"
+    "white-list|Votre adresse dans la liste blanche (jamais bannie)|Your address in the white list (never banned)"
+    "system|Système : mises à jour de sécurité, auditd, AIDE, fail2ban, avis quotidien|System: security updates, auditd, AIDE, fail2ban, daily notice"
+    "nginx|nginx : règles de sécurité, bannissement des sondes, journaux 6 mois, courriel|nginx: security rules, ban of the probes, logs 6 months, e-mail"
+    "crowdsec|Liste d'attaquants de CrowdSec : premier téléchargement, puis chaque heure|CrowdSec list of attackers: first download, then every hour"
+    "ufw-hook|Liste de CrowdSec remise à chaque démarrage d'ufw|CrowdSec list restored each time ufw starts"
+    "ban-expiry|Levée quotidienne des bannissements échus|Daily lift of the expired bans"
+    "monitor|Surveillance toutes les heures, et visites de BigBlueButton gardées 180 jours|Monitoring every hour, and visits of BigBlueButton kept 180 days"
+)
+
+# first_setup_commands ID: the commands of a step, one per line (program of the repository, then its options). Fixed texts only: nothing typed gets here.
+first_setup_commands() {
+    case "$1" in
+        path) echo "rlq.sh --install" ;;
+        completions) echo "rlq.sh --install-completions" ;;
+        config) echo "rlq.sh --config-merge" ;;
+        system) echo "system-hardening.sh --update" ;;
+        nginx) echo "nginx-hardening.sh --update" ;;
+        crowdsec) printf '%s\n' "sync-crowdsec-blocklist.sh" "sync-crowdsec-blocklist.sh --install-cron" ;;
+        ufw-hook) echo "sync-crowdsec-blocklist.sh --ufw-hook" ;;
+        ban-expiry) echo "nginx-log-audit.sh --unban-expired --yes --no-prompt" ;;
+        monitor) echo "web-monitor.py --install-timer --interval-hours 1" ;;
+    esac
+}
+
+# first_setup_done ID: 0 when the result of the step is on this machine (a file is checked, never the exit code of a program).
+first_setup_done() {
+    local r="${RLQ_PLATFORM_ROOT:-}"
+    case "$1" in
+        path) [ -f "$PROFILE_FILE" ] ;;
+        completions) [ -e "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/web-monitor.py" ] ;;
+        config) [ -f "$r/etc/default/web-monitor.conf" ] ;;      # --config-merge creates it on every nginx server
+        white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null ;;
+        system) [ -f "$r/etc/systemd/system/system-hardening-notify.timer" ] ;;
+        nginx) [ -f "$r/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx" ] ;;
+        crowdsec) [ -f "$r/etc/cron.d/sync-crowdsec-blocklist" ] ;;
+        ufw-hook) grep -qF "BEGIN sync-crowdsec-blocklist" "$r/etc/ufw/after.init" 2>/dev/null ;;
+        ban-expiry) [ -f "$r/etc/cron.d/nginx-log-audit-expiry" ] ;;
+        monitor) [ -f "$r/etc/systemd/system/web-monitor.timer" ] ;;
+        *) return 1 ;;
+    esac
+}
+
+# first_setup_label ENTRY: the text of a step in the chosen language.
+first_setup_label() {
+    local texts="${1#*|}"
+    t "${texts%%|*}" "${texts#*|}"
+}
+
+# first_setup_white_list: asks for the address of the administrator (the one of this ssh session is proposed) and adds it to the white list.
+first_setup_white_list() {
+    local file="${RLQ_PLATFORM_ROOT:-}/etc/default/nginx-tools-white-list.conf" found address name model
+    found="${SSH_CONNECTION:-}"; found="${found%% *}"
+    # sudo removes SSH_CONNECTION: the address is then the one of this terminal
+    [ -n "$found" ] || found="$(who -m --ips 2>/dev/null | awk '{print $NF}' | tr -d '()')"
+    python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1])' "$found" 2>/dev/null || found=""
+    { tty_ligne; read -e -r -p "  $(t "Votre adresse IP" "Your IP address")${found:+ [$found]} : " address; } </dev/tty || address=""
+    address="${address:-$found}"
+    if ! python3 -c 'import ipaddress,sys; ipaddress.ip_network(sys.argv[1])' "$address" 2>/dev/null; then
+        tl "  Adresse absente ou invalide : rien n'est écrit. À faire à la main dans $file, une adresse par ligne." \
+           "  Address missing or invalid: nothing written. To do by hand in $file, one address per line."
+        return 0
+    fi
+    { tty_ligne; read -e -r -p "  $(t "Nom de ce lieu ou de cette personne" "Name of this place or person") : " name; } </dev/tty || name=""
+    name="$(printf '%s' "$name" | tr -d '#[]\000-\037\177')"
+    mkdir -p "${file%/*}" || return 1
+    if [ ! -f "$file" ]; then
+        model="$REPO_DIR/doc/$LANGUE/nginx-tools-white-list.conf.example"
+        if [ -f "$model" ]; then cat "$model" > "$file" || return 1; fi
+    fi
+    printf '%-18s  # %s\n' "$address" "${name:-admin}" >> "$file" || return 1
+    chmod 644 "$file"
+    echo "  $file : $address"
+}
+
+# first_setup_after: what no program can do from here.
+first_setup_after() {
+    echo
+    tl "À faire ensuite, à la main :" "To do next, by hand:"
+    tl "  Sur ce serveur :" "  On this server:"
+    echo "    bbb-conf --check"
+    echo "    sudo $REPO_DIR/web-monitor.py --dry-run"
+    tl "    une réunion d'essai (micro, caméra, partage d'écran), et un redémarrage si le système le demande" \
+       "    a test meeting (microphone, camera, screen sharing), and a reboot if the system asks for it"
+    tl "  Sur l'hôte Proxmox, si ce serveur est une de ses machines (NNN : son numéro) :" "  On the Proxmox host, if this server is one of its guests (NNN: its number):"
+    echo "    sudo $REPO_DIR/pve-config-sync.py --guests NNN"
+    tl "    ajouter la machine aux sauvegardes, et le compte de collecte (doc/fr/40-bbb-first-setup.md)" \
+       "    add the guest to the backups, and the collect account (doc/en/40-bbb-first-setup.md)"
+    tl "  Après chaque bbb-install.sh :" "  After each bbb-install.sh:"
+    echo "    sudo $REPO_DIR/nginx-hardening.sh --update"
+}
+
+# first-setup: shows the steps, then runs those that remain, one question for each. Without root or without a terminal: the list only.
+cmd_first_setup() {
+    local entry id label n=0 rc line vert="" jaune="" rouge="" fin="" rep stopped=no todo=0 left=0 words=() lines=()
+    platform_present bbb || die "$(t "--first-setup est prévu pour un serveur BigBlueButton, absent ici : installer d'abord BigBlueButton (bbb-install.sh), puis relancer" "--first-setup is for a BigBlueButton server, not found here: install BigBlueButton first (bbb-install.sh), then run this again")"
+    cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; jaune=$'\e[1;33m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
+    tl "Première installation de la suite sur ce serveur BigBlueButton :" "First setup of the suite on this BigBlueButton server:"
+    for entry in "${FIRST_SETUP_STEPS[@]}"; do
+        n=$((n + 1)); id="${entry%%|*}"; label="$(first_setup_label "$entry")"
+        if first_setup_done "$id"; then
+            echo "  ${vert}[OK]${fin}    $n. $label"
+        else
+            todo=$((todo + 1))
+            echo "  ${jaune}[TODO]${fin}  $n. $label"
+            while IFS= read -r line; do echo "              sudo $REPO_DIR/$line"; done < <(first_setup_commands "$id")
+        fi
+    done
+    if [ "$todo" -eq 0 ]; then tl "Tout est en place." "Everything is in place."; first_setup_after; return 0; fi
+    if [ "$(id -u)" -ne 0 ] || [ ! -t 1 ] || ! { : </dev/tty; } 2>/dev/null; then
+        tl "Rien n'est lancé : relancer en root dans un terminal, ou lancer ces commandes dans cet ordre." "Nothing is run: run this again as root on a terminal, or run these commands in this order."
+        return 0
+    fi
+    n=0
+    for entry in "${FIRST_SETUP_STEPS[@]}"; do
+        n=$((n + 1)); id="${entry%%|*}"; label="$(first_setup_label "$entry")"
+        first_setup_done "$id" && continue
+        echo
+        { tty_ligne; read -e -r -p "$n. $label : $(t "faire cette étape ? [O/n/q]" "do this step? [Y/n/q]") " rep; } </dev/tty || rep=q
+        case "$rep" in
+            [nN]*) tl "  passée" "  skipped"; continue ;;
+            [qQ]*) stopped=yes; break ;;
+        esac
+        rc=0
+        if [ "$id" = white-list ]; then
+            first_setup_white_list || rc=$?
+        else
+            mapfile -t lines < <(first_setup_commands "$id")
+            for line in "${lines[@]}"; do
+                read -r -a words <<< "$line"
+                echo "+ $REPO_DIR/$line"
+                case "${words[0]}" in
+                    *.py) NGINX_TOOLS_LANG="$LANGUE" python3 "$REPO_DIR/${words[0]}" "${words[@]:1}" </dev/tty || rc=$? ;;
+                    *) NGINX_TOOLS_LANG="$LANGUE" bash "$REPO_DIR/${words[0]}" "${words[@]:1}" </dev/tty || rc=$? ;;
+                esac
+            done
+        fi
+        if first_setup_done "$id"; then
+            if [ "$rc" -eq 0 ]; then echo "${vert}[OK]${fin} $label"
+            else echo "${jaune}[ATTN]${fin} $label : $(t "en place, mais une commande a fini avec le code $rc (lire ses messages ci-dessus)" "in place, but a command ended with code $rc (read its messages above)")"; fi
+        elif [ "$id" != white-list ] || [ "$rc" -ne 0 ]; then
+            echo "${rouge}[FAIL]${fin} $label : $(t "résultat absent (code $rc, lire les messages ci-dessus)" "result missing (code $rc, read the messages above)")"
+        fi
+    done
+    echo
+    tl "Bilan :" "Result:"
+    n=0
+    for entry in "${FIRST_SETUP_STEPS[@]}"; do
+        n=$((n + 1)); label="$(first_setup_label "$entry")"
+        if first_setup_done "${entry%%|*}"; then echo "  ${vert}[OK]${fin}    $n. $label"; else left=$((left + 1)); echo "  ${jaune}[TODO]${fin}  $n. $label"; fi
+    done
+    if [ "$stopped" = yes ]; then tl "Arrêté à votre demande : relancer --first-setup pour continuer." "Stopped as you asked: run --first-setup again to go on."; fi
+    first_setup_after
+    [ "$left" -eq 0 ]
+}
+
 cmd_menu() {
     if ! command -v "$DIALOG_BIN" >/dev/null 2>&1; then
         t "dialog est absent. L'installer en root : apt-get install -y dialog" "dialog is missing. Install it as root: apt-get install -y dialog" >&2; echo >&2
@@ -501,6 +667,7 @@ while [ $# -gt 0 ]; do
         --changelog) command_name="changelog" ;;
         --config-merge|--config-merge-all) command_name="config-merge-all" ;;
         --fetch) command_name="fetch" ;;
+        --first-setup) command_name="first-setup" ;;
         --force) force="yes" ;;
         --help|-h) usage; exit 0 ;;
         --install) command_name="install" ;;
@@ -533,6 +700,7 @@ case "$command_name" in
     menu) cmd_menu ;;
     move-old-config) cmd_move_old_config ;;
     fetch) cmd_fetch "$force" ;;
+    first-setup) cmd_first_setup ;;
     install) cmd_install ;;
     install-completions) cmd_install_completions ;;
     list) cmd_list ;;
