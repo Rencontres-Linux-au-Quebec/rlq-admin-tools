@@ -125,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.67.20261229.131648"
+readonly SCRIPT_VERSION="1.68.20261230.132811"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -138,7 +138,14 @@ readonly CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
 ETC_DEFAULT="${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}"
 SYSTEMD_DIR="${NGINX_TOOLS_SYSTEMD_DIR:-/etc/systemd/system}"
 
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide collect-all-advise "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_CYAN=$'\x1b[1;36m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_YELLOW=""; C_CYAN=""; C_RESET=""
@@ -429,6 +436,7 @@ aide() {
 --anonymize                  pseudonymes dans les rapports : adresses IP, courriels et noms (défaut) @@ pseudonyms in the reports: IP addresses, e-mails and names (default)
 --attack-report              rapport des attaques avec recommandations dans chaque invité (défaut) @@ attack report with recommendations in every guest (default)
 --changelog                  journal des modifications de ce programme @@ change log of this program
+--color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR) @@ colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)
 -c, --config FILE            ce fichier de configuration SEUL @@ this configuration file ONLY
 --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte @@ rewrites the configuration file from the NEW default configuration, keeping its values, then exits
 --days N                     fenêtre d'analyse en jours, de 1 à 366 (défaut 2) @@ analysis window in days, 1 to 366 (default 2)
@@ -2181,6 +2189,8 @@ while [[ $# -gt 0 ]]; do
         --changelog) DO_CHANGELOG=1; shift ;;
         --report-err) shift ;;                      # read before (apps/_rapport.sh)
         --menu) shift ;;                            # read before (apps/_menu.sh)
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         -c|--config) shift 2 ;;

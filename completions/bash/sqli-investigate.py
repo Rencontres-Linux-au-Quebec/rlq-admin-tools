@@ -7,11 +7,11 @@ _rlq_sqli_investigate_py() {
         --config|--odoo-log)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --access-log|--fail2ban-log|--jail|--lang|--output|--theme|--top)
+        --access-log|--color|--fail2ban-log|--jail|--lang|--output|--theme|--top)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--access-log --anonymize --changelog --config --config-merge --fail2ban-log --jail --lang --menu --no-lookup --odoo-log --output --report-err --theme --top --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--access-log --anonymize --changelog --color --config --config-merge --fail2ban-log --jail --lang --menu --no-lookup --odoo-log --output --report-err --theme --top --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

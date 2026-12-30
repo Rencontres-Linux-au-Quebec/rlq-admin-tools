@@ -2,6 +2,7 @@
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history yunohost-check
 060b330c6d06ff81
+098a6e6218d7ea9e
 0a44bd56dae0fe5f
 1f5987c6b4c0ed8f
 23b16b16c58190d0
@@ -13,6 +14,7 @@
 597fac5a29f08160
 5d0c6763df877607
 64f9ad5ccebf46c0
+71c690c55f0e584f
 7663eaf671a94f7a
 817c87198cde3afb
 8c12604fd248b754
@@ -22,6 +24,7 @@ a08c197af4b6555e
 a093d00a5b877c07
 a127a55981e46435
 b6463a020b3b22e6
+ba8850509bae59cf
 c23a16c1b25f44f6
 c2701af5e80748e1
 c52b55f3bac5298f

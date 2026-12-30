@@ -10,6 +10,8 @@
 # --anonymize : anonymiser ce que le programme affiche (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
 # (la même clé dans app-default.conf vaut pour tous les programmes ; pour cron : --anonymize ou NGINX_TOOLS_ANONYMIZE=1).
 #ANONYMIZE=no
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --csv : écrire aussi chaque échantillon dans ce fichier CSV (tableur)
 #CSV=
 # --duration : durée de la mesure : 90 (secondes), 10m, 4h, 1h30m... (des heures pour voir les pointes de la journée : sauvegardes, heures chargées)

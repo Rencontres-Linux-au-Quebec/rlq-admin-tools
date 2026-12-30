@@ -7,11 +7,11 @@ _rlq_linux_scores_py() {
         --config|--html|--input)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --days|--lang|--outage-margin|--output|--theme|--year)
+        --color|--days|--lang|--outage-margin|--output|--theme|--year)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --config --config-merge --days --html --input --lang --menu --no-color --no-install --no-lynis --outage-margin --output --report-err --theme --verbose --version --year -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --days --html --input --lang --menu --no-color --no-install --no-lynis --outage-margin --output --report-err --theme --verbose --version --year -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

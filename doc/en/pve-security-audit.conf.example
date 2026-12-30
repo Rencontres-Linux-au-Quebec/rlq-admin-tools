@@ -40,6 +40,8 @@
 APT_REFRESH=yes
 CACHE_DIR=/var/cache/pve-security-audit
 CACHE_TTL_HOURS=6
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 CVE_DATES=yes
 CVE_DATES_MAX=300
 DEBSECAN_INSTALL=yes

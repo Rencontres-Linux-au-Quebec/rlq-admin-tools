@@ -10,6 +10,8 @@
 # --- Options (ordre alphabétique / alphabetical order) ---
 # --apply : envoyer pour vrai les bannissements et les levées aux invités (no : rapport seulement)
 #APPLY=no
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --exclude : invités jamais lus ni modifiés, par numéro : 120,430
 #EXCLUDE=
 # --guests : les conteneurs et VM, par numéro (101,105,433) ou all (tous les invités en marche, modèles exclus)

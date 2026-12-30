@@ -2,6 +2,7 @@
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history linux-scores
 08f80a70761d0f81
+098a6e6218d7ea9e
 0b35579eb9e796df
 0d2d3e71dd16fc0b
 0f2ef450940c9a3d
@@ -22,6 +23,7 @@
 56dd71f4e299a333
 5bd5573d5ed3ea10
 70cc8929db35dd05
+71c690c55f0e584f
 7723c8a0e7116ce6
 7efb80db6961f433
 8067c670069a636d
@@ -39,6 +41,7 @@ a9f2f14239c0d66f
 aae19199a6cdcf9f
 b0a9dd63bdeb258c
 b7de059255bf22db
+ba8850509bae59cf
 c0e5725269286bbd
 c19fd4b7236b035a
 c445f4fb55a5fa82

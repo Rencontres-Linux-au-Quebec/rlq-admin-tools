@@ -14,6 +14,8 @@
 #APP=
 # --by-hour: report problems per hour and per day (instead of the default report)
 #BY_HOUR=no
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --days (défaut : 7)
 #DAYS=7
 # --errors-only

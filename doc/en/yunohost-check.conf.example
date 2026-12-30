@@ -7,6 +7,8 @@
 
 # Failure if the certificate expires in less than N days (external mode)
 #CERT_ALERT_DAYS=14
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # HTTP codes accepted as "alive" (space-separated list)
 #EXPECT_CODES=200 204 301 302 303 307 308 401 403
 # Language of the messages (--lang): fr or en (default: from LC_ALL / LC_MESSAGES / LANG)

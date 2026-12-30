@@ -7,11 +7,11 @@ _rlq_host_perf_audit_py() {
         --config|--csv|--export-ai)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --duration|--guest-command|--guests|--interval|--io-latency|--lang|--repo-odoo-dir|--sync-git|--sync-source|--theme|--top)
+        --color|--duration|--guest-command|--guests|--interval|--io-latency|--lang|--repo-odoo-dir|--sync-git|--sync-source|--theme|--top)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --apply --changelog --config --config-merge --csv --duration --export-ai --guest-command --guest-run --guest-sync --guests --health --inside --install-timer --interval --io-latency --lang --menu --no-collect --no-guests --notify --repo-init --repo-odoo-dir --report-err --sync-git --sync-source --theme --top --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --apply --changelog --color --config --config-merge --csv --duration --export-ai --guest-command --guest-run --guest-sync --guests --health --inside --install-timer --interval --io-latency --lang --menu --no-collect --no-guests --notify --repo-init --repo-odoo-dir --report-err --sync-git --sync-source --theme --top --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

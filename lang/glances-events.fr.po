@@ -10,6 +10,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
 msgid "\nInterrupted (Ctrl-C)."
 msgstr "\nInterrompu (Ctrl-C)."
 
@@ -25,8 +28,8 @@ msgstr "CRITICAL"
 msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
 msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
 
-msgid "Configuration file to read ALONE (otherwise: /etc/default/glances-events.conf, then the personal file .glances-events.conf; keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)"
-msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/glances-events.conf, puis le fichier personnel .glances-events.conf ; clés DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)"
+msgid "Configuration file to read ALONE (otherwise: /etc/default/glances-events.conf, then the personal file .glances-events.conf; keys COLOR, DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/glances-events.conf, puis le fichier personnel .glances-events.conf ; clés COLOR, DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)"
 
 msgid "Days of history kept by --record (31 to 3660, default: 183); key KEEP_DAYS"
 msgstr "Jours d'historique gardés par --record (31 à 3660, défaut : 183) ; clé KEEP_DAYS"

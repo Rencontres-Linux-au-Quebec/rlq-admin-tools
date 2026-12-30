@@ -28,7 +28,7 @@ import subprocess
 import sys
 import termios
 
-__version__ = "1.7.20261205.211747"
+__version__ = "1.8.20261230.132811"
 DOSSIER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUPPLEMENTAIRES = ("_listes", "_profile", "_rapport", "_bbb", "_reseau", "_cache_ip", "_odoo_db")
 # Programs whose output contains that of another program (displayed as is): their catalogue is completed with the other's.
@@ -120,8 +120,16 @@ def lancer(commande, tr, langue, anonymiser=False):
         fermer.append(enfants[-1])
     if identiques:
         enfants.append(enfants[0])
+    couleur = {}
+    try:                                                   # 1.x: the command writes in our pipe, not in the real output: it receives the choice made for the real one (apps/_color.py)
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(DOSSIER, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        couleur = {module.ENV_VARIABLE: module.for_child(os.path.splitext(os.path.basename(commande[1]))[0], commande[2:], enfants[0])}
+    except Exception:
+        pass
     signal.signal(signal.SIGINT, lambda *_: None)          # Ctrl-C also goes to the command (same group): it is the command that decides. A HANDLER (and not SIG_IGN, inherited at exec): the command keeps the normal Ctrl-C behavior
-    proc = subprocess.Popen(commande, stdout=enfants[0], stderr=enfants[1], close_fds=True, env=dict(os.environ, NGINX_TOOLS_I18N="1", NGINX_TOOLS_I18N_LANGUE=langue, **({"NGINX_TOOLS_ANON_ACTIF": "1"} if anonymiser else {})))
+    proc = subprocess.Popen(commande, stdout=enfants[0], stderr=enfants[1], close_fds=True, env=dict(os.environ, NGINX_TOOLS_I18N="1", NGINX_TOOLS_I18N_LANGUE=langue, **couleur, **({"NGINX_TOOLS_ANON_ACTIF": "1"} if anonymiser else {})))
     for fd in fermer:
         os.close(fd)
 

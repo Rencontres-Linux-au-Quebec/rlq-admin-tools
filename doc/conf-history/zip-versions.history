@@ -1,6 +1,7 @@
 # Comment lines of every shipped version of the template zip-versions.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history zip-versions
+098a6e6218d7ea9e
 0ae67edf7987c01e
 0b5a25e51485c45e
 0cd8f844817a30db
@@ -18,6 +19,7 @@
 5916f8f7e482f6ee
 5dbc7fc3b894b452
 635670487432dc2c
+71c690c55f0e584f
 724026452c9572e7
 7768dafb615f10e9
 7bb4d085e61f7f2a
@@ -32,6 +34,7 @@
 a08c197af4b6555e
 a7d6855d831b84f0
 a9353df8e3cb450d
+ba8850509bae59cf
 c19fd4b7236b035a
 c429ce0bf95129af
 cb7359894794f532

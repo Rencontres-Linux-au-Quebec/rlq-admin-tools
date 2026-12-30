@@ -7,11 +7,11 @@ _rlq_zip_versions_py() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --installed|--lang|--nginx-dir|--theme)
+        --color|--installed|--lang|--nginx-dir|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --config --config-merge --installed --lang --menu --nginx-dir --report-err --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --installed --lang --menu --nginx-dir --report-err --theme --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

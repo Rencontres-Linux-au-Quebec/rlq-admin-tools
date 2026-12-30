@@ -8,6 +8,8 @@
 # --- Options (ordre alphabétique) ---
 # --access-log : journaux d'accès nginx, glob (fichiers courants et rotations, .gz inclus)
 #ACCESS_LOG=/var/log/nginx/*-access.log*
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --fail2ban-log : journal de fail2ban, glob (rotations incluses)
 #FAIL2BAN_LOG=/var/log/fail2ban.log*
 # --jail : prison fail2ban dont les bannissements sont relus et comparés aux réponses données ensuite

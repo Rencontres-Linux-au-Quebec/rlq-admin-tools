@@ -4,6 +4,7 @@ _arguments -s \
   '--advise[Add recommendations from the problems found (checks and commands to run)]' \
   '--app[applications to report (odoo, bbb, yunohost) instead of detecting them]:NAME(,NAME:' \
   '--changelog[Show the changelog of this program]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[this configuration file ONLY]:file:_files' \
   '--config-merge[Merge the configuration file with the new default model, then exit]' \
   '--days[Number of days (1 to 366, default - 30)]:N:' \

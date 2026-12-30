@@ -14,6 +14,8 @@
 #APP=
 # --by-hour : rapport des problèmes par heure et par jour (au lieu du rapport par défaut)
 #BY_HOUR=no
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --days (défaut : 7)
 #DAYS=7
 # --errors-only

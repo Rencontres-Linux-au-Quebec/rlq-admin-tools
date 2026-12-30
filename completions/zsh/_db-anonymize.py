@@ -4,6 +4,7 @@ _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Show the change log]' \
   '--clear-messages[Empty the text of all the messages and e-mails (discussions, history of the records)]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '--columns[Rules for the columns of your own modules - TABLE.COLUMN -KIND, separated by commas; kinds - clear, email, keep, name, phone, text]:LIST:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/db-anonymize.conf, then ~/.db-anonymize.conf)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the new default configuration, keeping the values set (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \

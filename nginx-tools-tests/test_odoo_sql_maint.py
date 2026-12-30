@@ -239,7 +239,7 @@ class AvecPostgreSQL(unittest.TestCase):
 
 class Template(unittest.TestCase):
     """1.18: the template: header first, every key as a comment, one language per file; the file made at the first run is this template."""
-    KEYS = ["DIALOG_BIN", "EXPORT_DIR", "LOG_FILE", "PG_DATABASE", "PG_HOST", "PG_PORT", "PG_USER", "PROD_PATTERN", "UI_LANG"]
+    KEYS = ["COLOR", "DIALOG_BIN", "EXPORT_DIR", "LOG_FILE", "PG_DATABASE", "PG_HOST", "PG_PORT", "PG_USER", "PROD_PATTERN", "UI_LANG"]
 
     def test_every_key_is_a_comment(self):
         root = os.path.dirname(os.path.abspath(PROG))

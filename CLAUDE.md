@@ -50,7 +50,7 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 - Affichées en couleur dans l'aide, sauf si la sortie est redirigée.
 - Chaque nouvelle option est insérée au bon rang alphabétique dans l'aide.
 - Dans le même commit qu'une nouvelle option ou une nouvelle clé : les modèles `doc/fr/PROGRAMME.conf.example` et `doc/en/PROGRAMME.conf.example` (clé au rang alphabétique, option dans la liste des options), l'historique (`python3 apps/_config.py --history PROGRAMME`), les complétions (`python3 completions/make-completions.py`) et les traductions (`lang/PROGRAMME.en.po`). Sinon `test_config_defaut`, `test_cles_modeles`, `test_config_commune`, `test_completions` et `test_i18n` échouent (incidents des 2026-12-16 et 2026-12-17).
-- Options communes : chaque programme d'administration a ces dix options, avec le même sens partout (liste détaillée dans `doc/fr/00-overview.md`, section « Options communes ») : `--changelog`, `-c, --config FICHIER`, `--config-merge`, `-h, --help`, `--lang LANG`, `--menu`, `--report-err`, `--theme N`, `-v, --verbose`, `--version`. Composants partagés : `apps/_theme.py` et `apps/_theme.sh` (`--theme`), `apps/_menu.py` et `apps/_menu.sh` (`--menu`), `apps/_rapport.py` et `apps/_rapport.sh` (`--report-err`), `apps/_verbose.py` (`--verbose` des programmes Python), `apps/_config.py` (`--config-merge`). Un nouveau programme les a dès sa première version ; le test `OptionsCommunes` de `test_conventions.py` le vérifie. Exception : le lanceur de tests `nginx-tools-tests/run-all.sh`.
+- Options communes : chaque programme d'administration a ces onze options, avec le même sens partout (liste détaillée dans `doc/fr/00-overview.md`, section « Options communes ») : `--changelog`, `--color WHEN`, `-c, --config FICHIER`, `--config-merge`, `-h, --help`, `--lang LANG`, `--menu`, `--report-err`, `--theme N`, `-v, --verbose`, `--version`. Composants partagés : `apps/_color.py` et `apps/_color.sh` (`--color` : toute décision « couleur ou non » passe par eux, jamais par un test direct du terminal), `apps/_theme.py` et `apps/_theme.sh` (`--theme`), `apps/_menu.py` et `apps/_menu.sh` (`--menu`), `apps/_rapport.py` et `apps/_rapport.sh` (`--report-err`), `apps/_verbose.py` (`--verbose` des programmes Python), `apps/_config.py` (`--config-merge`). Un nouveau programme les a dès sa première version ; le test `OptionsCommunes` de `test_conventions.py` le vérifie. Exception : le lanceur de tests `nginx-tools-tests/run-all.sh`.
 
 ## 6 bis. Logiciels manquants
 
@@ -62,7 +62,7 @@ Les programmes existants qui contiennent de tels caractères seront corrigés au
 ## 7. Options --version et --changelog
 
 - `--version` affiche le nom du programme et sa version, lue depuis la variable de version.
-- `--changelog` affiche uniquement la section du programme dans CHANGELOG.md, avec les numéros de version en couleur. Les couleurs sont désactivées si la sortie est redirigée. L'interruption d'un tube (`| head`) est gérée sans message d'erreur.
+- `--changelog` affiche uniquement la section du programme dans CHANGELOG.md, avec les numéros de version en couleur. Les couleurs sont désactivées si la sortie est redirigée, sauf avec `--color always`. L'interruption d'un tube (`| head`) est gérée sans message d'erreur.
 
 ## 8. CHANGELOG.md
 

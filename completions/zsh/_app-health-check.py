@@ -6,6 +6,7 @@ _arguments -s \
   '--changelog[Show the change log (version numbers in color on a terminal)]' \
   '--changes[Add to the report what changed since the previous run (new failures, resolved checks); every run is saved]' \
   '--check-email-dns[Check the alert e-mail - SMTP relay, MX, SPF, DMARC, DKIM (records to add)]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[This configuration file ALONE (default - /etc/default/app-health-check.conf, then ~/.app-health-check.conf; command-line options in the file - APP, LANGUAGE, TARGET, VERBOSE)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--create-config[Create the configuration file by detecting the values on this server (default - /etc/default/app-health-check.conf)]:file:_files' \

@@ -38,7 +38,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.8.20261223.091918"
+readonly SCRIPT_VERSION="1.9.20261230.132811"
 readonly SCRIPT_NAME="admin-menu"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -46,7 +46,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 readonly CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
 
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide admin-menu "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_RED=$'\x1b[1;31m'; C_GREEN=$'\x1b[1;32m'; C_YELLOW=$'\x1b[1;33m'; C_CYAN=$'\x1b[1;36m'; C_RESET=$'\x1b[0m'
 else
     C_RED=""; C_GREEN=""; C_YELLOW=""; C_CYAN=""; C_RESET=""
@@ -115,6 +122,7 @@ aide() {
     echo
     printf '%s\n' "$(t "Options (par ordre alphabétique) :" "Options (sorted alphabetically):")"
     opt "--changelog" "$(t "journal des modifications de ce programme" "change log of this program")"
+    opt "--color WHEN" "$(t "couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)" "colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)")"
     opt "-c, --config FILE" "$(t "ce fichier de configuration SEUL (défaut : /etc/default/admin-menu.conf, puis ~/.admin-menu.conf)" \
         "this configuration file ONLY (default: /etc/default/admin-menu.conf, then ~/.admin-menu.conf)")"
     opt "--config-merge" "$(t "réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte" \
@@ -401,6 +409,8 @@ while [[ $# -gt 0 ]]; do
         --lang=*) shift ;;
         --list) DO_LIST=1; shift ;;
         --report-err) shift ;;                          # read before (apps/_rapport.sh)
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         -v|--verbose) VERBOSE=1; shift ;;

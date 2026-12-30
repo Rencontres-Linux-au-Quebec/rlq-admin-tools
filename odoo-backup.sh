@@ -23,6 +23,7 @@
 # Options (par ordre alphabétique) :
 #   --anonymize                  anonymise ce qui est affiché (adresses IP, courriels, identifiants, jetons) par des pseudonymes stables ; clé ANONYMIZE
 #   --changelog                  affiche le journal des modifications
+#   --color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
 #   -c, --config FILE            ce fichier de configuration SEUL (défaut : /etc/default/odoo-backup.conf, puis
 #                                ~/.odoo-backup.conf s'il existe ; la ligne de commande est prioritaire)
 #   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
@@ -75,7 +76,7 @@ export PATH
 # 1.44: a systemd service (timer) starts without HOME; under "set -u" the first use of $HOME stopped the program or one of its functions.
 if [[ -z "${HOME:-}" ]]; then HOME=$(getent passwd "$EUID" 2>/dev/null | cut -d: -f6) || true; export HOME="${HOME:-/root}"; fi
 
-readonly SCRIPT_VERSION="1.44.20261222.200226"
+readonly SCRIPT_VERSION="1.45.20261230.132811"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -97,7 +98,14 @@ declare -F run_interruptible >/dev/null || run_interruptible() { "$@"; }     # w
 readonly STATE_DIR="${ODOO_BACKUP_STATE_DIR:-/var/lib/odoo-backup}"
 readonly SYSTEMD_DIR="${ODOO_BACKUP_SYSTEMD_DIR:-/etc/systemd/system}"
 
-if [[ -t 1 || -n "${REPORT_ERR_COULEUR:-}" ]]; then C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide odoo-backup "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then C_RED=$'\x1b[1;31m'; C_YELLOW=$'\x1b[1;33m'; C_GREEN=$'\x1b[1;32m'; C_RESET=$'\x1b[0m'
 else C_RED=""; C_YELLOW=""; C_GREEN=""; C_RESET=""; fi
 # Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
 if [[ -r "$SCRIPT_DIR/apps/_theme.sh" ]]; then
@@ -167,7 +175,7 @@ while [[ $# -gt 0 ]]; do
                 echo "Changelog introuvable : $CHANGELOG_FILE" >&2
                 exit 1
             fi
-            if [[ -t 1 ]]; then
+            if (( COLOR_ON )); then
                 # Numeros de version en cyan gras ; SIGPIPE (ex. "| head") laisse terminer proprement par defaut.
                 changelog_section | sed -E $'s/([0-9]+\\.[0-9]+\\.[0-9]{8}\\.[0-9]{6})/\\x1b[1;36m\\1\\x1b[0m/' || true  # lecteur ferme plus tot (| head) : SIGPIPE attendu
             else
@@ -177,6 +185,8 @@ while [[ $# -gt 0 ]]; do
             ;;
         -h|--help) sed -n '/^# Usage :/,/^# =/p' "$SCRIPT_PATH" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
         --report-err) shift ;;                 # handled before (apps/_rapport.sh); accepted here with --help, --version...
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         *) echo "Argument inconnu: $1 (voir --help)" >&2; exit 1 ;;

@@ -1,6 +1,7 @@
 # Comment lines of every shipped version of the template pve-dashboard.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history pve-dashboard
+098a6e6218d7ea9e
 0a4c7adf6a5d3d95
 0df2da9738251981
 102cf90d624bcb2a
@@ -16,6 +17,7 @@
 5d10db21397fa7db
 653b570ab78728ec
 6a394a267bc4dbf3
+71c690c55f0e584f
 7249b3afc91f3423
 7e711d8fb9723a15
 817c87198cde3afb
@@ -28,6 +30,7 @@ a7d6855d831b84f0
 a7dbf5b208fcb61c
 a8e08abcd29bef41
 b3ef3fc584e1c819
+ba8850509bae59cf
 c0dd96e5ff995472
 cde25033db244475
 e124c8db66096cbc

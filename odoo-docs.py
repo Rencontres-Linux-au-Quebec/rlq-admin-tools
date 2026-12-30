@@ -25,7 +25,7 @@ import stat
 import sys
 import xmlrpc.client
 
-__version__ = "1.16.20261209.065633"
+__version__ = "1.17.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -54,6 +54,31 @@ def _start():
 I18N = _start()
 if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator (no effect when the display language is the source language)
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("odoo-docs", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 
 
 def eprint(*args):
@@ -302,7 +327,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -423,6 +448,8 @@ def main():
         description="Publishes the suite's documentation (doc/en, doc/fr) into Odoo: wiki of the document_page module (OCA) or website pages.")
     parser.add_argument("--api-url", default=None, metavar="URL", help="Odoo address (e.g. https://erp.example.org); URL key of the configuration file")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--check", action="store_true",
                         help="Validate only: connection, module installed and WORKING (real test: create, read back and delete a temporary page), publishes nothing")
     parser.add_argument("-c", "--config", metavar="FILE",

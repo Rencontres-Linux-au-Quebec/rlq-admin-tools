@@ -17,6 +17,10 @@
 # NGINX_TOOLS_ANONYMIZE=0 l'empêche. Le sel secret (jamais affiché) est dans /etc/default/nginx-tools-anon.salt ou ~/.nginx-tools-anon.salt (droits 600) : le supprimer change tous les pseudonymes.
 # Filtre à la main : commande | apps/_anonymiser.py ; pseudonyme d'une valeur connue : apps/_anonymiser.py --pseudonyme 203.0.113.9
 #ANONYMIZE=no
+# Colors of every program (--color WHEN): auto = on a terminal only (default); always = also in a pipe started from a terminal
+# (glances-events.py | less -R); never = none. With always, a file, cron, a service, an e-mail and an output read by another program stay
+# without color: only the option --color always writes the codes there. NO_COLOR (environment variable) wins over this key.
+#COLOR=auto
 # Nombre entier ; 0 = aucun. 1 ou plus : active VERBOSE (sauf si VERBOSE est écrit dans un fichier) et exporte le niveau dans la variable
 # NGINX_TOOLS_DEBUG_LEVEL, que les programmes lancés par d'autres reçoivent.
 #DEBUG_LEVEL=0

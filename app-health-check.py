@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.54.20261229.224123"
+__version__ = "2.55.20261230.132811"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -88,6 +88,31 @@ def _start():
 
 
 I18N = _start()
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("app-health-check", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 LANGUAGE = I18N.langue if I18N else "fr"
 
 
@@ -1013,7 +1038,7 @@ MAIL_SESSION_LABEL = "Outgoing e-mail: limit of messages per SMTP session"
 
 def _rouge_erreur(texte):
     """Startup error in bold red on a terminal (not when the output is redirected, nor with NO_COLOR)."""
-    if os.environ.get("NO_COLOR") or not sys.stderr.isatty():
+    if not colors_wanted(sys.stderr):
         return texte
     return f"\x1b[1;31m{texte}\x1b[0m"
 
@@ -1133,7 +1158,7 @@ def color(text, tty=None):
     terminal (never in a report sent by e-mail, a redirected output or one read by another program), and
     never with NO_COLOR or TERM=dumb."""
     if tty is None:
-        tty = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+        tty = colors_wanted()
     if not tty:
         return text
     text = re.sub(r"\[(OK *|SKIP|ATTN|FAIL|ERR[A-ZÉ]*)\]",
@@ -1660,7 +1685,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {path}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -1714,6 +1739,8 @@ def main():
                              "(default: /etc/default/app-health-check.conf)")
     parser.add_argument("--changelog", action="store_true",
                         help="Show the change log (version numbers in color on a terminal)")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--changes", action="store_true",
                         help="Add to the report what changed since the previous run (new failures, resolved checks); every run is saved")
     parser.add_argument("--json", action="store_true",

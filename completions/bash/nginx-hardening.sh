@@ -7,11 +7,11 @@ _rlq_nginx_hardening_sh() {
         --config|--disable-uri|--enable-uri|--odoo-conf)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --app|--backup|--cdn|--cron-threads|--lang|--log-retention-months|--mail-from|--mail-host|--mail-port|--mail-security|--mail-to|--mail-user|--odoo-conf-paths|--odoo-gevent-port|--odoo-http-port|--odoo-service|--rename-from|--rename-to|--theme|--timezone|--workers)
+        --app|--backup|--cdn|--color|--cron-threads|--lang|--log-retention-months|--mail-from|--mail-host|--mail-port|--mail-security|--mail-to|--mail-user|--odoo-conf-paths|--odoo-gevent-port|--odoo-http-port|--odoo-service|--rename-from|--rename-to|--theme|--timezone|--workers)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --app --backup --badrequests-gate --cdn --changelog --check --config --config-merge --cron-threads --disable-ipv6 --disable-nfs --disable-uri --dns-refresh --enable-ipv6 --enable-nfs --enable-uri --ipv6-accept --ipv6-drop --lang --log-retention-months --mail-from --mail-host --mail-port --mail-security --mail-setup --mail-to --mail-user --menu --odoo-conf --odoo-conf-paths --odoo-gevent-port --odoo-http-port --odoo-list-db-off --odoo-preload-statics --odoo-service --odoo-trim-addons-path --rename-from --rename-to --report-err --revert-base --rollback --test-rules --theme --timezone --update --verbose --version --workers --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --app --backup --badrequests-gate --cdn --changelog --check --color --config --config-merge --cron-threads --disable-ipv6 --disable-nfs --disable-uri --dns-refresh --enable-ipv6 --enable-nfs --enable-uri --ipv6-accept --ipv6-drop --lang --log-retention-months --mail-from --mail-host --mail-port --mail-security --mail-setup --mail-to --mail-user --menu --odoo-conf --odoo-conf-paths --odoo-gevent-port --odoo-http-port --odoo-list-db-off --odoo-preload-statics --odoo-service --odoo-trim-addons-path --rename-from --rename-to --report-err --revert-base --rollback --test-rules --theme --timezone --update --verbose --version --workers --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

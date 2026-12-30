@@ -4,6 +4,7 @@ _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--batch[Size of a resend batch (choice « l » of the menu - the N oldest; default 10); with --resend --yes - resends only the N oldest]:N:' \
   '--changelog[Show the change log]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[This configuration file ALONE (default - /nonexistent-completions/odoo-mail-retry.conf, then ~/.odoo-mail-retry.conf; keys BATCH, DAYS, DB, DETAILS, LANGUAGE, NO_PROMPT)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--days[E-mails of the last N days (default - 30)]:N:' \

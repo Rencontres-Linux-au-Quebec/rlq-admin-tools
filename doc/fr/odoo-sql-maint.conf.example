@@ -3,6 +3,8 @@
 # Aucun mot de passe ici : utiliser ~/.pgpass (chmod 600). Utile seulement sur un serveur qui a une base d'Odoo.
 
 # --- Réglages (ordre alphabétique) ---
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # Programme du menu
 #DIALOG_BIN=dialog
 # Dossier des exports de --export-drop-table (créé avec les droits 700)

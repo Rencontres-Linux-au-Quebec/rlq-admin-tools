@@ -5,6 +5,7 @@ _arguments -s \
   '--apply[Send the bans and the lifts to the guests, after a question; without it, report only; key APPLY]' \
   '--changelog[Show the change log]' \
   '--check[Report only, write nothing, even with APPLY=yes in the configuration (default behaviour)]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-ban-sync.conf, then the personal file .pve-ban-sync.conf; keys APPLY, EXCLUDE, GUESTS, LANGUAGE, MAX_BANS, MIN_SCORE, PROGRAM, TEAM_DAYS,]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--exclude[Guests never read nor changed, by number - 120,430; key EXCLUDE]:IDS:' \

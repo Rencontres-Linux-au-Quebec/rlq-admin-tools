@@ -12,6 +12,8 @@
 #ANONYMIZE=no
 # Clé API : Odoo -> Préférences -> Sécurité du compte -> Nouvelle clé API (ou variable d'environnement ODOO_API_KEY)
 #API_KEY=
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --db : base de données d'Odoo
 #DB=
 # --docs-dir : dossier des sources de la documentation (défaut : docs/ à côté du programme)

@@ -8,6 +8,7 @@ _arguments -s \
   '--ban-odoo-user[Ban an Odoo account after its investigation - account archived (no more login, sessions ended), IP addresses used by no other account banned at the firewall; with confirmation (--yes - without)]:LOGIN:' \
   '--ban-recommended[Ban the IPs recommended by the last pass, ONE BY ONE on a terminal, each with its own investigation (no --yes, no bulk)]' \
   '--changelog[Show the changelog]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/web-monitor.conf, then the personal file .web-monitor.conf; UPPERCASE options - APP, DAYS, DETAILS, INTERVAL_HOURS, LANGUAGE, NO_PAGER, NO_PR]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--csv[With --list-users - also write every value, never cut, in a CSV file (« ; » separator, decimal comma in French - Excel opens it directly; - = standard output)]:file:_files' \

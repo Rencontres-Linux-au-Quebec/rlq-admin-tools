@@ -3,6 +3,7 @@
 _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Show the change log]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/zip-versions.conf, then the personal file .zip-versions.conf; options in UPPERCASE - INSTALLED, LANGUAGE, NGINX_DIR)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--installed[Also compare with the installation - programs of DIR (default - /root/scripts), configuration of --nginx-dir]:DIR:' \

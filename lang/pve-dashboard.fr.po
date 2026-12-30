@@ -22,6 +22,9 @@ msgstr "ATTAQUES/h"
 msgid "BANS/h"
 msgstr "BANNIES/h"
 
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
 msgid "DASHBOARD OF {name}"
 msgstr "TABLEAU DE BORD DE {name}"
 
@@ -151,8 +154,8 @@ msgstr "{name} n'est pas en marche"
 msgid "Live dashboard of the Proxmox host and of its LXC containers and VMs: figures of Proxmox, health, errors, attacks and bans of the last hour, updates to run, refreshed every minute. Read-only."
 msgstr "Tableau de bord en direct de l'hôte Proxmox et de ses conteneurs LXC et VM : mesures de Proxmox, santé, erreurs, attaques et bannissements de la dernière heure, mises à jour à lancer, relus chaque minute. Lecture seule."
 
-msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-dashboard.conf, then the personal file .pve-dashboard.conf; keys EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)"
-msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-dashboard.conf, puis le fichier personnel .pve-dashboard.conf ; clés EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)"
+msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-dashboard.conf, then the personal file .pve-dashboard.conf; keys COLOR, EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-dashboard.conf, puis le fichier personnel .pve-dashboard.conf ; clés COLOR, EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)"
 
 msgid "Guests not shown, by number: 120,430; key EXCLUDE"
 msgstr "Invités non affichés, par numéro : 120,430 ; clé EXCLUDE"

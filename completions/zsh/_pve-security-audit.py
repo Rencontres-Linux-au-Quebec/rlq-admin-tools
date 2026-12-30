@@ -6,6 +6,7 @@ _arguments -s \
   '--bbb-update[Mise à jour complète de BigBlueButton dune VM (--only VMID)  - sauvegarde (bases Docker, fichiers compose, /etc/bigbluebutton et /etc/nginx), puis bbb-install.sh avec les valeurs BBB_* de la configura]' \
   '--changelog[Affiche la section du journal des versions de ce programme, puis quitte / Show this programs section of the change log, then exit]' \
   '--clean[Propose de libérer de lespace disque sur les conteneurs et VM en marche (ou --only VMID), sans faire laudit  - cache APT, dépendances inutilisées, cache de construction Docker, copies de la base Trivy]' \
+  '--color[Couleurs  - auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-defaul]:WHEN:' \
   '(-c --config)'{-c,--config}'[Fichier de configuration unique à lire (remplace les deux fichiers de la règle) / Single configuration file to read (replaces the two standard files)]:file:_files' \
   '--config-merge[Réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte / Rewrites the configuration file from the NEW d]' \
   '--docker-purge[Efface les images de retour arrière (pve-audit-rollback/*) des anciennes versions de chaque projet Docker Compose et garde les N plus récentes (N >= 1) ; les sauvegardes des bases et des fichiers comp]:N:' \

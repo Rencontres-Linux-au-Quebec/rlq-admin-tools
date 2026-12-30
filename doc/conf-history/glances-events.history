@@ -2,6 +2,7 @@
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history glances-events
 0618d43d46a74d73
+098a6e6218d7ea9e
 0df2da9738251981
 0eb4bad1a03d4f6b
 14d9649cd0eeb67f
@@ -15,6 +16,7 @@
 5d10db21397fa7db
 5f9c1a3b40e84234
 6a394a267bc4dbf3
+71c690c55f0e584f
 7559877f873d1964
 817c87198cde3afb
 81ed9b342d4342df
@@ -28,6 +30,7 @@ a08c197af4b6555e
 a7d6855d831b84f0
 a8e08abcd29bef41
 ae01b805a9a05242
+ba8850509bae59cf
 cf56c84cd4b0bec2
 e46e7a59e7a57899
 e8c7a394f89fdfd9

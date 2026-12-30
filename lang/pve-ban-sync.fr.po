@@ -10,6 +10,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
 msgid "Shares the banned addresses between the LXC containers and VMs of the Proxmox host: a ban decided on one server (score of nginx-log-audit.sh) is applied on the others with its expiry, a lift made by hand is applied everywhere. Report only by default."
 msgstr "Partage les adresses bannies entre les conteneurs LXC et les VM de l'hôte Proxmox : un bannissement décidé sur un serveur (score de nginx-log-audit.sh) est appliqué sur les autres avec son échéance, une levée faite à la main est appliquée partout. Rapport seulement par défaut."
 

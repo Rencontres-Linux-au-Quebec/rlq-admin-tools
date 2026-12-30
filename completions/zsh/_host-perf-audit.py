@@ -4,6 +4,7 @@ _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--apply[After the report, apply the SAFE settings one by one with confirmation (ZFS compression / atime / recordsize of a dataset, ARC maximum, vm.swappiness); --yes - without questions]' \
   '--changelog[Show the change log]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/host-perf-audit.conf, then the personal file .host-perf-audit.conf; UPPERCASE options - CSV, DURATION, EXPORT_AI, GUEST_COMMAND, GUESTS, INSI]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--csv[Also write every sample to this CSV file (one line per interval - CPU, waits, memory, ARC, each disk)]:file:_files' \

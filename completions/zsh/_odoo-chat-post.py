@@ -7,6 +7,7 @@ _arguments -s \
   '--bot-login[With --create-bot - login of the bot account (default - tux-bot)]:LOGIN:' \
   '--catalog[Catalog of channels and threads (JSON) (default - doc/odoo-chat-post.catalogue.json)]:file:_files' \
   '--changelog[Show the change log]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/odoo-chat-post.conf, then the personal file .odoo-chat-post.conf; UPPERCASE options - API_KEY, DB, EVENTS, GROUP, LANGUAGE, LOGIN, MEMBERS, N]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--create[Creates the missing channels and threads, with their first message (never modifies an existing channel)]' \

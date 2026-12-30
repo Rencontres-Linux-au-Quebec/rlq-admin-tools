@@ -7,11 +7,11 @@ _rlq_pve_ban_sync_py() {
         --config|--program)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --exclude|--guests|--history|--lang|--max-bans|--min-score|--team-days|--team-from|--theme)
+        --color|--exclude|--guests|--history|--lang|--max-bans|--min-score|--team-days|--team-from|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --apply --changelog --check --config --config-merge --exclude --guests --history --install-timer --lang --list --max-bans --menu --min-score --program --report-err --team-days --team-from --theme --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --apply --changelog --check --color --config --config-merge --exclude --guests --history --install-timer --lang --list --max-bans --menu --min-score --program --report-err --team-days --team-from --theme --uninstall-timer --verbose --version --yes -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

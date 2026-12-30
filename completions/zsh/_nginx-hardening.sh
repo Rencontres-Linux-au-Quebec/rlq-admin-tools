@@ -8,6 +8,7 @@ _arguments -s \
   '--cdn[CDN in front of the sites - none (default), cloudflare (CF-Connecting-IP) or akamai (True-Client-IP, ranges in nginx/cdn/akamai-ips.txt)]:NAME:' \
   '--changelog[show the change log]' \
   '--check[check only (default behaviour)]' \
+  '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[configuration file to read ALONE (default - /etc/default/nginx-hardening.conf then ~/.nginx-hardening.conf)]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--cron-threads[cron threads of Odoo (max_cron_threads) for the memory-limit suggestion of step 6 (default - odoo.conf or run.sh, otherwise 2)]:N:' \

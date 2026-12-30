@@ -4,6 +4,7 @@ _arguments -s \
   '--anonymize[pseudonymes dans les rapports  - adresses IP, courriels et noms (défaut)]' \
   '--attack-report[rapport des attaques avec recommandations dans chaque invité (défaut)]' \
   '--changelog[journal des modifications de ce programme]' \
+  '--color[couleurs  - auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte]' \
   '--days[fenêtre danalyse en jours, de 1 à 366 (défaut 2)]:N:' \

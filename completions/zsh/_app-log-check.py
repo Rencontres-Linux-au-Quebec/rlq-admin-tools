@@ -5,6 +5,7 @@ _arguments -s \
   '--app[Application behind nginx (profile apps/NAME.conf - odoo, bbb...) - detected automatically by default]:NAME:' \
   '--by-hour[Report of problems BY HOUR AND BY DAY (errors, error pages, « Session expired » and their peaks) over the last --days days; neither uses nor modifies the saved position]' \
   '--changelog[Show the changelog]' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/app-log-check.conf, then the personal file .app-log-check.conf; options in UPPERCASE - APP, DAYS, ERRORS_ONLY, FULL_TRACE, LANGUAGE, LOGIN_MA]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--days[With --by-hour - days analyzed (default - 7)]:N:' \

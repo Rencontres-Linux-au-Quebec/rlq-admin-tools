@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.76.20261229.175520"
+readonly SCRIPT_VERSION="1.77.20261230.132811"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -121,7 +121,14 @@ readonly MOTEURS_PRIS_EN_CHARGE="littlelink"
 
 # ---- colours (only on a terminal; never when the output is redirected) ----
 C_GREEN=""; C_RED=""; C_YELLOW=""; C_OPT=""; C_RESET=""
-if [[ -t 1 ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide nginx-link-page "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_GREEN=$'\033[32m'; C_RED=$'\033[31m'; C_YELLOW=$'\033[33m'; C_OPT=$'\033[1;35m'; C_RESET=$'\033[0m'
 fi
 # Common option --theme N (apps/_theme.sh): the colors above in the theme chosen (--theme, THEME, NGINX_TOOLS_THEME).
@@ -154,6 +161,7 @@ Options (ordre alphabétique) :
   ${C_OPT}--check${C_RESET}                    vérifie la configuration, n'écrit rien (défaut)
   ${C_OPT}--check-links${C_RESET}              demande chaque adresse des liens et signale les liens morts (404, sans réponse...)
   ${C_OPT}--clicks${C_RESET}                   comme --stats
+  ${C_OPT}--color WHEN${C_RESET}               couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   ${C_OPT}-c, --config FILE${C_RESET}          lit SEUL ce fichier
   ${C_OPT}--config-merge${C_RESET}             vérifie la configuration (refus s'il y a un problème), la réécrit d'après le nouveau modèle en gardant ses valeurs (copie FICHIER.bak-...), puis quitte
   ${C_OPT}--create-config${C_RESET}            crée la configuration depuis le modèle (ancien nom : --init, toujours accepté)
@@ -305,7 +313,7 @@ while [[ $# -gt 0 ]]; do
         --config=*|--lang=*) shift ;;
         --changelog)
             if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "Changelog introuvable : $CHANGELOG_FILE" >&2; exit 1; fi
-            if [[ -t 1 ]]; then
+            if (( COLOR_ON )); then
                 changelog_section | sed -E $'s/([0-9]+\\.[0-9]+\\.[0-9]{8}\\.[0-9]{6})/\\x1b[1;36m\\1\\x1b[0m/' || true
             else
                 changelog_section || true
@@ -324,6 +332,8 @@ while [[ $# -gt 0 ]]; do
         --report-err) shift ;;                      # read before (apps/_rapport.sh, below)
         --menu) shift ;;                            # read before (apps/_menu.sh, below)
         -v|--verbose) VERBOSE=1; shift ;;
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         --password|--password-delete)                       # 1.50: accounts of an access group (LINK_n_ACCESS)
@@ -526,7 +536,7 @@ readonly CLES_LIEN="ACCESS FROM ICON ICON_DARK IMAGE LABEL LABEL_EN MENU PAGES S
 readonly CLES_PAGE="ACCENT AVATAR BACKGROUND BACKGROUND_STYLE BUTTONS CLICKS COUNTDOWN DIR ENABLED ENGINE EVENTS GREETING LANGUAGES NEWSLETTER PATH QR SCRIPT SHARE SWITCH THEME THEMES THEME_SECONDS TITLE TITLE_EN VCARD"
 cle_connue() {   # cle_connue KEY: 0 when KEY is read by the program
     local k="$1" s
-    [[ "$k" == THEME ]] && return 0             # 1.66: common key of the --theme option (apps/_theme.sh), in the template since the common options
+    [[ "$k" == THEME || "$k" == COLOR ]] && return 0      # common keys of --theme and --color (apps/_theme.sh, apps/_color.sh), in the template since the common options
     if [[ "$k" =~ ^SITE_(.+)$ ]]; then for s in $CLES_SITE; do [[ "${BASH_REMATCH[1]}" == "$s" ]] && return 0; done; return 1; fi
     if [[ "$k" =~ ^LINK_[0-9]+_(.+)$ ]]; then for s in $CLES_LIEN; do [[ "${BASH_REMATCH[1]}" == "$s" ]] && return 0; done; return 1; fi
     if [[ "$k" =~ ^PAGE_[0-9]+_(.+)$ ]]; then for s in $CLES_PAGE; do [[ "${BASH_REMATCH[1]}" == "$s" ]] && return 0; done; return 1; fi
@@ -1087,11 +1097,11 @@ if (( PROTEGES )); then
 fi
 
 # 1.76: configuration_vide: 0 when no line of the configuration is active (template never filled in: every line is a comment).
-# THEME, the common key of the colours, does not count; an invalid line or an unknown key is not an empty configuration.
+# COLOR and THEME, the common keys of the colours, do not count; an invalid line or an unknown key is not an empty configuration.
 configuration_vide() {
     local k
     (( ${#LIGNES_INVALIDES[@]} == 0 )) || return 1
-    for k in "${!CFG[@]}"; do [[ "$k" == THEME ]] || return 1; done
+    for k in "${!CFG[@]}"; do [[ "$k" == THEME || "$k" == COLOR ]] || return 1; done
 }
 # ancienne_version_remplie: the newest old version of the configuration that holds a page or a link, or nothing
 ancienne_version_remplie() {

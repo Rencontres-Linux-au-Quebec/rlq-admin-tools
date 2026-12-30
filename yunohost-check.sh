@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.8.20261229.113107"
+SCRIPT_VERSION="0.9.20261230.132811"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -70,7 +70,14 @@ lire_config() {
 }
 
 # Colors: off when the output is redirected or NO_COLOR is set.
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide yunohost-check "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_OK=$'\e[32m'; C_SKIP=$'\e[33m'; C_FAIL=$'\e[31m'; C_NUM=$'\e[36m'; C_RESET=$'\e[0m'
 else
     C_OK=""; C_SKIP=""; C_FAIL=""; C_NUM=""; C_RESET=""
@@ -116,6 +123,7 @@ Functional tests of the YunoHost applications. Default: internal mode, on the se
 
 Options (alphabetical order):
   --changelog                  show the change log of this program
+  --color WHEN                 colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)
   --compare FILE               compare the HTTP codes with those recorded by --save; report the changes
   -c, --config FILE            this configuration file ALONE (replaces the standard files)
   --config-merge               rewrite the configuration file from the NEW default configuration, keeping its values, then exit
@@ -148,6 +156,7 @@ Tests fonctionnels des applications YunoHost. Par défaut : mode interne, sur le
 
 Options (par ordre alphabétique) :
   --changelog                  affiche le journal des modifications de ce programme / show the change log of this program
+  --color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   --compare FICHIER            compare les codes HTTP à ceux enregistrés par --save ; signale les changements
   -c, --config FICHIER         ce fichier de configuration SEUL (remplace les fichiers standard)
   --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte
@@ -179,7 +188,7 @@ afficher_changelog() {
     if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "CHANGELOG.md $(t "introuvable" "not found") : $CHANGELOG_FILE" >&2; return 2; fi
     awk -v nom="$SCRIPT_NAME.sh" '
         /^## / { dans = ($0 == "## " nom); next }
-        dans { print }' "$CHANGELOG_FILE" | if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+        dans { print }' "$CHANGELOG_FILE" | if (( COLOR_ON )); then
             sed -E $'s/^(### )([0-9][0-9.]*)/\\1\e[1;36m\\2\e[0m/' 2>/dev/null || true
         else
             cat
@@ -377,6 +386,8 @@ while [[ $# -gt 0 ]]; do
         --menu) shift ;;                            # read before (apps/_menu.sh)
         --compare) OPT_COMPARE="${2:-}"; shift 2 ;;
         --report-err) shift ;;                      # read before (apps/_rapport.sh)
+        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color=*) shift ;;
         --theme) shift 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         --save) OPT_SAVE="${2:-}"; shift 2 ;;

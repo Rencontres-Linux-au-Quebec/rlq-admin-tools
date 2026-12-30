@@ -9,6 +9,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "  --color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)"
+msgstr "  --color WHEN                 colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)"
+
 msgid "*** ARRÊT INATTENDU DU SCRIPT (code "
 msgstr "*** UNEXPECTED SCRIPT STOP (code "
 
@@ -53,8 +56,8 @@ msgstr "  --changelog                  show the change log"
 msgid "  -c, --config FILE            fichier de configuration à lire SEUL (sinon : /etc/default/nginx-log-audit.conf, puis ~/.nginx-log-audit.conf ;"
 msgstr "  -c, --config FILE            configuration file to read ALONE (otherwise: /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf;"
 
-msgid "                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
-msgstr "                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgid "                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, COLOR, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgstr "                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, COLOR, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
 
 msgid "  --details                    avec --stats : détail de chaque indicateur"
 msgstr "  --details                    with --stats: detail of each indicator"
@@ -3540,8 +3543,8 @@ msgstr "--ban-history|Journal des bannissements (manuels et automatiques)|Ban jo
 msgid "  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)"
 msgstr "  --ban-days-hosting N         length of a ban of a hosting or cloud address, in days (default: 30; 0: no expiry)"
 
-msgid "                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
-msgstr "                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgid "                               clés : APP, BAN_THRESHOLD, BLOC_ENV_MIN, COLOR, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
+msgstr "                               keys: APP, BAN_THRESHOLD, BLOC_ENV_MIN, COLOR, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESHOLD, SCRIPT_SWEEP, THEME, UA_ROTATION_THRESHOLD, VERBOSE)"
 
 msgid ") : bannissement non conservé."
 msgstr "): ban not kept."

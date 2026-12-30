@@ -26,6 +26,8 @@
 # 1. CONTENU COMMUN (SITE_TITLE est obligatoire)
 # ---------------------------------------------------------------------------------------------
 # --- Site ---
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 #SITE_BASE_URL=https://www.example.org/   # facultatif : sinon le domaine du certificat unique du serveur
 #SITE_DESCRIPTION=Retrouvez-nous sur nos réseaux.
 #SITE_FOOTER=Mon groupe

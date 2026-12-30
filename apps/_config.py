@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-__version__ = "1.22.20261229.195309"
+__version__ = "1.23.20261230.132811"
 OUI = ("1", "true", "yes", "oui", "on", "vrai")
 NON = ("0", "false", "no", "non", "off", "faux", "")
 # 1.9: values are written in English only; these old French values are still read (same meaning), with a warning (valeurs_francaises).
@@ -29,7 +29,7 @@ FRANCAIS = {"oui": "yes", "non": "no", "vrai": "true", "faux": "false", "aucun":
 
 
 COMMUN = "app-default"                                         # common file for all the programs: /etc/default/app-default.conf, ~/.app-default.conf
-CLES_COMMUNES = ("LANGUAGE", "VERBOSE", "DEBUG_LEVEL", "LOG_KEEP_DAYS", "ANONYMIZE", "THEME")         # the only keys read in the common file (the program's file wins)
+CLES_COMMUNES = ("LANGUAGE", "VERBOSE", "DEBUG_LEVEL", "LOG_KEEP_DAYS", "ANONYMIZE", "COLOR", "THEME")         # the only keys read in the common file (the program's file wins)
 
 
 def file_language(value):

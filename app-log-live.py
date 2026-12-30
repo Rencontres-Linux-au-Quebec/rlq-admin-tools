@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.328.20261230.141930"
+__version__ = "1.329.20261230.144318"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -163,6 +163,31 @@ def _start():
 I18N_MODULE = None
 CATALOGUES_READ_AT = catalogues_mtime()                 # 1.177: read BEFORE the catalogues, so that a file changed while they are read is seen next time
 I18N = _start()
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("app-log-live", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
 
 
 def stop_group(proc):
@@ -301,7 +326,7 @@ JOURNAL_DAYS_DEFAULT = 180                                            # days of 
 RECAP_DEFAUT = 120.0                                                  # seconds of lines displayed again with the name after a login
 WAIT_DELAY = float(os.environ.get("APP_LOG_LIVE_WAIT", "3"))      # seconds that a line waits for its names
 NGINX_DIR = os.environ.get("APP_LOG_LIVE_NGINX_DIR", "/var/log/nginx")
-COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+COLOR = colors_wanted()
 COLORS_256 = "256color" in os.environ.get("TERM", "") or bool(os.environ.get("COLORTERM"))
 ORANGE = "38;5;208" if COLORS_256 else "33"
 VERBOSE = False
@@ -12626,7 +12651,7 @@ def show_changelog():
     except OSError:
         eprint(f"Changelog not found: {CHANGELOG_FILE}")
         return 1
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[" + theme_sgr("1;36") + "m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -12697,6 +12722,8 @@ def main():
     parser.add_argument("--accentuate-group", default=None, metavar="NAME",
                         help="Odoo contacts with the contact TAG NAME (e.g. Staff-2026) shown in bold white on dark blue; the tag must exist, otherwise stop")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("--ack", action="append", default=None, metavar="CODE",
                         help="Mark a finding of the analysis as checked by an administrator (CODE: the 6 characters shown after its title, e.g. [a1b2c3]); it is then listed "
                              "apart, out of the summary, until --ack-days, and comes back if its count more than doubles; repeatable; then exits")
@@ -13106,7 +13133,7 @@ def main():
     if args.profile is not None:                                      # 1.197
         return show_profile(service or (detect_service(profile)[0] if profile.get("APP_LOG_KIND") != "file" else None), args.profile)
     if args.diagnose:
-        return show_diagnostic(profile, service or (detect_service(profile)[0] if profile.get("APP_LOG_KIND") != "file" else None), print, sys.stdout.isatty(), args.diagnose_host)
+        return show_diagnostic(profile, service or (detect_service(profile)[0] if profile.get("APP_LOG_KIND") != "file" else None), print, colors_wanted(), args.diagnose_host)
     odoo_file = odoo_journal_file(profile)
     if profile.get("APP_LOG_KIND") != "file" and service is None:
         service, ns_detecte = detect_service(profile)

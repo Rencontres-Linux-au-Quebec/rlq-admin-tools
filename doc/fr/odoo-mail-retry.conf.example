@@ -12,6 +12,8 @@
 #ANONYMIZE=no
 # --batch : taille du lot (nombre positif) (défaut : 10)
 #BATCH=10
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --days : jours examinés (défaut : 30)
 #DAYS=30
 # --db : base de données (défaut : toutes les bases qui ont des courriels)

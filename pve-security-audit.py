@@ -84,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.67.20261229.113107"
+__version__ = "1.68.20261230.132811"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -1181,6 +1181,8 @@ HELP = {
                      "Run inside an LXC container or a VM: asks to upgrade this system (no --only), then offers the reboot when one is required"),
     "changelog": ("Affiche la section du journal des versions de ce programme, puis quitte",
                   "Show this program's section of the change log, then exit"),
+    "color": ("Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)",
+              "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"),
     "report-err": ("rapport d'erreurs à copier-coller à la fin de l'exécution (apps/_rapport.py)",
                    "Error report to copy and paste at the end of the run (apps/_rapport.py)"),
     "config-merge": ("Réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte",
@@ -1276,6 +1278,32 @@ def load_module(name):
 
 
 CONFIG = load_module("_config")          # shared configuration reader of the suite (apps/_config.py)
+
+
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("pve-security-audit", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
+
 LANGUAGES = ("fr", "en", "both")
 LANG = "both"
 LANGUAGE_SOURCE = "src_env"             # where LANG came from, for --show-config: src_cli, src_config or src_env
@@ -4723,7 +4751,7 @@ def show_changelog():
     except OSError:
         print("Changelog not found: %s" % CHANGELOG_FILE, file=sys.stderr)
         return 1
-    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -4805,6 +4833,7 @@ def build_parser():
     group.add_argument("--bbb-update", action="store_true", help=pick(HELP["bbb-update"]))
     group.add_argument("--changelog", action="store_true", help=pick(HELP["changelog"]))
     group.add_argument("--clean", action="store_true", help=pick(HELP["clean"]))   # 1.65
+    group.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN", help=pick(HELP["color"]))
     group.add_argument("-c", "--config", metavar="FILE", help=pick(HELP["config"]))
     group.add_argument("--config-merge", action="store_true", help=pick(HELP["config-merge"]))
     group.add_argument("--docker-purge", metavar="N", type=int, default=None, help=pick(HELP["docker-purge"]))
@@ -4879,7 +4908,7 @@ def main(argv=None):
         return show_changelog()
     if args.config_merge:                      # 1.10: same rule as the other programs (apps/_config.py fusionner_cli)
         return CONFIG.fusionner_cli(SCRIPT_NAME, args.config, LANG)
-    USE_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    USE_COLOR = colors_wanted()
     try:                                                       # common option --theme (apps/_theme.py); a missing module changes nothing
         load_module("_theme").install(args.theme, SCRIPT_NAME, args.config)
     except (OSError, ImportError):

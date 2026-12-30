@@ -8,6 +8,7 @@ _arguments -s \
   '--changelog[show the change log]' \
   '--check-activity[current state of the site (visitors, HTTP writes, PostgreSQL database), changes nothing - 0 = quiet, 3 = busy]' \
   '--check-order[check the start and stop order of the services (Odoo, PostgreSQL, nginx, app-log-live, warm-up); read only, nothing is changed]' \
+  '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[this configuration file ONLY (default - /etc/default/odoo-update-module.conf, then ~/.odoo-update-module.conf if it exists; the command line has priority)]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--db[database to update (default - the « -d » of the service command, else Odoos db_name)]:NAME:' \

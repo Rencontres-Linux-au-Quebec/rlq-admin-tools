@@ -8,6 +8,8 @@
 # Important: INTERVAL (seconds between two refreshes), GUESTS and EXCLUDE (which servers).
 
 # --- Options (alphabetical order / ordre alphabétique) ---
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --exclude: guests not shown, by number: 120,430
 #EXCLUDE=
 # --guests: the containers and VMs, by number (101,105,433) or all (every one, templates left out)

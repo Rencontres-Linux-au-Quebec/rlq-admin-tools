@@ -43,7 +43,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.2.20261225.083703"
+__version__ = "1.3.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -84,6 +84,31 @@ if I18N:
     print, input = I18N.print, I18N.input          # noqa: A001 - every displayed text goes through the translator
 
 
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("glances-events", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
+
+
 def eprint(*args):
     print(*args, file=sys.stderr, flush=True)
 
@@ -101,7 +126,7 @@ def load_module(name):
 SYSPERF = load_module("_sysperf")
 TR = I18N.tr if I18N else (lambda text: text)
 SCHEMA_CONFIG = {"DAYS": ("days", int), "INTERVAL": ("interval", int), "KEEP_DAYS": ("keep_days", int), "VERBOSE": ("verbose", bool)}
-COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+COLOR = colors_wanted()
 
 
 def color(code, text):
@@ -779,7 +804,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[1;36m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -845,9 +870,11 @@ def main():
         description="Keeps on disk the history of the events of Glances (processor, disk waits, memory, swap, load), which Glances itself forgets when it is closed, "
                     "and gives its report: totals per type, busiest hours, main processes, events.")
     parser.add_argument("--changelog", action="store_true", help="Show the change log")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/glances-events.conf, then the personal file .glances-events.conf; "
-                             "keys DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)")
+                             "keys COLOR, DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)")
     parser.add_argument("--days", type=int, default=1, metavar="N", help="Period of the report in days, 1 to 366 (default: 1); key DAYS")
     parser.add_argument("--install-service", action="store_true", help="Install and start the service that records the events (--record), at each start of the server too (root)")
     parser.add_argument("--interval", type=int, default=5, metavar="SECONDS", help="Seconds between two measures of --record (2 to 60, default: 5); key INTERVAL")

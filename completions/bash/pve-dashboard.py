@@ -7,11 +7,11 @@ _rlq_pve_dashboard_py() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --exclude|--guests|--interval|--lang|--theme)
+        --color|--exclude|--guests|--interval|--lang|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --config --config-merge --exclude --guests --interval --json --lang --menu --once --report-err --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --exclude --guests --interval --json --lang --menu --once --report-err --theme --verbose --version -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

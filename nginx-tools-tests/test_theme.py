@@ -173,7 +173,7 @@ class Programmes(EnvTest):
         with open(script_path("apps/_config.py"), encoding="utf-8") as f:
             self.assertRegex(f.read(), r'CLES_COMMUNES = \([^)]*"THEME"')
         with open(script_path("apps/_i18n.sh"), encoding="utf-8") as f:
-            self.assertRegex(f.read(), r"LANGUAGE\|VERBOSE\|DEBUG_LEVEL\|LOG_KEEP_DAYS\|ANONYMIZE\|THEME\)")
+            self.assertRegex(f.read(), r"LANGUAGE\|VERBOSE\|DEBUG_LEVEL\|LOG_KEEP_DAYS\|ANONYMIZE\|COLOR\|THEME\)")
 
     def test_nginx_log_audit_refuse_un_theme_invalide(self):
         rc, out, err = self.run_cmd(["bash", script_path("nginx-log-audit.sh"), "prod", "--theme", "9"])

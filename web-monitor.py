@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.110.20261229.211553"
+__version__ = "2.111.20261230.132811"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -166,6 +166,31 @@ def _load_i18n():
 
 LANGUAGE_ORIGIN = ""
 LANGUAGE, TR, AVAILABLE_LANGUAGES, CONFIG, CONFIG_FILES = _load_i18n()
+def _load_color():
+    """Common option --color (apps/_color.py): when the colors are written; None when the module is missing (script copied alone)."""
+    try:
+        spec = importlib.util.spec_from_file_location("_color", os.path.join(SCRIPT_DIR, "apps", "_color.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+COLOR_MODULE = _load_color()
+
+
+def colors_wanted(stream=None):
+    """--color, NO_COLOR, COLOR of the configuration, then the terminal (rules in apps/_color.py)."""
+    stream = stream or sys.stdout
+    if COLOR_MODULE is not None:
+        return COLOR_MODULE.enabled("web-monitor", stream)
+    return stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+
+
+colors_wanted()              # the choice is given to the programs started (NGINX_TOOLS_COLOR_OUT)
+
+
 LITERAL_START, LITERAL_END, LITERAL_SLOT = "\ue001", "\ue002", "\ue003"     # 2.71: private-use characters, never in a real text
 LITERAL_RE = re.compile(LITERAL_START + "(.*?)" + LITERAL_END, re.S)
 
@@ -824,11 +849,11 @@ def colors_on():
     """ANSI codes allowed: the output is a terminal at display time (never in a captured report or one sent by e-mail), without NO_COLOR nor TERM=dumb.
     2.99: WEB_MONITOR_COLOR=yes (set by app-log-live.py for its key ! when its own screen is in colour) allows them although the output is captured
     by the caller, which displays it on its terminal; NO_COLOR and TERM=dumb still win."""
+    if colors_wanted():                                       # --color, NO_COLOR, COLOR, terminal (apps/_color.py)
+        return True
     if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
         return False
-    if os.environ.get("WEB_MONITOR_COLOR") == "yes":
-        return True
-    return sys.stdout.isatty()
+    return os.environ.get("WEB_MONITOR_COLOR") == "yes"
 
 
 THEME_MODULE = None     # 2.87: apps/_theme.py once the theme is chosen (--theme); None = the colors of the terminal
@@ -4817,7 +4842,7 @@ def show_bbb_state():
         if tag_match:
             color = "\x1b[" + theme_sgr({"OK": "1;32", "ATTN": "1;33", "FAIL": "1;31"}[tag_match.group(1)]) + "m"
             tag = f"[{tag_match.group(1)}]"
-            print("  " + (f"{color}{tag}\x1b[0m" if sys.stdout.isatty() else tag) + " " + text_line[len(tag) + 1:])
+            print("  " + (f"{color}{tag}\x1b[0m" if colors_on() else tag) + " " + text_line[len(tag) + 1:])
         else:
             print(text_line)
     print()
@@ -5406,7 +5431,7 @@ def show_changelog():
     except OSError:
         print(f"Changelog not found: {CHANGELOG_FILE}", file=sys.stderr)
         return 1
-    if sys.stdout.isatty():
+    if colors_wanted():
         text = re.sub(r"(\d+\.\d+\.\d{8}\.\d{6})", "\x1b[" + theme_sgr("1;36") + "m\\1\x1b[0m", text)
     try:
         sys.stdout.write(text)
@@ -5607,6 +5632,8 @@ def main():
                              "THEME in the configuration file; also in /etc/default/app-default.conf for all the programs")
     parser.add_argument("--version", action="version", version=f"web-monitor.py version {__version__}")
     parser.add_argument("--changelog", action="store_true", help="Show the changelog")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default=None, metavar="WHEN",
+                        help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     if "--version" not in sys.argv[1:]:       # first line of EVERY run, even --help: name and version (--version displays it itself)
         print(f"web-monitor.py v{__version__}")
     try:                                      # configuration file: default values of the options (the command line overrides them)
@@ -5625,7 +5652,7 @@ def main():
         THEME_MODULE = None                                                  # module missing: the colors of the terminal, no error
     if THEME_MODULE is not None:
         THEME_MODULE.set_theme(args.theme if args.theme is not None else THEME_MODULE.current())
-        if sys.stdout.isatty():
+        if colors_on():
             BAD = "\x1b[" + theme_sgr("1;35") + "m"
     if args.menu:
         import importlib.util as _ilu

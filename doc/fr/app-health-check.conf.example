@@ -16,6 +16,8 @@
 # --- Langue et options de la ligne de commande (la ligne de commande a priorité) ---
 # APP : profil d'application (--app)
 #APP=
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # LANGUAGE : en, fr ou auto (suivre LC_ALL / LANG) ; --lang sur la ligne de commande
 #LANGUAGE=auto
 # TARGET : local ou external (--target)

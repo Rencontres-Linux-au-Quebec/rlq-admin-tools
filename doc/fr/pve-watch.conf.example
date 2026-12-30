@@ -19,6 +19,8 @@
 #CERT_WARN=20
 # --chat-thread : avec --notify, fil de discussion Odoo des alertes, par odoo-chat-post.py (configuré sur l'hôte) ; vide : aucun
 #CHAT_THREAD=Odoo-Erreurs/Linux
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # --disk-warn : un disque d'invité est presque plein à partir de cette utilisation, en % (97 % : problème)
 #DISK_WARN=90
 # --exclude : invités laissés hors de la vue d'ensemble, par numéro

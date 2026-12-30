@@ -2,6 +2,8 @@
 # Read: /etc/default/linux-scores.conf, then ~/.linux-scores.conf (the last one wins). Command-line options take priority.
 # Run it AFTER collect-all-advise.sh: it reads the archives of that collection.
 
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # Days kept in the report (default: all the days of the logs)
 #DAYS=14
 

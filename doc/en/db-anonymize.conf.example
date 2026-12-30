@@ -7,6 +7,8 @@
 #ANONYMIZE=no
 # --clear-messages: empty the text of all the messages and e-mails
 #CLEAR_MESSAGES=no
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --columns: rules for the columns of your own modules, TABLE.COLUMN:KIND separated by commas (kinds: clear, email, keep, name, phone, text)
 # Example: COLUMNS=survey_user_input_line.value_char_box:clear,x_visit.guest:name
 #COLUMNS=

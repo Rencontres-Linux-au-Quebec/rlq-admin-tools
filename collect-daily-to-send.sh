@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.18.20261229.113107"
+readonly SCRIPT_VERSION="1.19.20261230.132811"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -56,7 +56,14 @@ LANGUE=""; LANGUE_CONFIG=""; LANGUE_CLI=""; CONFIG_EXPLICITE=""
 CONF_LUES=()
 MANQUES=()                 # what could not be collected, shown at the end and written in MANIFEST.txt
 
-if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$SCRIPT_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_color.sh"
+    color_decide collect-daily-to-send "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
+if (( COLOR_ON )); then
     C_FAIL=$'\e[31m'; C_OK=$'\e[32m'; C_WARN=$'\e[33m'; C_OPT=$'\e[1;36m'; C_RESET=$'\e[0m'
 else
     C_FAIL=""; C_OK=""; C_WARN=""; C_OPT=""; C_RESET=""
@@ -125,6 +132,7 @@ aide() {
         printf '  %s%s%s%s\n' "$C_OPT" "${o:0:29}" "$C_RESET" "${o:29}"
     done <<'EOF'
 --changelog                  journal des modifications de ce programme @@ change log of this program
+--color WHEN                 couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR) @@ colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)
 -c, --config FILE            ce fichier de configuration SEUL @@ this configuration file ONLY
 --config-merge               réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte @@ rewrites the configuration file from the NEW default configuration, keeping its values, then exits
 --days N                     période des rapports en jours, de 1 à 366 (défaut 2 ; clé DAYS) @@ period of the reports in days, 1 to 366 (default 2; key DAYS)
@@ -922,13 +930,13 @@ fi
 ACTION=collecter
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --days|--dest|--keep|--lang|--log-days|--send-user|--theme|-c|--config)
+        --color|--days|--dest|--keep|--lang|--log-days|--send-user|--theme|-c|--config)
             [[ $# -ge 2 ]] || usage_erreur "$(t "valeur attendue après" "value expected after") $1" ;;
     esac
     case "$1" in
         --changelog) ACTION=changelog; shift ;;
-        -c|--config|--lang|--theme) shift 2 ;;               # read before
-        --config=*|--lang=*|--theme=*|--menu) shift ;;
+        -c|--config|--color|--lang|--theme) shift 2 ;;               # read before
+        --color=*|--config=*|--lang=*|--theme=*|--menu) shift ;;
         --days) DAYS="$2"; shift 2 ;;
         --days=*) DAYS="${1#*=}"; shift ;;
         --dest) DEST="$2"; shift 2 ;;

@@ -6,6 +6,8 @@
 # Important: RUN_1... (programs run first), SEND_USER (who transfers the file), DEST (where it is created), TIMER_TIME (time of the daily run).
 
 # --- Options (alphabetical order) ---
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --days: period of the reports in days, from 1 to 366
 #DAYS=2
 # --dest: folder of the file to send (empty: audit/collect-daily-to-send in the home folder of SEND_USER)

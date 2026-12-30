@@ -23,7 +23,7 @@ LECTEURS_MANUELS = {
     "odoo-warmup": ["REPEAT", "WAIT", "LINKS", "LATEST", "URL", "DB", "LOGIN", "KEY_FILE", "PAGES", "PAGES_FILE", "LANGS", "MODELS", "SERVICE", "LANGUAGE"],
     "odoo-mail-retry": ["BATCH", "DAYS", "DB", "DETAILS", "NO_PROMPT", "LANGUAGE"],
 }
-COMMUNES = ["LANGUAGE", "VERBOSE", "DEBUG_LEVEL", "LOG_KEEP_DAYS", "ANONYMIZE", "THEME"]      # THEME: apps/_config.py 1.11
+COMMUNES = ["LANGUAGE", "VERBOSE", "DEBUG_LEVEL", "LOG_KEEP_DAYS", "ANONYMIZE", "COLOR", "THEME"]      # THEME: apps/_config.py 1.11
 
 
 def cles_schema(texte):
@@ -74,7 +74,7 @@ class ClesDansLesModeles(unittest.TestCase):
                 self.verifier(programme, cles)
 
     def test_fichier_commun(self):
-        """app-default.conf : les cinq clés communes (apps/_config.py CLES_COMMUNES) doivent être dans le modèle commun."""
+        """app-default.conf : les clés communes (apps/_config.py CLES_COMMUNES) doivent être dans le modèle commun."""
         for langue in ("en", "fr"):
             with self.subTest(langue=langue):
                 chemin = os.path.join(SCRIPTS_DIR, "doc", langue, "app-default.conf.example")

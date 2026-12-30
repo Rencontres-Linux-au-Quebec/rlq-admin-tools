@@ -5,6 +5,7 @@ _arguments -s \
   '--check[check the configuration, writes nothing (default)]' \
   '--check-links[request every link address and report the dead links (404, no answer...)]' \
   '--clicks[same as --stats]' \
+  '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[read ONLY this file]:file:_files' \
   '--config-merge[check the configuration (refused when there is a problem), rewrite it from the new template keeping its values (copy FILE.bak-...), then exit]' \
   '--create-config[create the configuration from the template (old name - --init, still accepted)]' \

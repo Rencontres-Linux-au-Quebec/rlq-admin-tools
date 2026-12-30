@@ -7,11 +7,11 @@ _rlq_odoo_update_module_sh() {
         --config|--odoo-conf|--zip)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --addons-dir|--busy-visitors|--db|--lang|--module|--service|--theme|--timeout|--user|--visitor-window|--wait-sec)
+        --addons-dir|--busy-visitors|--color|--db|--lang|--module|--service|--theme|--timeout|--user|--visitor-window|--wait-sec)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--addons-dir --anonymize --backup --busy-visitors --changelog --check-activity --check-order --config --config-merge --db --dry-run --fix-order --force --i18n-overwrite --install-service --lang --menu --module --no-install --no-rollback --no-warmup --odoo-conf --remove-missing --report-err --restart-only --restart-postgresql --service --stop-only --stop-postgresql --theme --timeout --uninstall-service --update-list --user --verbose --version --visitor-window --wait-sec --yes --zip -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--addons-dir --anonymize --backup --busy-visitors --changelog --check-activity --check-order --color --config --config-merge --db --dry-run --fix-order --force --i18n-overwrite --install-service --lang --menu --module --no-install --no-rollback --no-warmup --odoo-conf --remove-missing --report-err --restart-only --restart-postgresql --service --stop-only --stop-postgresql --theme --timeout --uninstall-service --update-list --user --verbose --version --visitor-window --wait-sec --yes --zip -c -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

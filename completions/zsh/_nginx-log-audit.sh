@@ -19,8 +19,9 @@ _arguments -s \
   '--bot-exempt-days[duration of an exemption in days (default - 30; 0 - no end); key BOT_EXEMPT_DAYS]:N:' \
   '--cache-hours[with --unban-check and --unban-recommended - reuse the table result less than N hours old, from this machine and environment, except a lift and a result without full report (default - 24; 0 - never)]:N:' \
   '--changelog[show the change log]' \
+  '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)]:WHEN:' \
   '--compare[compare the last 24 hours with the 24 hours before (codes, blocks, IP, paths) and writes the report to FILE (mode 600); read-only]:file:_files' \
-  '(-c --config)'{-c,--config}'[configuration file to read ALONE (otherwise - /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; keys - APP, BAN_THRESHOLD, BLOC_ENV_MIN, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL_THRESH]:file:_files' \
+  '(-c --config)'{-c,--config}'[configuration file to read ALONE (otherwise - /etc/default/nginx-log-audit.conf, then ~/.nginx-log-audit.conf; keys - APP, BAN_THRESHOLD, BLOC_ENV_MIN, COLOR, LANGUAGE, NO_PROMPT, PAGE_BURST, PARALLEL]:file:_files' \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--coordination-ips[distinct addresses with the same tool (User-Agent) in one window from which --scan-coordination reports a group (default - 3)]:N:' \
   '--coordination-window[width of the time window of --scan-coordination, in seconds (default - 60)]:S:' \

@@ -3,7 +3,8 @@
 _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Show the change log]' \
-  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-dashboard.conf, then the personal file .pve-dashboard.conf; keys EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)]:file:_files' \
+  '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
+  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/pve-dashboard.conf, then the personal file .pve-dashboard.conf; keys COLOR, EXCLUDE, GUESTS, INTERVAL, LANGUAGE, THEME, VERBOSE)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--exclude[Guests not shown, by number - 120,430; key EXCLUDE]:IDS:' \
   '--guests[The containers and VMs, by number (101,105,433) or « all » (default - all, templates left out); key GUESTS]:IDS:' \

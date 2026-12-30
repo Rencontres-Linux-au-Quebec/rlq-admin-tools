@@ -1,6 +1,7 @@
 # Comment lines of every shipped version of the template odoo-backup.conf.example (sha1 of the stripped line, 16 hex).
 # Read by apps/_config.py --config-merge: such a comment of an old file is a line of an old template, not a note of the
 # administrator. Updated by: python3 apps/_config.py --history odoo-backup
+098a6e6218d7ea9e
 0a62896bb7162f70
 0c044edb24ee6dce
 110169177e52ebd7
@@ -25,6 +26,7 @@
 61d9fda7355b8aa5
 6761719cdebecc12
 6cca04c9df666968
+71c690c55f0e584f
 724026452c9572e7
 72a1b5d4623a7438
 7768dafb615f10e9
@@ -61,6 +63,7 @@ aa27588cefb3698f
 aaa87133707433d5
 b17a9a4142be67b0
 b4ef5c537b3cb31f
+ba8850509bae59cf
 badea0c8266ab6ad
 beb8da5d37ee4847
 c68c25edff882cbb

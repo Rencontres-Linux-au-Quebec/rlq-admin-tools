@@ -26,6 +26,8 @@
 # 1. SHARED CONTENT (SITE_TITLE is required)
 # ---------------------------------------------------------------------------------------------
 # --- Site ---
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 #SITE_BASE_URL=https://www.example.org/   # optional: otherwise the domain of the server's single certificate
 #SITE_DESCRIPTION=Find us on our channels.
 #SITE_FOOTER=My group

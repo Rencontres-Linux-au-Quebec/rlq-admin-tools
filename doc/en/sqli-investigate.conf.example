@@ -11,6 +11,8 @@
 # --anonymize: pseudonymise what the program displays (IP addresses, e-mails, identifiers, tokens); the same key in app-default.conf
 # applies to every program (applied only when the output is a terminal)
 #ANONYMIZE=no
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # --fail2ban-log: fail2ban log, glob (rotations included)
 #FAIL2BAN_LOG=/var/log/fail2ban.log*
 # --jail: fail2ban jail whose bans are read and compared with the answers given afterwards

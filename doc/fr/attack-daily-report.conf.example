@@ -17,6 +17,8 @@
 #APP=
 # Journaux d'authentification SSH, glob (rotations incluses). Sans fichier recent, le programme lit journald (journalctl).
 #AUTH_LOG=/var/log/auth.log* /var/log/secure*
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
 # Dossier d'état de sync-crowdsec-blocklist.sh (blocked-daily.tsv : paquets bloqués par le pare-feu, colonnes received et fw_blocked)
 #CROWDSEC_STATE_DIR=/var/lib/sync-crowdsec-blocklist
 # --days : nombre de jours du rapport (1 à 366)

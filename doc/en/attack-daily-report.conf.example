@@ -18,6 +18,8 @@
 # SSH authentication logs, glob (rotations included)
 # SSH authentication logs, glob (rotations included). Without a recent file, the program reads journald (journalctl).
 #AUTH_LOG=/var/log/auth.log* /var/log/secure*
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
 # sync-crowdsec-blocklist.sh state folder (blocked-daily.tsv: packets blocked by the firewall, columns received and fw_blocked)
 #CROWDSEC_STATE_DIR=/var/lib/sync-crowdsec-blocklist
 # --days: number of days in the report (1 to 366)
