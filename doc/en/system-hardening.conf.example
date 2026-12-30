@@ -18,6 +18,7 @@
 #NOTIFY_ALWAYS=no               # yes: send the summary every day, even when there is nothing to report
 #NOTIFY_TIME=07:30              # time of that summary (HH:MM, local time)
 #PCP_LOCAL=no                   # yes: with --update, PCP (pmcd, pmproxy, pmlogger: dstat) listens on this machine only; option --pcp-local
+#ROOT_MAIL_TO=                  # address that receives the messages of root on a Proxmox host (empty: MAIL_TO of nginx-tools-mail.conf); no: --update leaves the mail of root alone
 # Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
 # Old SSH keys that --update removes from every account, separated by spaces: fingerprint (SHA256:...) or comment (account@old-server)
 #SSH_KEYS_REVOKED=

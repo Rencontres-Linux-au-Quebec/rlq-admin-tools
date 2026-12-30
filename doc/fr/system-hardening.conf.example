@@ -18,6 +18,7 @@
 #NOTIFY_ALWAYS=no               # yes : envoyer le sommaire chaque jour, même s'il n'y a rien à signaler
 #NOTIFY_TIME=07:30              # heure de ce sommaire (HH:MM, heure locale)
 #PCP_LOCAL=no                   # yes : avec --update, PCP (pmcd, pmproxy, pmlogger : dstat) n'écoute que sur cette machine ; option --pcp-local
+#ROOT_MAIL_TO=                  # adresse qui reçoit les messages de root sur un hôte Proxmox (vide : MAIL_TO de nginx-tools-mail.conf) ; no : --update ne touche pas au courriel de root
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 # Anciennes clés SSH que --update retire de tous les comptes, séparées par des espaces : empreinte (SHA256:...) ou commentaire (compte@ancien-serveur)
 #SSH_KEYS_REVOKED=

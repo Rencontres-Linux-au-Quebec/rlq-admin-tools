@@ -28,6 +28,7 @@ system-hardening.sh --help
 2. **auditd** (pas dans un conteneur LXC) : règles étiquetées `rlq-*` pour les parties sensibles : sudoers, `.ssh` de chaque utilisateur, sshd, cron, passwd et shadow, PAM, services, sources des paquets. Pour lire les événements : `ausearch -k rlq-ssh-keys -i`.
 3. **AIDE** : contrôle d'intégrité des fichiers. Les dossiers qui changent sans arrêt (journaux, caches, PostgreSQL, Docker, filestore d'Odoo) sont exclus. La base de référence est créée une fois, puis vérifiée chaque jour. Quand les exclusions changent, `--update` la recrée.
 4. **Sommaire quotidien par courriel** : `system-hardening-notify.timer` lance `--notify` chaque jour (07 h 30 par défaut). Un courriel n'est envoyé que s'il y a quelque chose à voir, ou chaque jour avec `NOTIFY_ALWAYS=yes`.
+   - **Courriel de root** (1.38, étape 4 bis) : cron, chkrootkit ou apt écrivent à `root`, une boîte que personne ne lit. Sur un hôte Proxmox, `--update` donne l'adresse `MAIL_TO` de la suite (ou `ROOT_MAIL_TO`) à `root@pam`, seulement si elle est vide. Ailleurs, le sommaire quotidien reprend les nouveaux messages de cette boîte ; si Postfix refuse son propre nom, `--update` l'ajoute à `mydestination`. YunoHost les distribue déjà.
 
 Les condensés d'AIDE sont réduits à SHA-512 : pour détecter un fichier modifié, un seul condensé suffit et les autres coûtent du temps de processeur pour rien (clé `AIDE_CHECKSUMS`).
 

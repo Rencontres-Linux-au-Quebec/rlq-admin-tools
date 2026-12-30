@@ -90,7 +90,8 @@ COMMANDES_SYSTEME = {"ufw", "iptables", "ip6tables", "iptables-save", "ip6tables
                      "ip6tables-restore", "iptables-legacy", "iptables-nft", "ipset", "nft", "fail2ban-client",
                      "fail2ban-server", "netfilter-persistent", "systemctl", "journalctl", "nginx", "logrotate", "apt",
                      "apt-get", "certbot", "service", "reboot", "shutdown", "curl", "wget", "host", "dig", "nslookup",
-                     "bbb-conf", "haproxy", "docker", "dpkg", "dpkg-query", "whois", "psql", "runuser", "geoiplookup", "apt-cache"}   # dpkg, docker: BBB survey (apps/_bbb.py)
+                     "bbb-conf", "haproxy", "docker", "dpkg", "dpkg-query", "whois", "psql", "runuser", "geoiplookup", "apt-cache",
+                     "postconf", "postfix", "postalias", "pveum", "pvesh"}   # dpkg, docker: BBB survey (apps/_bbb.py)
 _CHEMIN_TESTS = None
 
 
