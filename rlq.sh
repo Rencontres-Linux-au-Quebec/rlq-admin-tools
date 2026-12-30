@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.35.20261230.174250"
+SCRIPT_VERSION="1.36.20261230.180746"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -22,11 +22,18 @@ if [[ -r "$REPO_DIR/apps/_i18n.sh" ]]; then
     . "$REPO_DIR/apps/_i18n.sh"
 fi
 declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
+# Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
+COLOR_ON=0
+if [[ -r "$REPO_DIR/apps/_color.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$REPO_DIR/apps/_color.sh"
+    color_decide rlq "$@"
+elif [[ -t 1 && -z "${NO_COLOR:-}" ]]; then COLOR_ON=1; fi
 
 usage() {
     local texte
     texte="$(usage_texte)"
-    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    if [ "$COLOR_ON" = 1 ]; then
         printf '%s\n' "$texte" | sed -E 's/^(  )(--?[a-z][^ ]*)/\1'"$(printf '\033')"'[1;36m\2'"$(printf '\033')"'[0m/'
     else
         printf '%s\n' "$texte"
@@ -42,6 +49,8 @@ Options:
   --applicable        the programs of the repository that can run here (installed software only, nothing is started)
   --changelog         show the change log of this script
   --check             with --first-setup: the check only, nothing is asked, nothing is changed
+  --color WHEN        colors: auto = on a terminal only (default); always = also in a pipe or a file
+                      (--color always | less -R); never = none (key COLOR of app-default.conf)
   --config-merge      rlq.sh has no configuration of its own: --config-merge of every program of the repository that
                       has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it
                       writes, and writes nothing when it refuses). No file is created for a
@@ -336,7 +345,7 @@ libelles_plateformes() {
 cmd_applicable() {
     local entry program plateforme label vert="" rouge="" fin="" connus=" " ici n_ok=0 n_non=0 n_hors=0 entrees=()
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
-    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
+    if [ "$COLOR_ON" = 1 ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
     ici="$(uname -s 2>/dev/null || echo unknown)"
     # 1.27: the three lists in alphabetical order (C locale, like --config-merge)
     while IFS= read -r entry; do entrees+=("$entry"); done < <(printf '%s\n' "${APPLICABLE_TABLE[@]}" | LC_ALL=C sort)
@@ -377,7 +386,11 @@ cmd_applicable() {
 cmd_changelog() {
     local file="$REPO_DIR/CHANGELOG.md"
     [ -f "$file" ] || die "$file not found"
-    awk '/^## rlq\.sh$/ {on=1; print; next} /^## / {on=0} on' "$file"
+    awk '/^## rlq\.sh$/ {on=1; print; next} /^## / {on=0} on' "$file" | if [ "$COLOR_ON" = 1 ]; then
+        sed -E $'s/^(### )([0-9][0-9.]*)/\\1\e[1;36m\\2\e[0m/' 2>/dev/null || true
+    else
+        cat 2>/dev/null || true
+    fi
 }
 
 cmd_list() {
@@ -425,7 +438,7 @@ config_a_creer() {
 cmd_config_merge_all() {
     local f name rc out absentes n_hors=0 n_ok=0 n_same=0 n_refus=0 n_erreur=0 vert="" rouge="" jaune="" fin=""
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
-    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
+    if [ "$COLOR_ON" = 1 ]; then vert=$'\e[1;32m'; rouge=$'\e[1;31m'; jaune=$'\e[1;33m'; fin=$'\e[0m'; fi
     echo "--config-merge : $REPO_DIR"
     if [ -f apps/_config.py ] && [ -w "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}" ]; then cmd_move_old_config || true; fi
     # 1.12: every program of the repository (.sh, .py, and the programs without extension whose first line is a shell or Python
@@ -746,7 +759,7 @@ cmd_first_setup() {
     done
     [ "${#platforms[@]}" -gt 0 ] || die "$(t "ni BigBlueButton, ni Odoo, ni Proxmox, ni YunoHost ici : installer d'abord le logiciel (pour BigBlueButton : bbb-install.sh), puis relancer" "no BigBlueButton, Odoo, Proxmox or YunoHost here: install the software first (for BigBlueButton: bbb-install.sh), then run this again")"
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
-    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then vert=$'\e[1;32m'; jaune=$'\e[1;33m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
+    if [ "$COLOR_ON" = 1 ]; then vert=$'\e[1;32m'; jaune=$'\e[1;33m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
     for entry in "${FIRST_SETUP_STEPS[@]}"; do
         id="${entry#*|}"
         if plateformes_applicables "${id%%|*}"; then steps+=("$entry"); fi
@@ -846,7 +859,7 @@ cmd_menu() {
             list) cmd_list; pause ;;
             status) cmd_status || true; pause ;;
             version) cmd_version; pause ;;
-            changelog) cmd_changelog | less 2>/dev/null || cmd_changelog; pause ;;
+            changelog) cmd_changelog | less -R 2>/dev/null || cmd_changelog; pause ;;
             install)
                 if [ "$(id -u)" -eq 0 ]; then (cmd_install) || true
                 else tl "Lancer en root : sudo $REPO_DIR/$SCRIPT_NAME install" "Run as root: sudo $REPO_DIR/$SCRIPT_NAME install"; fi
@@ -867,6 +880,8 @@ while [ $# -gt 0 ]; do
         --applicable) command_name="applicable" ;;
         --changelog) command_name="changelog" ;;
         --check) check_only="yes" ;;
+        --color) shift ;;                          # read before (apps/_color.sh)
+        --color=*) ;;
         --config-merge|--config-merge-all) command_name="config-merge-all" ;;
         --fetch) command_name="fetch" ;;
         --first-setup) command_name="first-setup" ;;

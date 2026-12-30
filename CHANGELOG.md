@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.214.20261230.180746 - --color in rlq.sh; yunohost-check.sh --list no longer runs without end
+
+- Title: --color in rlq.sh; yunohost-check.sh --list no longer runs without end.
+- Reason for the request: request of 2026-12-30: an option for the colors in every program that shows some, and in app-default.conf; rlq.sh, whose pull request 890 is merged; "yunohost-check.sh --list" never ends.
+- Changes: rlq.sh 1.36, yunohost-check.sh 0.10; convert-img.sh receives the option in its own pull request (893).
+- Bugs fixed: see yunohost-check.sh 0.10.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; default unchanged (auto).
+- Checks: the modules touched by the change (yunohost, color, conventions, configuration, completions, translations, rlq.sh); ShellCheck and ruff without a finding. The complete run is left to GitHub. Not run on a real server.
+- Action required: none.
+
 ### 1.213.20261230.174249 - Messages of --menu and of the refused values in French and in English
 
 - Title: Messages of --menu and of the refused values in French and in English.
@@ -627,6 +637,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.36.20261230.180746 - Option --color and key COLOR
+
+- Title: Option --color and key COLOR.
+- Reason for the request: request of 2026-12-30: an option for the colors in every program that shows some, and in app-default.conf; rlq.sh, whose pull request 890 is merged.
+- Changes: option --color auto|always|never, key COLOR of app-default.conf (apps/_color.sh); the version numbers of --changelog are in color, also in the menu (less -R).
+- Bugs fixed: none.
+- Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; default unchanged (auto).
+- Checks: test_color.py (rlq.sh added), completions.
+- Action required: none.
 
 ### 1.35.20261230.174250 - heic2img.sh renamed convert-img.sh in the table of the programs
 
@@ -11850,6 +11870,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action requise: relancer nginx-hardening.sh --update sur chaque serveur pour installer la regle ; aucune autre action.
 
 ## yunohost-check.sh
+
+### 0.10.20261230.180746 - An option without its value is refused, no more endless loop
+
+- Title: An option without its value is refused, no more endless loop.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" never ends.
+- Changes: the value of -c, --color, --compare, --config, --lang, --list, --save, --targets, --theme and --timeout is checked before it is read.
+- Bugs fixed: symptom: "yunohost-check.sh --list" runs without end and uses a whole processor. Diagnosis: "shift 2" with one argument left removes nothing, and the program has no "set -e", so the loop on the options read --list again and again. Fix: message "missing value after --list" and code 2.
+- Safeguards and edge cases: a value that is empty or starts with -- is refused too (--list --verbose wrote a file named --verbose).
+- Checks: test_yunohost_check.py: test_option_without_its_value_is_refused, the ten options.
+- Action required: none.
 
 ### 0.9.20261230.132811 - Option --color and key COLOR
 

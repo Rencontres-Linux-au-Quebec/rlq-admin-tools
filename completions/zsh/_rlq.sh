@@ -4,6 +4,7 @@ _arguments -s \
   '--applicable[the programs of the repository that can run here (installed software only, nothing is started)]' \
   '--changelog[show the change log of this script]' \
   '--check[with --first-setup - the check only, nothing is asked, nothing is changed]' \
+  '--color[colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR of app-default.conf)]:WHEN:' \
   '--config-merge[rlq.sh has no configuration of its own - --config-merge of every program of the repository that has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it writes, and w]' \
   '--fetch[update /opt/rlq-admin-tools to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)]' \
   '--first-setup[a new server, after the git clone, or the check of a server already set up. Detects BigBlueButton, Odoo, Proxmox and YunoHost, shows the state of each step (configuration, hardening, bans, timers, bac]' \

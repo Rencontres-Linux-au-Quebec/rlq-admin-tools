@@ -67,6 +67,17 @@ class YunohostCheck(unittest.TestCase):
         r = subprocess.run(["bash", PROG, *args], capture_output=True, text=True, env=env, timeout=120)
         return r.returncode, r.stdout + r.stderr
 
+    def test_option_without_its_value_is_refused(self):
+        """0.10: "yunohost-check.sh --list" ran in an endless loop ("shift 2" with one argument left removes nothing)."""
+        for option in ("-c", "--color", "--compare", "--config", "--lang", "--list", "--save", "--targets", "--theme", "--timeout"):
+            for following in ([], ["--verbose"]):
+                with self.subTest(option=option, following=following):
+                    env = dict(os.environ, HOME=self.tmp, NO_COLOR="1", NGINX_TOOLS_ETC_DEFAULT=self.tmp, NGINX_TOOLS_CONFIG_CREER="0")
+                    r = subprocess.run(["bash", PROG, option, *following], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=20)
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    if option not in ("-c", "--config"):               # refused before, by the reader of the configuration
+                        self.assertIn(option, r.stderr)
+
     def test_mode_interne_ok_et_echec(self):
         self.app("nextcloud", "ok.example.test")
         self.app("tiki", "bad.example.test", "/wiki")
