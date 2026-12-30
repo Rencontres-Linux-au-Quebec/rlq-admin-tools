@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.109.20261229.202149"
+__version__ = "2.110.20261229.211553"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -691,6 +691,9 @@ def do_run(dry_run):
     missing = [n for n in ("app-health-check.py", "app-log-check.py", "nginx-log-audit.sh", "sync-crowdsec-blocklist.sh") if not tool(n)]
     if missing:
         report.insert(1, f"Tools missing from {SCRIPT_DIR} (ignored): {', '.join(missing)}")
+
+    if PROFILE.get("APP_NAME") == "bbb" and not dry_run:
+        record_bbb_visits()                                 # 2.110: at EVERY run, alert or not: BigBlueButton deletes its logs after 14 days
 
     # --- Decision et envoi (anti-rafale : alerte identique renvoyee apres 24 h seulement) ---
     if alerts and not dry_run:
@@ -2903,7 +2906,7 @@ def users_table(order, accounts, infos, fields, bbb, compute_minutes, banned, so
             print("  (IP seen: the account's address with the latest request in the nginx logs, even without a new login to Odoo; green: today; +N: its other addresses seen)")
         if bbb and {"left", "minutes"} & set(fields):
             print("  (minutes and last exit: time spent in the meetings according to the logs of BigBlueButton (bbb-web), two tabs at the same time count once;")
-            print("   « - »: no log of BigBlueButton for this participant any more, they are kept for less time than those of nginx)")
+            print("   « - »: visit too old: BigBlueButton keeps its logs 14 days, and this program keeps the visits 180 days since its version 2.110)")
         if compute_minutes:
             print(f"  (estimated minutes: a login lasts as long as its IP address makes a request at least every {SESSION_PAUSE} minutes according to the nginx logs;")
             print("   overlapping logins count once; an address shared by several people inflates the estimate)")
@@ -3038,13 +3041,15 @@ def print_user_stats(records, bbb):
 
 
 # --- 2.109: BigBlueButton: exit time and time spent in the meetings, from its own logs (bbb-web, « --analytics-- » lines) ---------------------------
-BBB_WEB_LOGS = "/var/log/bigbluebutton/bbb-web*.log*"
+BBB_WEB_LOGS = os.environ.get("WEB_MONITOR_BBB_LOGS", "/var/log/bigbluebutton/bbb-web*.log*")
 BBB_EVENTS = ("user_joined_message", "user_left_message", "meeting_ended")
+BBB_VISITS_FILE = "bbb-visits.tsv"      # 2.110: in STATE_DIR: the visits, kept longer than the logs of BigBlueButton (bbb-web deletes its own after 14 days)
+BBB_VISITS_KEEP_DAYS = 180
 LATEST_VISITS = 20                      # visits shown under the list
 
 
-def bbb_visits(pattern=None):
-    """The visits to the meetings, oldest first: [{"name", "user_id", "start", "end", "how"}] (dates: seconds since 1970). BigBlueButton writes a line when somebody
+def logged_visits(pattern=None):
+    """The visits to the meetings found in the logs of BigBlueButton: {"meeting/user": {"name", "user_id", "start", "end", "how"}} (dates: seconds since 1970). BigBlueButton writes a line when somebody
     leaves; those who stay until the end have none: the end of the meeting is theirs. how: "left", "ended" (end of the meeting) or "" (end None: meeting in progress, or
     server stopped during it). Unreadable lines and files are skipped."""
     joined, left, ended = {}, {}, {}
@@ -3068,13 +3073,63 @@ def bbb_visits(pattern=None):
                         ended[key_value[0]] = when
         except (OSError, EOFError, lzma.LZMAError):
             continue
-    res = []
+    res = {}
     for key_value, visit in joined.items():
         end, how = (left[key_value], "left") if key_value in left else (ended.get(key_value[0]), "ended" if key_value[0] in ended else "")
-        if DAYS_GIVEN and (datetime.date.today() - datetime.date.fromtimestamp(visit["start"])).days >= DAYS:
-            continue
-        res.append(dict(visit, end=max(end, visit["start"]) if end else None, how=how))
-    return sorted(res, key=lambda v: v["start"])
+        res["/".join(visible_text(k).replace("/", "_") for k in key_value)] = dict(visit, end=max(end, visit["start"]) if end else None, how=how)
+    return res
+
+
+def stored_visits():
+    """2.110: the visits kept in STATE_DIR/bbb-visits.tsv, same form as logged_visits(). Missing or unreadable file: {}; damaged lines are skipped."""
+    res = {}
+    try:
+        with open(os.path.join(STATE_DIR, BBB_VISITS_FILE), encoding="utf-8", errors="replace") as f:
+            for text_line in f:
+                cols = text_line.rstrip("\n").split("\t")
+                try:
+                    key_value, start, end, how, user_id, name = cols
+                    res[key_value] = {"name": visible_text(name), "user_id": user_id, "start": float(start), "end": float(end) if end else None, "how": how if how in ("left", "ended") else ""}
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    return res
+
+
+def all_visits(pattern=None):
+    """The visits of the logs and those kept before the logs were deleted. A log that no longer knows the end of a visit does not erase it."""
+    res = stored_visits()
+    for key_value, visit in logged_visits(pattern).items():
+        if visit["end"] or not (res.get(key_value) or {}).get("end"):
+            res[key_value] = visit
+    return res
+
+
+def record_bbb_visits(now=None):
+    """2.110: every run of the timer keeps the visits in STATE_DIR/bbb-visits.tsv (root only, 0600), for BBB_VISITS_KEEP_DAYS days. A failure never stops the run."""
+    limit = (now or time.time()) - BBB_VISITS_KEEP_DAYS * 86400
+    path = os.path.join(STATE_DIR, BBB_VISITS_FILE)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        visits = {k: v for k, v in all_visits().items() if v["start"] >= limit}
+        if not visits and not os.path.exists(path):
+            return
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            for k, v in sorted(visits.items(), key=lambda kv: kv[1]["start"]):
+                f.write("\t".join([k, f"{v['start']:.0f}", f"{v['end']:.0f}" if v["end"] else "", v["how"], visible_text(v["user_id"]), visible_text(v["name"])]) + "\n")
+        os.replace(tmp, path)                      # written aside, then renamed: a full disk never loses the history
+    except OSError as e:
+        eprint(f"WARNING: visits of BigBlueButton not kept: {e}")
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+
+
+def bbb_visits(pattern=None):
+    """The visits to show, oldest first (--days: only the latest days)."""
+    return sorted((v for v in all_visits(pattern).values()
+                   if not (DAYS_GIVEN and (datetime.date.today() - datetime.date.fromtimestamp(v["start"])).days >= DAYS)), key=lambda v: v["start"])
 
 
 def bbb_presence(visits, joins, participants):

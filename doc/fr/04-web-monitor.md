@@ -45,6 +45,8 @@ web-monitor.py --alert-history --days 30         # historique des alertes, banni
 2. Décide si quelque chose demande de l'attention. Si oui, envoie une alerte par courriel (relais configuré par `nginx-hardening.sh --update --mail-setup`) et mémorise les adresses recommandées.
 3. Dans un terminal, propose de bannir les adresses recommandées une par une (`--no-prompt` pour l'éviter) et d'ouvrir le rapport complet dans `less` (`--no-pager` pour l'éviter).
 
+Sur BigBlueButton, chaque passage de la minuterie garde aussi les visites aux réunions (nom tapé, entrée, sortie) pendant 180 jours dans `/var/lib/web-monitor/bbb-visits.tsv`, lisible par root seulement : BigBlueButton efface ses propres journaux après environ 14 jours.
+
 Les recommandations sont vérifiées : le programme cherche la **vraie cause** (par exemple une règle nginx manquante, et non un bloc `server` qui n'inclut pas le fragment), puis propose la correction.
 
 ## Options avancées (root)

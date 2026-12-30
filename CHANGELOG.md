@@ -9672,6 +9672,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## web-monitor.py
 
+### 2.110.20261229.211553 - BigBlueButton: the visits to the meetings are kept 180 days
+
+- Title: BigBlueButton: the visits to the meetings are kept 180 days.
+- Reason for the request: request of 2026-12-29: keep 180 days. On bbb3-30, bbb-web keeps only 14 archives of its log (15 to 28 December), whatever log_history of the daily task of BigBlueButton says (28).
+- Changes: each run of the timer adds the visits (name typed, entry, exit, how it ended) to STATE_DIR/bbb-visits.tsv; --list-users reads this file and the logs together. logged_visits(), stored_visits(), all_visits(), record_bbb_visits() (new), bbb_visits(), do_run(). Files: web-monitor.py, lang/web-monitor.fr.po, doc/fr, doc/en, nginx-tools-tests/test_web_monitor.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: file for root only (0600), written aside then renamed. Visits older than 180 days are removed at each run. A visit in progress is completed by a later run. A log that no longer knows an exit does not erase the one already kept. Damaged lines are skipped. --dry-run and --list-users write nothing. No setting of BigBlueButton is changed.
+- Checks performed: 2 new tests, one of them a complete run without any alert; test_web_monitor, test_web_monitor_enquete, test_web_monitor_historique, test_i18n, test_conventions, test_docs, test_completions.
+- Action required: update the suite on the BigBlueButton server within 14 days: the visits already deleted by BigBlueButton cannot be found again.
+
 ### 2.109.20261229.202149 - BigBlueButton: exit time and time spent in the meetings
 
 - Title: BigBlueButton: exit time and time spent in the meetings.
