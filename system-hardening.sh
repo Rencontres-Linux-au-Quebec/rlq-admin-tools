@@ -18,6 +18,7 @@
 #      BigBlueButton recordings, Proxmox storage), baseline created once, checked every day.
 #   4. A daily summary by e-mail (--notify, systemd timer), sent with the mail settings of the suite (apps/_courriel.py):
 #      security updates installed, reboot pending, AIDE differences, audit events.
+#      1.38: the messages of the system to root reach a person: see root_mail_detect.
 #   7. Firewall (shown in red when inactive): pve-firewall and guest cards with firewall=1 on a Proxmox host, ufw / iptables /
 #      nftables on a VM (check only). 1.9: an LXC container needs its OWN firewall (the Proxmox firewall is not used): with
 #      --update, "yunohost firewall reload" on YunoHost, otherwise iptables rules (lo, replies, ICMP, SSH, 80, 443; policy DROP)
@@ -74,7 +75,7 @@
 #
 # Configuration (/etc/default/system-hardening.conf, then ~/.system-hardening.conf if it exists; the last one wins):
 #   LANGUAGE, VERBOSE, UNATTENDED_UPGRADES, AUTOMATIC_REBOOT, AUTOMATIC_REBOOT_TIME, AUDITD, AUDIT_WATCH_CONTAINERS,
-#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, GLANCES_EVENTS, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, SSH_KEYS_REVOKED, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
+#   AIDE, AIDE_CHECKSUMS, AIDE_EXCLUDE, AIDE_REBASE_AFTER_UPDATE, DISABLE_SERVICES, GLANCES_EVENTS, PCP_LOCAL, NOTIFY, NOTIFY_TIME, NOTIFY_ALWAYS, ROOT_MAIL_TO, SSH_KEYS_REVOKED, SUDO_ADMINS, SUDO_ADMIN_MINUTES, TAILSCALE_GUESTS, TAILSCALE_OWNER, TAILSCALE_WHITE_LIST (see doc/en/system-hardening.conf.example)
 #
 # ========================================================================================================================
 
@@ -84,7 +85,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.37.20261229.113107"
+readonly SCRIPT_VERSION="1.38.20261230.110826"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -113,6 +114,7 @@ ROOT_HOME="${SYSTEM_HARDENING_ROOT_HOME:-/root}"
 MAIL_CONF="${NGINX_TOOLS_MAIL_CONF:-/etc/default/nginx-tools-mail.conf}"
 ODOO_CONF_CANDIDATES="${SYSTEM_HARDENING_ODOO_CONFS:-/etc/odoo/*.conf /opt/odoo/erplibre/config.conf /home/*/git/erplibre/config.conf}"
 IPTABLES_DIR="${SYSTEM_HARDENING_IPTABLES_DIR:-/etc/iptables}"          # 1.9: rules.v4 / rules.v6 of iptables-persistent
+YUNOHOST_DIR="${SYSTEM_HARDENING_YUNOHOST_DIR:-/etc/yunohost}"
 STATE_DIR="${SYSTEM_HARDENING_STATE_DIR:-/var/lib/system-hardening}"    # 1.9: copies of the firewall rules before a change
 
 # Files written by this program (and only these: --rollback removes them).
@@ -263,7 +265,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "ROOT_MAIL_TO=" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -289,6 +291,8 @@ load_settings() {
     NOTIFY_TIME="${CFG[NOTIFY_TIME]:-07:30}"
     if [[ ! "$REBOOT_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then CFG_PROBLEMES+=("AUTOMATIC_REBOOT_TIME=$REBOOT_TIME"); REBOOT_TIME="03:30"; fi
     if [[ ! "$NOTIFY_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then CFG_PROBLEMES+=("NOTIFY_TIME=$NOTIFY_TIME"); NOTIFY_TIME="07:30"; fi
+    ROOT_MAIL_TO="${CFG[ROOT_MAIL_TO]:-}"                         # 1.38: address for the mail of root on a Proxmox host; empty: MAIL_TO of the suite; no: left out
+    if [[ -n "$ROOT_MAIL_TO" && "$ROOT_MAIL_TO" != no && -z "$(root_mail_to)" ]]; then CFG_PROBLEMES+=("ROOT_MAIL_TO=$ROOT_MAIL_TO"); ROOT_MAIL_TO=""; fi
     AIDE_EXTRA="${CFG[AIDE_EXCLUDE]:-}"
     AIDE_SUMS="${CFG[AIDE_CHECKSUMS]:-sha512}"                    # 1.1: one strong checksum instead of every one compiled in (Checksums = H)
     if [[ ! "$AIDE_SUMS" =~ ^(keep|[a-z0-9]+(\+[a-z0-9]+)*)$ ]]; then CFG_PROBLEMES+=("AIDE_CHECKSUMS=$AIDE_SUMS"); AIDE_SUMS="sha512"; fi
@@ -1225,9 +1229,135 @@ notify_apply() {
     mail_ready || warn "$(t "courriel de la suite non configuré : nginx-hardening.sh --update --mail-setup" "mail of the suite not configured: nginx-hardening.sh --update --mail-setup")"
 }
 
+# ------------------------------------------------------------------------------------------------------------------------
+# 4 bis (1.38). Mail of root: the messages that cron, chkrootkit, apt, smartd... send to root must reach a person.
+#   Proxmox host    Proxmox forwards them to the address of root@pam: --update writes MAIL_TO there when it is empty, never over another address.
+#   other machine   Postfix keeps them in the local mailbox: the daily summary (--notify) sends the new ones with the mail settings of the suite. When
+#                   Postfix refuses its own name (root@NAME bounced), --update adds NAME to mydestination. No mail is opened to the outside.
+#   YunoHost        its own aliases deliver them: nothing to do.
+# ROOT_MAIL_TO: another address than MAIL_TO for the Proxmox host; no: this step is left out.
+# ------------------------------------------------------------------------------------------------------------------------
+ROOT_KIND=""        # proxmox, yunohost, none, outside, other, name (refused by Postfix), foreign, box
+ROOT_WHERE=""       # proxmox: address of root@pam; outside, other: the target; name, foreign: the name; box: the mailbox
+ROOT_BOX_STATE="$STATE_DIR/root-mail.json"
+ROOT_PVE_STATE="$STATE_DIR/root-mail-pve"
+ROOT_POSTFIX_STATE="$STATE_DIR/root-mail-mydestination"
+
+# root_mail_to: the address for root, empty when none is set or when it is not a plain address.
+root_mail_to() {
+    local to="$ROOT_MAIL_TO"
+    if [[ -z "$to" && -r "$MAIL_CONF" ]]; then to="$(sed -nE "s/^[[:space:]]*MAIL_TO[[:space:]]*=[[:space:]]*[\"']?([^\"'#,;[:space:]]+).*/\1/p" "$MAIL_CONF" | tail -n 1)"; fi
+    if [[ "$to" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then printf '%s' "$to"; fi
+}
+
+# root_pve_mail: the address of root@pam; returns 1 when Proxmox does not answer.
+root_pve_mail() {
+    local answer
+    answer="$(pvesh get /access/users/root@pam --output-format json 2>/dev/null)" || return 1
+    sed -nE 's/.*"email"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' <<<"$answer" | head -n 1
+}
+
+root_mail_detect() {
+    local name maps target spool
+    ROOT_KIND=none; ROOT_WHERE=""
+    if [[ "$MACHINE" == proxmox ]]; then
+        ROOT_KIND=proxmox; ROOT_WHERE="$(root_pve_mail)" || ROOT_WHERE="?"
+        return 0
+    fi
+    if [[ -d "$YUNOHOST_DIR" ]]; then ROOT_KIND=yunohost; return 0; fi
+    have postconf || return 0
+    name="$(postconf -xh myorigin 2>/dev/null || true)"
+    if [[ "$name" == /* ]]; then name="$(head -n 1 "$name" 2>/dev/null || true)"; fi
+    [[ -n "$name" ]] || return 0
+    if ! postconf -xh mydestination 2>/dev/null | tr ', ' '\n' | grep_q -ixF -- "$name"; then
+        ROOT_WHERE="$name"; ROOT_KIND=foreign
+        if [[ "${name%%.*}" == "$(hostname -s 2>/dev/null || hostname)" ]]; then ROOT_KIND=name; fi
+        return 0
+    fi
+    maps="$(postconf -xh alias_maps 2>/dev/null | tr ', ' '\n' | sed '/^$/d' | head -n 1)"
+    target="$(postalias -q root "$maps" 2>/dev/null | head -n 1 || true)"
+    ROOT_WHERE="$target"
+    case "$target" in
+        *@*) ROOT_KIND=outside; return 0 ;;
+        *[!A-Za-z0-9._-]*) ROOT_KIND=other; return 0 ;;                  # a list, a file or a program
+    esac
+    if [[ -n "$(postconf -xh home_mailbox 2>/dev/null)$(postconf -xh mailbox_command 2>/dev/null)$(postconf -xh mailbox_transport 2>/dev/null)" ]]; then ROOT_KIND=other; return 0; fi
+    spool="$(postconf -xh mail_spool_directory 2>/dev/null || true)"
+    ROOT_KIND=box; ROOT_WHERE="${spool:-/var/mail}"; ROOT_WHERE="${ROOT_WHERE%/}/${target:-root}"
+}
+
+root_mail_title() { title "4 bis. $(t "Courriel de root" "Mail of root")"; }
+root_mail_off() { if [[ "$ROOT_MAIL_TO" == no ]]; then skip "$(t "désactivé (ROOT_MAIL_TO=no)" "disabled (ROOT_MAIL_TO=no)")"; return 0; fi; return 1; }
+
+root_mail_check() {
+    root_mail_title
+    if root_mail_off; then return 0; fi
+    root_mail_detect
+    case "$ROOT_KIND" in
+        proxmox)
+            if [[ "$ROOT_WHERE" == "?" ]]; then info "$(t "adresse de root@pam illisible (root requis)" "address of root@pam unreadable (root needed)")"
+            elif [[ -n "$ROOT_WHERE" ]]; then pass "$(t "Proxmox transmet les messages de root à" "Proxmox forwards the messages of root to") $ROOT_WHERE"
+            else warn "$(t "root@pam n'a pas d'adresse : les messages de root sont perdus : system-hardening.sh --update" "root@pam has no address: the messages of root are lost: system-hardening.sh --update")"; fi ;;
+        yunohost) pass "$(t "messages de root distribués par YunoHost" "messages of root delivered by YunoHost")" ;;
+        none) skip "$(t "pas de Postfix : aucun message de root sur cette machine" "no Postfix: no message of root on this machine")" ;;
+        outside) pass "$(t "messages de root envoyés à" "messages of root sent to") $ROOT_WHERE (aliases)" ;;
+        other) info "$(t "distribution propre à cette machine : non vérifiée" "delivery specific to this machine: not checked")${ROOT_WHERE:+ ($ROOT_WHERE)}" ;;
+        name) warn "$(t "Postfix refuse les messages de root adressés à son propre nom :" "Postfix refuses the messages of root sent to its own name:") $ROOT_WHERE : system-hardening.sh --update" ;;
+        foreign) info "$(t "les messages de root partent vers un autre domaine : vérifier qu'ils arrivent :" "the messages of root leave for another domain: check that they arrive:") root@$ROOT_WHERE" ;;
+        box)
+            if (( DO_NOTIFY_TIMER == 1 )) && mail_ready; then pass "$(t "messages de root repris dans le sommaire quotidien" "messages of root sent in the daily summary") ($ROOT_WHERE)"
+            else warn "$(t "les messages de root restent dans une boîte que personne ne lit :" "the messages of root stay in a mailbox that nobody reads:") $ROOT_WHERE ; $(t "configurer le courriel de la suite : nginx-hardening.sh --update --mail-setup" "configure the mail of the suite: nginx-hardening.sh --update --mail-setup")"; fi ;;
+    esac
+}
+
+root_mail_apply() {
+    local to old
+    if [[ "$ROOT_MAIL_TO" != no ]]; then
+        root_mail_detect
+        if [[ "$ROOT_KIND" == proxmox && -z "$ROOT_WHERE" ]]; then
+            root_mail_title
+            to="$(root_mail_to)"
+            if [[ -z "$to" ]]; then
+                warn "$(t "root@pam n'a pas d'adresse : écrire ROOT_MAIL_TO dans /etc/default/system-hardening.conf, puis relancer --update" "root@pam has no address: write ROOT_MAIL_TO in /etc/default/system-hardening.conf, then run --update again")"
+            elif run pveum user modify root@pam --email "$to" >/dev/null 2>&1 && [[ "$(root_pve_mail)" == "$to" ]]; then
+                mkdir -p "$STATE_DIR"; printf '%s\n' "$to" > "$ROOT_PVE_STATE"
+                pass "$(t "adresse de root@pam écrite :" "address of root@pam written:") $to"
+                info "$(t "pour l'essayer :" "to try it:") echo test | mail -s test root"
+            else fail "$(t "adresse de root@pam non écrite : pveum user modify root@pam --email" "address of root@pam not written: pveum user modify root@pam --email") $to"; fi
+            return 0
+        fi
+        if [[ "$ROOT_KIND" == name ]]; then
+            old="$(postconf -h mydestination 2>/dev/null || true)"
+            if run postconf -e "mydestination = ${old:+$old, }$ROOT_WHERE" >/dev/null 2>&1; then
+                mkdir -p "$STATE_DIR"; printf '%s\n%s\n' "$ROOT_WHERE" "$old" > "$ROOT_POSTFIX_STATE"
+                run postfix reload >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+    root_mail_check
+}
+
+root_mail_rollback() {      # true when something was put back; an address or a setting changed since by someone else stays
+    local name old done=1
+    if [[ -f "$ROOT_PVE_STATE" ]]; then
+        name="$(head -n 1 "$ROOT_PVE_STATE")"
+        if [[ "$(root_pve_mail)" == "$name" ]] && run pveum user modify root@pam --email "" >/dev/null 2>&1; then pass "$(t "adresse de root@pam retirée" "address of root@pam removed")"; done=0; fi
+        rm -f -- "$ROOT_PVE_STATE"
+    fi
+    if [[ -f "$ROOT_POSTFIX_STATE" ]]; then
+        name="$(sed -n 1p "$ROOT_POSTFIX_STATE")"; old="$(sed -n 2p "$ROOT_POSTFIX_STATE")"
+        if [[ "$(postconf -h mydestination 2>/dev/null)" == "${old:+$old, }$name" ]] && run postconf -e "mydestination = $old" >/dev/null 2>&1; then
+            run postfix reload >/dev/null 2>&1 || true
+            pass "$(t "mydestination de Postfix remis" "mydestination of Postfix restored")"; done=0
+        fi
+        rm -f -- "$ROOT_POSTFIX_STATE"
+    fi
+    return "$done"
+}
+
 # notify: the summary of the last 24 hours; mailed when something needs attention (or always with NOTIFY_ALWAYS=yes).
 notify() {
-    local body="" attention=0 line why result pending counts alert_counts upgraded
+    local body="" attention=0 line why result pending counts alert_counts upgraded root_new="" root_count=0 root_end=0
     add() { body+="$1"$'\n'; }
     add "$(hostname) : $OS_NAME : $(describe_machine)"
     add "$(t "Sommaire du" "Summary of") $(date '+%Y-%m-%d %H:%M') ($SCRIPT_FILE $SCRIPT_VERSION)"
@@ -1275,6 +1405,14 @@ notify() {
             add "[FAIL] $(t "fail2ban arrêté ou absent : system-hardening.sh --update" "fail2ban stopped or missing: system-hardening.sh --update")"; attention=1
         fi
     fi
+    if [[ "$ROOT_MAIL_TO" != no ]] && is_root; then                       # 1.38: the messages left in the mailbox of root
+        root_mail_detect
+        if [[ "$ROOT_KIND" == box && -s "$ROOT_WHERE" ]] && root_new="$(python3 -I "$SCRIPT_DIR/apps/_root_mail.py" show "$ROOT_WHERE" "$ROOT_BOX_STATE" 2>/dev/null)"; then
+            read -r root_count root_end <<<"${root_new%%$'\n'*}" || true
+            [[ "$root_count" =~ ^[0-9]+$ && "$root_end" =~ ^[0-9]+$ ]] || root_count=0
+            if (( root_count > 0 )); then add "[INFO] $(t "messages du système à root :" "messages of the system to root:") $root_count ($ROOT_WHERE)"; attention=1; fi
+        fi
+    fi
     if (( attention == 0 )); then add "[OK] $(t "rien à signaler" "nothing to report")"; fi
     printf '%s' "$body"
     if (( attention == 0 && NOTIFY_ALWAYS == 0 )); then return 0; fi
@@ -1285,10 +1423,12 @@ notify() {
     local file
     file="$(mktemp)"
     printf '%s' "$body" > "$file"
+    if (( root_count > 0 )); then printf '\n%s\n\n%s\n' "$(t "Messages du système à root :" "Messages of the system to root:")" "${root_new#*$'\n'}" >> "$file"; fi      # in the mail only, never in the journal
     if (( attention == 1 )); then line="$(t "Durcissement" "Hardening") $(hostname) : $(t "à regarder" "to look at")"
     else line="$(t "Durcissement" "Hardening") $(hostname) : $(t "rien à signaler" "nothing to report")"; fi
     if run python3 "$SCRIPT_DIR/apps/_courriel.py" --send "$line" --body-file "$file" >/dev/null 2>&1; then
         echo "[OK] $(t "courriel envoyé" "mail sent")"
+        if (( root_count > 0 )); then python3 -I "$SCRIPT_DIR/apps/_root_mail.py" mark "$ROOT_WHERE" "$ROOT_BOX_STATE" "$root_end" || true; fi
     else
         echo "[ATTN] $(t "échec de l'envoi du courriel : python3 apps/_courriel.py --test" "mail failed: python3 apps/_courriel.py --test")" >&2
     fi
@@ -1320,6 +1460,7 @@ rollback() {
     if services_rollback; then removed=1; fi
     if glances_rollback; then removed=1; fi
     if vpn_list_rollback; then removed=1; fi
+    if root_mail_rollback; then removed=1; fi
     for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$AIDE_DROPIN" "$AIDE_REFRESH_CRON" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
     done
@@ -3205,14 +3346,14 @@ case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
         update_trace start
-        uu_apply; audit_apply; aide_apply; notify_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply; ssh_keys_check
+        uu_apply; audit_apply; aide_apply; notify_apply; root_mail_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply; ssh_keys_check
         update_trace end "$N_FAIL" ;;
     rollback) rollback ;;
     integrity-refresh) aide_refresh ;;
     integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;
     baseline-update) aide_accept ;;
     clean-ssh-keys) ssh_keys_clean ;;
-    *) uu_check; audit_check; aide_check; notify_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check; glances_check; ssh_keys_check ;;
+    *) uu_check; audit_check; aide_check; notify_check; root_mail_check; collect_check; roles_check; ssh_check; ssh_check_pq; firewall_check; fail2ban_check; services_check; vpn_list_check; tailscale_check; glances_check; ssh_keys_check ;;
 esac
 
 echo

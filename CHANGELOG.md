@@ -16973,6 +16973,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.38.20261230.110826 - The messages of the system to root reach a person
+
+- Title: The messages of the system to root reach a person.
+- Reason for the request: request of 2026-12-30: the messages sent to root were lost, alerts of chkrootkit included (86 a day on proxmox1, 6 on odoo18; on odoo-dev and bbb3-30 they stay in a mailbox that nobody reads).
+- Changes: step 4 bis: root_mail_detect(), root_mail_check(), root_mail_apply(), root_mail_rollback(), root_mail_to(), root_pve_mail(); notify(): the new messages of the mailbox of root are in the daily mail; key ROOT_MAIL_TO; new component apps/_root_mail.py 1.0; templates, history and doc 19; helpers.py: the tests never run the real postconf, pveum or pvesh.
+- Bugs fixed: symptom 1: "At least one recipient has to be specified" on the Proxmox host. Diagnosis: root@pam has no address. Fix: --update writes MAIL_TO (or ROOT_MAIL_TO) there. Symptom 2: root@NAME bounced on odoo18. Diagnosis: the name of the machine is not in mydestination of Postfix. Fix: --update adds it.
+- Safeguards and edge cases: an address already set is never replaced; only the own name of the machine is added to mydestination, never another domain; no mail is opened to the outside and no password is copied to Postfix; the mailbox is only read, its messages are marked after a successful send only, and their text is never written in the journal; YunoHost is left alone; --rollback puts back what it changed, unless it was changed since.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_system_hardening (5 new tests), test_glances_events, test_i18n, test_docs, test_config_defaut, test_config_commune, test_config_order, test_cles_modeles, test_completions and test_requis pass. test_conventions: 4 subtests of test_sbin_ajoutes_a_la_fin_sans_masquer fail in the session environment only (its nix PATH). The complete run-all.sh was not run, and nothing was run with a real Postfix or Proxmox.
+- Action required: configure the mail of the suite on each server that has none (nginx-hardening.sh --update --mail-setup; on the Proxmox host, ROOT_MAIL_TO is enough), then system-hardening.sh --update. On the Proxmox host, install pve-watch.py 1.14 first: older versions write about 85 e-mails a day.
+
 ### 1.37.20261229.113107 - The erase key works in every question
 
 - Title: The erase key works in every question.

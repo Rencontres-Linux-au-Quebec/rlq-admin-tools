@@ -385,6 +385,108 @@ class SystemHardening(EnvTest):
         self.assertIn("courriel non envoyé", err)
 
 
+    # --- mail of root (1.38, step 4 bis) ------------------------------------------------------------------------------------
+    MAIL_SUITE = "MAIL_HOST=smtp.exemple.org\nMAIL_TO=\"admin@exemple.org\"   # me\n"
+
+    def proxmox_mail(self, adresse=""):
+        self.machine("debian13", "proxmox")
+        self.write("root-pam.txt", adresse)
+        self.mock("pvesh", f'case "$*" in *root@pam*) printf \'{{"email":"%s","enable":1}}\\n\' "$(cat {self.d}/root-pam.txt)";; esac')
+        self.mock("pveum", f'echo "$@" >> {self.d}/pveum.log; printf "%s" "${{@: -1}}" > {self.d}/root-pam.txt')
+
+    def postfix(self, origine="srv1.exemple.net", destinations="localhost", alias="", nom="srv1"):
+        self.write("mydestination.txt", destinations + "\n")
+        self.mock("hostname", f"echo {nom}")
+        self.mock("postfix", f'echo "$@" >> {self.d}/postfix.log')
+        self.mock("postalias", f'[ -z "{alias}" ] || echo "{alias}"')
+        self.mock("postconf", f'case "$1 $2" in "-e "*) printf "%s\\n" "${{2#*= }}" > {self.d}/mydestination.txt;; *mydestination) cat {self.d}/mydestination.txt;; '
+                              f'*myorigin) echo "{origine}";; *alias_maps) echo hash:/etc/aliases;; *mail_spool_directory) echo {self.d}/spool;; esac')
+
+    def message(self, sujet, il_y_a=60, corps="ligne 1\nligne 2\n"):
+        import email.utils
+        import time
+        quand = time.time() - il_y_a
+        with open(self.path("spool", "root"), "a", encoding="utf-8") as f:
+            f.write(f"From root@srv1  {time.strftime('%a %b %d %H:%M:%S %Y', time.localtime(quand))}\nFrom: root <root@srv1>\nDate: {email.utils.formatdate(quand, True)}\nSubject: {sujet}\n\n{corps}\n")
+
+    def test_courriel_de_root_sur_un_hote_proxmox(self):
+        self.proxmox_mail()
+        out = self.lancer()[1]
+        self.assertIn("root@pam n'a pas d'adresse", out)
+        self.assertIn("ROOT_MAIL_TO", self.lancer("--update")[1])                                       # no address known: said, nothing written
+        self.assertFalse(os.path.exists(os.path.join(self.d, "pveum.log")))
+        self.write("etc-default-vide/nginx-tools-mail.conf", self.MAIL_SUITE)
+        out = self.lancer("--update")[1]
+        self.assertIn("adresse de root@pam écrite : admin@exemple.org", out)
+        self.assertEqual(self.lire(os.path.join(self.d, "pveum.log")), "user modify root@pam --email admin@exemple.org\n")
+        self.assertIn("Proxmox transmet les messages de root à admin@exemple.org", self.lancer()[1])
+        self.lancer("--rollback")
+        self.assertEqual(self.lire(os.path.join(self.d, "root-pam.txt")), "")
+
+    def test_adresse_de_root_deja_choisie_jamais_remplacee(self):
+        self.proxmox_mail("autre@exemple.net")
+        self.write("etc-default-vide/system-hardening.conf", "ROOT_MAIL_TO=admin@exemple.org\n")
+        self.lancer("--update")
+        self.lancer("--rollback")
+        self.assertEqual(self.lire(os.path.join(self.d, "root-pam.txt")), "autre@exemple.net")
+        self.proxmox_mail()
+        self.write("etc-default-vide/system-hardening.conf", "ROOT_MAIL_TO=no\n")
+        self.assertIn("ROOT_MAIL_TO=no", self.lancer("--update")[1])
+        self.write("etc-default-vide/system-hardening.conf", "ROOT_MAIL_TO=a;b@x\n")                 # not an address: refused
+        self.lancer("--update")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "pveum.log")))
+
+    def test_postfix_qui_refuse_son_propre_nom(self):
+        self.machine("debian12", "lxc")
+        self.postfix()
+        self.assertIn("Postfix refuse les messages de root adressés à son propre nom : srv1.exemple.net", self.lancer()[1])
+        out = self.lancer("--update")[1]
+        self.assertEqual(self.lire(os.path.join(self.d, "mydestination.txt")), "localhost, srv1.exemple.net\n")
+        self.assertIn("reload", self.lire(os.path.join(self.d, "postfix.log")))
+        self.assertIn("une boîte que personne ne lit", out)                                               # mail of the suite not configured
+        self.lancer("--rollback")
+        self.assertEqual(self.lire(os.path.join(self.d, "mydestination.txt")), "localhost\n")
+        self.postfix(origine="exemple.org")                                                               # a public domain: never added
+        self.assertIn("partent vers un autre domaine", self.lancer("--update")[1])
+        self.assertEqual(self.lire(os.path.join(self.d, "mydestination.txt")), "localhost\n")
+
+    def test_alias_exterieur_et_yunohost(self):
+        self.machine("debian12", "lxc")
+        self.postfix(destinations="localhost srv1.exemple.net", alias="moi@exemple.org")
+        self.assertIn("messages de root envoyés à moi@exemple.org", self.lancer()[1])
+        self.postfix(destinations="localhost srv1.exemple.net", alias="|/usr/bin/x")
+        self.assertIn("distribution propre à cette machine", self.lancer()[1])
+        self.chemins["SYSTEM_HARDENING_YUNOHOST_DIR"] = self.d
+        self.assertIn("distribués par YunoHost", self.lancer()[1])
+
+    def test_messages_de_root_dans_le_sommaire(self):
+        self.machine("debian12", "lxc")
+        self.lancer("--update")
+        self.write("log-aide/aide.log", "AIDE found NO differences between database and filesystem. Looks okay!!\n")
+        self.write("etc-default-vide/nginx-tools-mail.conf", self.MAIL_SUITE)
+        self.postfix(destinations="localhost srv1.exemple.net")
+        self.mock("python3", f'case "$*" in *_root_mail.py*) exec {sys.executable} "$@";; *_courriel.py*) [ ! -e {self.d}/panne ] || exit 1; '
+                             f'while [ $# -gt 0 ]; do [ "$1" != --body-file ] || cat "$2" >> {self.d}/corps.txt; shift; done;; esac; exit 0')
+        self.message("ancien", il_y_a=3 * 86400)
+        self.message("chkrootkit : à lire", corps="Possible rootkit\nFrom here, a line\n")
+        self.write("panne", "")
+        self.lancer("--notify")                                                                           # not sent: shown again the next time
+        os.remove(os.path.join(self.d, "panne"))
+        rc, out, err = self.lancer("--notify")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("messages du système à root : 1", out)
+        self.assertNotIn("Possible rootkit", out)                                                         # never in the journal
+        corps = self.lire(os.path.join(self.d, "corps.txt"))
+        for texte in ("chkrootkit : à lire", "    Possible rootkit", "    From here, a line"):
+            self.assertIn(texte, corps)
+        self.assertNotIn("ancien", corps)
+        self.assertNotIn("messages du système", self.lancer("--notify")[1])                              # sent once
+        self.message("second")
+        self.assertIn("messages du système à root : 1", self.lancer("--notify")[1])
+        os.remove(self.path("spool", "root"))                                                             # mailbox emptied: from its beginning
+        self.message("troisième")
+        self.assertIn("messages du système à root : 1", self.lancer("--notify")[1])
+
     # --- collect account (--collect-account NAME --collect-key FILE, VM only) ----------------------------------------------
     def preparer_compte(self, cle_contenu="ssh-ed25519 AAAAC3TESTKEY rlq@proxmox\n"):
         home = self.path("home-collect", "x")[:-2]
