@@ -41,7 +41,7 @@ sudo pve-dashboard.py --once          # une fois, puis quitter
 |---|---|
 | ÉTAT | PROBLÈME, SANS NOUVELLES, À SURVEILLER, OK ou arrêté |
 | 5xx/h, ERREURS/h, ATTAQUES/h, BANNIES/h | la dernière heure seulement |
-| À METTRE À JOUR | MAJ-SYS, MAJ-NGX, MAJ-CFG (voir [app-log-live.py](07-app-log-live.md)) |
+| À METTRE À JOUR | MAJ-SYS, MAJ-NGX, MAJ-CFG, MAJ-SVC (voir [app-log-live.py](07-app-log-live.md)) |
 | NOUVELLES | âge des données du serveur |
 
 Un serveur dont les données ont plus de 3 minutes est marqué **SANS NOUVELLES**, jamais OK. « pas de service » : le service `app-log-live` n'a jamais écrit dans ce serveur ; seules les mesures de Proxmox sont connues. Un terminal étroit perd les colonnes de droite.

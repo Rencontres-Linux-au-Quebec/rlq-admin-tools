@@ -57,6 +57,7 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 | Surveillance de l'hôte | `pve-watch.py --install-timer` | Proxmox | minuterie `pve-watch`, toutes les 15 minutes |
 | Collecte quotidienne | `collect-daily-to-send.sh --setup`, puis `collect-daily-to-send.sh --install-timer` | Proxmox | minuterie `collect-daily-to-send` |
 | Sauvegarde des machines | dans l'interface de Proxmox | Proxmox | `/etc/pve/jobs.cfg` |
+| Services installés | la commande affichée (`--install-timer` ou `--install-service` du programme) | tous | chaque service systemd de la suite a les réglages que son programme écrirait aujourd'hui ; aussi vérifié après `rlq.sh --fetch` |
 | Facultatif : rapport d'attaques | `attack-daily-report.py --enable-hourly` | BigBlueButton, Odoo, YunoHost | minuterie `attack-daily-report-hourly` |
 | Facultatif : santé de l'hôte | `host-perf-audit.py --install-timer` | Proxmox | minuterie `host-perf-audit-health` |
 | Facultatif : bannissements partagés | `pve-ban-sync.py --install-timer` | Proxmox | minuterie `pve-ban-sync`, rapport seulement tant que `APPLY=yes` n'est pas réglé |

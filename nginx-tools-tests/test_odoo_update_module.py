@@ -11,6 +11,7 @@ import unittest
 import zipfile
 
 from helpers import EnvTest
+from test_units import check_unit
 
 FAUX_SYSTEMCTL = r'''
 echo "systemctl $*" >> "$D/appels.log"
@@ -338,6 +339,7 @@ class OdooUpdateModule(EnvTest):
         self.assertEqual(rc, 0, out + err)
         contenu = open(os.path.join(self.d, "units", "odoo-wait-low-activity.service"), encoding="utf-8").read()
         self.assertIn("ExecStop=", contenu)
+        check_unit(self, os.path.join(self.d, "units"), "odoo-wait-low-activity")
         self.assertIn("--check-activity --wait-sec 180", contenu)       # 2.7: wait only, 180 seconds by default
         self.assertNotIn("--stop-postgresql", contenu)                  # 2.7: never stops Odoo or PostgreSQL from ExecStop (deadlock)
         self.assertNotIn("systemctl stop", contenu)

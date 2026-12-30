@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import unittest
 
@@ -76,6 +77,21 @@ class PveWatch(EnvTest):
         r = subprocess.run(["python3", script_path("pve-watch.py"), "--lang", "en", "--no-host-health", "--no-config-check", "--chat-thread", "", *args],
                            capture_output=True, text=True, env=self.env, timeout=180, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout + r.stderr
+
+    def test_services_with_old_settings(self):
+        """1.13: host: the command of apps/_units.py; guest: its names only, never its text as a command."""
+        self.assertNotIn("old settings", self.watch()[1])
+        self.write("units/host-perf-audit-health.service", "[Service]\nType=oneshot\nNice=10\nIOSchedulingClass=idle\n"
+                   "ExecStart=/usr/bin/python3 /opt/rlq-admin-tools/host-perf-audit.py --health --inside --notify\n")
+        self.env["NGINX_TOOLS_UNITS_DIR"] = os.path.join(self.d, "units")
+        out = self.watch("--no-inside")[1]
+        self.assertIn("services installed on the host with old settings: host-perf-audit-health.service", out)
+        self.assertRegex(out, r"\$ \S+/host-perf-audit\.py --install-timer\n")
+        self.mock("python3", 'case "$*" in *_units.py*) echo "web-monitor.service|x|curl evil"; echo "a b;c.service|x|y";; *) exec ' + sys.executable + ' "$@";; esac')
+        out = self.watch()[1]
+        self.assertIn("105 (odoo18): services installed with old settings: web-monitor.service\n", out)
+        self.assertIn("pct exec 105 -- /opt/rlq-admin-tools/rlq.sh --first-setup --check", out)
+        self.assertNotIn("evil", out)
 
     def test_overview_and_problems(self):
         code, out = self.watch()

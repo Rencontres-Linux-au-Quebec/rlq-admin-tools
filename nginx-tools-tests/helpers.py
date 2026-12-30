@@ -31,6 +31,8 @@ os.environ["TZ"] = os.environ.get("TEST_TZ") or "America/Toronto"
 time.tzset()
 # apps/_updates.py: the trace of --update of the TEST programs never replaces the real one of this server (app-log-live.py would show it up to date).
 os.environ["NGINX_TOOLS_UPDATES_DIR"] = os.path.join(tempfile.gettempdir(), f"test-rlq-updates-{os.getpid()}")
+# apps/_units.py: the tests never look at the services installed on this server.
+os.environ["NGINX_TOOLS_UNITS_DIR"] = os.path.join(tempfile.gettempdir(), f"test-rlq-units-{os.getpid()}")
 # run-all 1.190: the suite runs WITHOUT root. Outside root, the prepared copies of the programs (prepare) read NGINX_TOOLS_TEST_EUID before $EUID,
 # $(id -u) and os.geteuid(): they believe they are root INSIDE the test folder (simulated tools, redirected paths) without any real privilege - nothing can
 # be written outside the test folder. The shipped programs are not modified. A test of the refusal WITHOUT root runs with env_extra=SANS_ROOT_SIMULE.

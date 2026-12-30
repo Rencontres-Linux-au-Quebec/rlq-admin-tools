@@ -70,6 +70,9 @@ msgstr "À SURVEILLER"
 msgid "UPD-CFG"
 msgstr "MAJ-CFG"
 
+msgid "UPD-SVC"
+msgstr "MAJ-SVC"
+
 msgid "UPD-NGX"
 msgstr "MAJ-NGX"
 

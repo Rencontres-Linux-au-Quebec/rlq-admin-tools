@@ -218,6 +218,41 @@ class PremiereInstallation(unittest.TestCase):
         self.assertIn("fichiers de nginx changés depuis le dernier --update (nginx.conf)", out)
         self.assertIn("nginx-hardening.sh --update", out)
 
+    ANCIEN = ("[Service]\nType=oneshot\nNice=10\nIOSchedulingClass=idle\n"
+              "ExecStart=/usr/bin/python3 /opt/rlq-admin-tools/host-perf-audit.py --health --inside --notify\n")
+
+    def test_service_installe_avec_d_anciens_reglages(self):
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
+        self.poser("etc/pve/jobs.cfg", "vzdump: backup-1\n")
+        self.poser("etc/systemd/system/host-perf-audit-health.service", self.ANCIEN)
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("host-perf-audit-health.service +SuccessExitStatus=1 2", out)
+        self.assertIn("host-perf-audit.py --install-timer\n", out)
+        self.poser("etc/systemd/system/host-perf-audit-health.service", self.ANCIEN + "SuccessExitStatus=1 2\n")
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 0, out)
+
+    def test_fetch_annonce_les_services_a_reecrire(self):
+        self.serveur("etc/pve")
+        shutil.copy(RLQ, os.path.join(self.repo, "rlq.sh"))
+        env = dict(self.env, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org", GIT_CONFIG_GLOBAL="/dev/null")
+        for commande in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "x"], ["clone", "-q", "--bare", ".", "../origin.git"],
+                         ["remote", "add", "origin", os.path.join(self.d, "origin.git")]):
+            subprocess.run(["git", *commande], cwd=self.repo, env=env, check=True, capture_output=True)
+
+        def fetch():
+            r = subprocess.run(["bash", RLQ, "--lang", "fr", "--fetch"], env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            return r.stdout
+        self.assertNotIn("Services installés", fetch())                         # nothing old: nothing said
+        self.poser("etc/systemd/system/host-perf-audit-health.service", self.ANCIEN)
+        out = fetch()
+        self.assertIn("Services installés avec d'anciens réglages", out)
+        self.assertIn(f"sudo {self.repo}/host-perf-audit.py --install-timer", out)
+        with open(os.path.join(self.racine, "etc/systemd/system/host-perf-audit-health.service"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), self.ANCIEN)                              # nothing written
+
     def test_proxmox_sans_nginx_avec_tache_de_sauvegarde(self):
         self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
         rc, out = self.sans_terminal("--check")

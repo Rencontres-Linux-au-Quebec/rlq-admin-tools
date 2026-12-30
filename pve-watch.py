@@ -55,7 +55,7 @@ import tempfile
 import time
 import traceback
 
-__version__ = "1.12.20261229.122310"
+__version__ = "1.13.20261230.105350"
 NOTIFY_ERROR = 3                  # exit code of --notify when the program itself failed; 0 nothing, 1 to watch, 2 problems
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -95,6 +95,7 @@ echo @@updates; if command -v apt-get >/dev/null; then u=$(apt-get -s -o Debug::
 echo @@df; df -P -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null | awk 'NR>1 && $2>0 {print $5, $4, $6}'
 echo @@memory; awk '/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {if (t && a) print t, a}' "${PVE_WATCH_MEMINFO:-/proc/meminfo}" 2>/dev/null
 echo @@suite; [ -x /opt/rlq-admin-tools/nginx-hardening.sh ] && /opt/rlq-admin-tools/nginx-hardening.sh --version 2>/dev/null | head -1
+echo @@units; python3 -I /opt/rlq-admin-tools/apps/_units.py 2>/dev/null
 echo @@alerts; cat $ALERTS 2>/dev/null | awk -F'\t' -v s="$SINCE" '$1 >= s' | sort | tail -200
 echo @@end
 '''
@@ -132,6 +133,7 @@ def load_module(name):
 
 
 PVE = load_module("_pve")
+UNITS = load_module("_units")
 SCHEMA_CONFIG = {"ACME_DOMAIN": ("acme_domain", str), "CERT_WARN": ("cert_warn", float), "BACKUP_EXCLUDE": ("backup_exclude", str), "BACKUP_MAX_AGE": ("backup_max_age", float), "CHAT_THREAD": ("chat_thread", str), "DISK_WARN": ("disk_warn", float),
                  "EXCLUDE": ("exclude", str), "GUESTS": ("guests", str), "MAIL_TO": ("mail_to", str), "MEM_WARN": ("mem_warn", float),
                  "METRICS_BUCKET": ("metrics_bucket", str), "METRICS_ID": ("metrics_id", str), "METRICS_ORG": ("metrics_org", str), "METRICS_PORT": ("metrics_port", int),
@@ -235,6 +237,10 @@ def check_host(f, args, resources, info):
     if code == 0 and failed:
         f.add("warn", "host-failed:" + ",".join(sorted(failed)), "host", f"failed services on the host: {', '.join(failed[:6])}",
               [f"systemctl status {u} --no-pager -n 15" for u in failed[:3]])
+    old = UNITS.stale() if UNITS else []                    # 1.13: services that --install-timer must write again (apps/_units.py)
+    if old:
+        f.add("warn", "units:host:" + ",".join(r[0] for r in old), "host", f"services installed on the host with old settings: {', '.join(r[0] for r in old)}",
+              [os.path.join(SCRIPT_DIR, r[2]) for r in old])
     check_tasks(f, args)
     check_backups(f, args, info)
     check_mail(f)
@@ -873,6 +879,11 @@ def check_guest(f, args, vmid, g, res, state, problem, inside, suite_version, se
     if suite_version and row["suite"] and row["suite"] != suite_version:
         f.add("info", f"suite:{vmid}", vmid, f"{who}: the suite in /opt/rlq-admin-tools is not the one of the host ({row['suite']} instead of {suite_version})",
               [suite_command(vmid, g["kind"], row["suite"], suite_version)])
+    # the names only, checked; the command is written here: the text of a guest is never shown as a command to copy as root
+    old = sorted({l.split("|")[0] for l in parts.get("units", []) if re.fullmatch(r"[\w@.-]{1,80}\.service", l.split("|")[0])})
+    if old:
+        f.add("warn", f"units:{vmid}:" + ",".join(old), vmid, f"{who}: services installed with old settings: {', '.join(old[:6])}",
+              [f"{prefix} /opt/rlq-admin-tools/rlq.sh --first-setup --check"])
     alerts = [l.split("\t") for l in parts.get("alerts", [])]
     row["alerts"] = len(alerts)
     last_seen = seen.get(vmid, "")
