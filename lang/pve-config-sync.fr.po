@@ -111,6 +111,9 @@ msgstr "différent : sera REMPLACÉ par le fichier de l'hôte (--force ; l'ancie
 msgid " entries of the host missing: will be added at the end (local values kept)"
 msgstr " entrées de l'hôte absentes : seront ajoutées à la fin (valeurs locales gardées)"
 
+msgid "same settings (only comments differ)"
+msgstr "mêmes réglages (seuls des commentaires diffèrent)"
+
 msgid "differs, every entry of the host is there (local values kept)"
 msgstr "différent, toutes les entrées de l'hôte y sont (valeurs locales gardées)"
 
