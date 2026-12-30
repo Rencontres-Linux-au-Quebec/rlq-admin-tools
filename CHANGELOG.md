@@ -618,6 +618,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.34.20261230.140123 - heic2img.sh in the table of the programs
+
+- Title: heic2img.sh in the table of the programs.
+- Reason for the request: new program heic2img.sh (request of 2026-12-30).
+- Changes: APPLICABLE_TABLE: heic2img.sh, any Linux.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_heic2img (new, 11 tests), test_conventions, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_requis, test_completions, test_docs, test_i18n, test_rlq_applicable, test_rlq_first_setup, test_menu, test_rapport, test_theme and test_ctrl_c pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.33.20261230.105350 - --fetch and --first-setup find the services installed with old settings
 
 - Title: --fetch and --first-setup find the services installed with old settings.
@@ -8332,6 +8342,28 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Bugs fixed: none.
 - Safeguards and edge cases: a VM refuses an input larger than 960 KiB (limit of the agent); the answer of qm guest exec is decoded from its JSON; a command that does not finish in time returns no code; the variables PVE_TOOLS_PVE_DIR and PVE_TOOLS_SYSTEMD_DIR are for the tests only.
 - Checks performed: through test_pve_config_sync.py and test_pve_watch.py.
+- Action required: none.
+
+## heic2img.sh
+
+### 1.1.20261230.140123 - Same rules as the other programs of the repository
+
+- Title: heic2img.sh joins the repository, with the shared components; default JPEG quality 95.
+- Reason for the request: request of 2026-12-30: follow the rules of the other programs (versions, installation of the missing software, default values in /etc/default) and use quality 95 for JPEG.
+- Changes: heic2img.sh: configuration read by apps/_i18n.sh (/etc/default/heic2img.conf, created by the first run as root, then ~/.heic2img.conf); keys FORCE, FORMAT, JOBS, LANGUAGE, OUTPUT_FOLDER, QUALITY, THEME, VERBOSE; new options -c/--config, --config-merge, --menu, --report-err, --theme, -v/--verbose; QUALITY 95 (was 100); JOBS 0 = one per processor; check_software(): ImageMagick and the HEVC decoder of libheif (apps/_requis.sh). New files: doc/fr and doc/en (41-heic2img.md, heic2img.conf.example), doc/conf-history/heic2img.history, completions, nginx-tools-tests/test_heic2img.py. rlq.sh 1.34: table of the programs.
+- Bugs fixed: none.
+- Safeguards and edge cases: the package of the decoder is asked for only where it exists (Ubuntu 24.04, Debian 13; older versions of libheif contain the decoder). As root, the images keep the owner of the pictures. Ctrl+C asks for a confirmation, then stops the conversions without leaving a partial image. A wrong value of the configuration is reported and ignored.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_heic2img (new, 11 tests), test_conventions, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_requis, test_completions, test_docs, test_i18n, test_rlq_applicable, test_rlq_first_setup, test_menu, test_rapport, test_theme and test_ctrl_c pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The complete run-all.sh was not run. Tried with ImageMagick 6.9.12 on HEIF pictures encoded in AV1 (rotation, EXIF, color profile). Not tried: a real iPhone picture (HEVC decoder absent from the session), ImageMagick 7, and the installation of the packages by apt-get.
+- Action required: run heic2img.sh once as root to create /etc/default/heic2img.conf and install the missing software.
+
+### 1.0.20261230.132319 - Recursive conversion of .heic pictures to JPEG or PNG
+
+- Title: first version, delivered outside the repository.
+- Reason for the request: request of 2026-12-30: convert every .heic file of a folder and of its sub-folders to .jpg or .png, keeping the quality.
+- Changes: heic2img.sh (new): options --changelog, --dry-run, --force, --format, --help, --jobs, --lang, --output-dir, --quality, --version.
+- Bugs fixed: symptom: no readable date, camera nor GPS position in the JPEG files. Diagnosis: ImageMagick 6.9.12 writes the EXIF block of a HEIC source without its signature. Fix: fix_exif_header() puts it back.
+- Safeguards and edge cases: originals never changed; existing images skipped unless --force; temporary file, then rename; a.heic and a.HEIC get two images; names with spaces, new lines, "%", "*" or "["; JPEG or PNG files named .heic; EXIF orientation reset so that nothing is turned twice.
+- Checks performed: generated HEIF pictures (AV1), damaged and empty files, 200 files in parallel, interruption.
 - Action required: none.
 
 ## host-perf-audit.py

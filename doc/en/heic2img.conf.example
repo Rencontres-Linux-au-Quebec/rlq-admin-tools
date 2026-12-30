@@ -1,0 +1,29 @@
+# heic2img.conf - configuration of heic2img.sh. Every key is shown with its default value (commented).
+# Read from /etc/default/heic2img.conf, then from ~/.heic2img.conf if it exists (the last one wins).
+# The command line has priority over these files. Main keys: FORMAT (jpg or png), QUALITY (JPEG) and OUTPUT_FOLDER.
+
+# yes: replace the images that already exist (--force)
+#FORCE=no
+# Format of the images (--format): jpg or png (png: no loss, but much bigger files)
+#FORMAT=jpg
+# Pictures converted at the same time (--jobs): 0 = one per processor
+#JOBS=0
+# Language of the messages (--lang): en, fr or auto (auto: LC_ALL, then LC_MESSAGES, then LANG)
+#LANGUAGE=auto
+# Folder of the images, with the same sub-folders (--output-dir); empty: next to the originals
+#OUTPUT_FOLDER=
+# JPEG quality (--quality), 1 to 100
+#QUALITY=95
+# Color theme (--theme N): 0 = terminal colors (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# yes: show each conversion command run (-v, --verbose)
+#VERBOSE=no
+
+# --- Command-line options ONLY (actions or one-off settings: no key here) ---
+#   --changelog  show the change log of this program, then exit
+#   -c, --config FILE  this configuration file only
+#   --config-merge  rewrite the configuration file from the new default configuration, keeping the values set, then exit
+#   --dry-run  show what would be converted, write nothing
+#   --menu  interactive menu of the common operations
+#   --report-err  error report to copy and paste at the end
+#   --version  show the version, then exit
