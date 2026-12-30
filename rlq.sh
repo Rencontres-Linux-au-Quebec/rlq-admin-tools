@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.31.20261229.221716"
+SCRIPT_VERSION="1.32.20261229.223402"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -644,7 +644,12 @@ first_setup_after() {
             bbb)
                 echo "  bbb-conf --check"
                 tl "  une réunion d'essai (micro, caméra, partage d'écran)" "  a test meeting (microphone, camera, screen sharing)"
-                echo "  sudo $REPO_DIR/nginx-hardening.sh --update   $(t "(après chaque bbb-install.sh)" "(after each bbb-install.sh)")" ;;
+                # 1.32: nginx-hardening.sh 2.186 has the access log put back by apply-config.sh: --update only when something is missing
+                if grep -qF "# >>> nginx-hardening.sh" "${RLQ_PLATFORM_ROOT:-}/etc/bigbluebutton/bbb-conf/apply-config.sh" 2>/dev/null; then
+                    echo "  sudo $REPO_DIR/$SCRIPT_NAME --first-setup --check   $(t "(après chaque bbb-install.sh : dit s'il reste quelque chose à refaire)" "(after each bbb-install.sh: says if something is to be run again)")"
+                else
+                    echo "  sudo $REPO_DIR/nginx-hardening.sh --update   $(t "(après chaque bbb-install.sh)" "(after each bbb-install.sh)")"
+                fi ;;
             odoo)
                 echo "  sudo $REPO_DIR/app-health-check.py"
                 echo "  sudo $REPO_DIR/odoo-backup.sh --test-restore   $(t "(une sauvegarde jamais restaurée n'est pas une sauvegarde prouvée)" "(a backup never restored is not a proven backup)")" ;;

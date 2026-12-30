@@ -1,6 +1,6 @@
 # Mettre à jour BigBlueButton
 
-En bref : **relancer `nginx-hardening.sh --update` après chaque `bbb-install.sh`**. L'installateur de BigBlueButton (BBB) réécrit ses propres fichiers et efface les réglages que nous y avons ajoutés.
+En bref : **`nginx-hardening.sh --update` n'est plus obligatoire après `bbb-install.sh`**. Depuis la version 2.186, BigBlueButton (BBB) remet lui-même notre seul réglage écrit dans un de ses fichiers. Il suffit de vérifier avec `rlq.sh --first-setup --check`, qui dit s'il reste quelque chose à refaire.
 
 ## Procédure
 
@@ -20,11 +20,13 @@ En bref : **relancer `nginx-hardening.sh --update` après chaque `bbb-install.sh
 
 3. **Mettre à jour BBB**, dans la même série : `apt upgrade`, ou `bbb-install.sh` avec les mêmes arguments qu'à l'installation (`-v jammy-300` pour 3.0, `-v focal-270` pour 2.7). Passer de 2.7 à 3.0 demande une autre version d'Ubuntu : c'est une nouvelle installation.
 
-4. **Après** : la même commande. Elle montre ce que BBB a changé, remet nos réglages, puis vérifie nginx, l'API, le client HTML5, l'accueil et `bbb-conf --check`.
+4. **Après** : vérifier.
 
     ```bash
-    /opt/rlq-admin-tools/nginx-hardening.sh --update
+    /opt/rlq-admin-tools/rlq.sh --first-setup --check
     ```
+
+    Si l'étape nginx est `[ATTN]` (fichiers de nginx changés, par exemple par une nouvelle version de BBB), lancer `nginx-hardening.sh --update` : il montre ce que BBB a changé, puis vérifie nginx, l'API, le client HTML5, l'accueil et `bbb-conf --check`.
 
 5. **Keycloak non configuré** : avec l'option `-k`, l'installateur le recrée et le démarre à chaque passage. Sans configuration, il peut redémarrer en boucle.
 
@@ -44,14 +46,14 @@ En bref : **relancer `nginx-hardening.sh --update` après chaque `bbb-install.sh
 | Règles de sécurité (fichiers cachés, PHP, WordPress refusés) | `/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx` | **Gardé** : fichier à nous, inclus par BBB |
 | Bannissement des sondes | `/etc/fail2ban/jail.d/` et `filter.d/` | **Gardé** |
 | Rotation des journaux de nginx | `/etc/logrotate.d/nginx` | **Gardé** : fichier du paquet nginx, vérifié à chaque passage |
-| Journal d'accès écrit par blocs (`combined buffer=64k flush=10s`) | `/etc/nginx/sites-available/bigbluebutton` | **Effacé**, remis par `--update` |
+| Journal d'accès écrit par blocs (`combined buffer=64k flush=10s`) | `/etc/nginx/sites-available/bigbluebutton` | **Effacé, puis remis seul** : bloc dans `/etc/bigbluebutton/bbb-conf/apply-config.sh`, que l'installateur garde et exécute |
 | HSTS ajouté à la main | `/etc/haproxy/haproxy.cfg` | **Effacé**, à remettre à la main seulement si l'étape 10 le dit absent |
 
-Oublier l'étape 4 n'ouvre pas de faille : les règles de sécurité et les bannissements restent en place. On perd seulement le journal écrit par blocs, donc on écrit plus souvent sur les disques.
+Oublier l'étape 4 n'ouvre pas de faille : les règles de sécurité et les bannissements restent en place. Pour voir que le journal est bien écrit par blocs : `grep access_log /etc/nginx/sites-available/bigbluebutton` doit montrer `buffer=`. Si le bloc n'est pas dans `apply-config.sh`, un seul `--update` l'y met.
 
 ## Pourquoi ce réglage n'est pas dans un fichier à nous
 
-Le journal d'accès est déclaré par BBB, dans son propre bloc `server`. nginx ne permet pas de remplacer une directive `access_log` depuis un autre fichier au même niveau : une deuxième directive s'ajoute à la première. Chaque requête serait alors écrite deux fois. Il faut donc modifier la ligne de BBB, et la remettre après chaque installation.
+Le journal d'accès est déclaré par BBB, dans son propre bloc `server`. nginx ne permet pas de remplacer une directive `access_log` depuis un autre fichier au même niveau : une deuxième directive s'ajoute à la première. Chaque requête serait alors écrite deux fois. Il faut donc modifier la ligne de BBB, et la remettre après chaque installation : le bloc d'`apply-config.sh` le fait.
 
 ## HSTS
 

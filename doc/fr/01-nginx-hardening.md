@@ -68,7 +68,7 @@ sudo ./nginx-hardening.sh --rollback                  # restaure la sauvegarde l
 - **Fichier d'état** : `/etc/default/nginx-hardening.conf` est écrit par le programme (réponses données, marqueurs). Ne pas le modifier à la main.
 - **Redirections** : ne jamais mettre `return` au niveau du `server` d'un bloc qui ne fait que rediriger ; mettre la redirection dans `location /` et inclure `snippets/securite-commune.conf`, sinon elle passe avant les règles de refus.
 - **Adresses des clients** : `$remote_addr`, jamais `X-Forwarded-For`. Les refus de nginx vont dans `/var/log/nginx/blocked-probes.log`, lu par la jail `nginx-blocked-probes`. Sur YunoHost et BigBlueButton (2.183), les sondes envoyées à l'adresse IP ou à un nom inconnu (serveur par défaut de nginx) y sont écrites aussi : `conf.d/zz-nginx-hardening-default-server.conf`. Sur les domaines de YunoHost (2.188), une sonde venue d'un relais partagé (`104.28.0.0/16` : Cloudflare WARP, Relais privé d'Apple) est coupée sans réponse (444) ; les autres requêtes de ces adresses passent normalement, et aucune n'est bannie.
-- **BigBlueButton** : les règles vont dans un seul fichier à nous (`/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx`) ; un seul réglage est ajouté dans un fichier de BBB, le journal d'accès écrit par blocs (`buffer=`), que `bbb-install.sh` efface. Relancer `--update` après chaque mise à jour de BBB : voir [Mettre à jour BigBlueButton](39-bbb-upgrade.md).
+- **BigBlueButton** : les règles vont dans un seul fichier à nous (`/etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx`) ; un seul réglage est ajouté dans un fichier de BBB, le journal d'accès écrit par blocs (`buffer=`), que `bbb-install.sh` efface et que BBB remet ensuite lui-même (2.186) : voir [Mettre à jour BigBlueButton](39-bbb-upgrade.md).
 - **Cloudflare** : avec `--cdn cloudflare`, l'adresse réelle du visiteur est lue dans `CF-Connecting-IP`.
 
 ## Exemples d'utilisation
@@ -146,7 +146,7 @@ sudo ./nginx-hardening.sh --rollback
 
 - Ne jamais modifier à la main `/etc/default/nginx-hardening.conf` : le programme y écrit ses réponses.
 - Avec Cloudflare, préciser `--cdn cloudflare` : l'adresse réelle du visiteur vient alors de `CF-Connecting-IP`.
-- Sur un serveur BigBlueButton, relancer `--update` après chaque `bbb-install.sh` : l'installateur efface le journal d'accès écrit par blocs, mais pas les règles de sécurité. Voir [Mettre à jour BigBlueButton](39-bbb-upgrade.md).
+- Sur un serveur BigBlueButton, `--update` n'est plus obligatoire après `bbb-install.sh` : le journal d'accès écrit par blocs est remis par BigBlueButton (2.186), et les règles de sécurité restent en place. Vérifier avec `rlq.sh --first-setup --check`. Voir [Mettre à jour BigBlueButton](39-bbb-upgrade.md).
 
 ## Toutes les options
 

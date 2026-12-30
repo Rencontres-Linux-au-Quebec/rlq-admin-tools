@@ -153,6 +153,7 @@ class PremiereInstallation(unittest.TestCase):
             lignes = [l for l in f.read().splitlines() if l.strip() and not l.lstrip().startswith("#")]
         self.assertEqual([re.sub(r" +", " ", l).strip() for l in lignes], ["198.51.100.7 # Maison x"])
         self.assertNotIn("[TODO]", out.split("Bilan :")[1])
+        self.assertIn("nginx-hardening.sh --update   (après chaque bbb-install.sh)", out)          # no block in apply-config.sh
         os.unlink(self.log)
         rc, out = self.sans_terminal()                              # second run: nothing left
         self.assertEqual(rc, 0, out)
@@ -162,12 +163,15 @@ class PremiereInstallation(unittest.TestCase):
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_etape_passee_echec_et_arret(self):
         self.env["ECHEC"] = "system-hardening.sh"
+        self.poser("etc/bigbluebutton/bbb-conf/apply-config.sh", "#!/bin/bash\n# >>> nginx-hardening.sh: buffered access_log >>>\n")
         rc, out = self.terminal([(QUESTION, "n")] * 3 + [(QUESTION, ""), ("Votre adresse IP", "pas-une-adresse"), (QUESTION, ""), (QUESTION, "q")])
         self.assertEqual(rc, 1, out)
         self.assertIn("Adresse absente ou invalide", out)
         self.assertFalse(os.path.exists(os.path.join(self.racine, "etc/default/nginx-tools-white-list.conf")))
         self.assertIn("en place, mais une commande a fini avec le code 3", out)
         self.assertIn("Arrêté à votre demande", out)
+        self.assertNotIn("nginx-hardening.sh --update   (après chaque", out)                       # BigBlueButton puts the setting back itself
+        self.assertIn("--first-setup --check   (après chaque bbb-install.sh", out)
         self.assertEqual(self.journal(), ["system-hardening.sh --update"])
 
     def test_odoo_en_place_puis_minuterie_arretee_echec_et_copie_absente(self):
