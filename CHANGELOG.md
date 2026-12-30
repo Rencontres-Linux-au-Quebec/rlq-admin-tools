@@ -588,6 +588,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.29.20261229.215954 - --first-setup: Odoo, Proxmox and YunoHost too, and a check (--check)
+
+- Title: --first-setup: Odoo, Proxmox and YunoHost too, and a check (--check).
+- Reason for the request: request of 2026-12-29: --first-setup must also detect Odoo, YunoHost and Proxmox, to check that everything is OK.
+- Changes: FIRST_SETUP_STEPS (platforms and kind of each step), first_setup_state() (replaces first_setup_done()), first_setup_unit(), first_setup_unit_active(), first_setup_unit_failed(), first_setup_updates(), first_setup_show(), first_setup_run() (new), first_setup_after(), cmd_first_setup(); option --check (with --first-setup: the check only). New steps: backup and warm-up of Odoo; watch, daily collection and backup job of Proxmox; optional ones: hourly attack report, health of the host, shared bans. Pages doc/fr/40-first-setup.md and doc/en/40-first-setup.md (were 40-bbb-first-setup.md). Files: rlq.sh, doc, completions, nginx-tools-tests/test_rlq_first_setup.py.
+- Bugs fixed: a step was "OK" as soon as its file existed. Symptom: a stopped timer, or a hardening program newer than its last --update, was shown as done. Diagnosis: only the presence of a file was looked at. Correction: systemd is asked (started, last run), and the trace of the last --update is read (apps/_updates.py, the same as UPD-SYS and UPD-NGX).
+- Safeguards and edge cases: only the steps of the detected platforms are shown (ufw only for BigBlueButton). An optional step is never counted as missing and its question proposes "no". What cannot be read without root is shown [?], never missing. An alert found or a failed run is shown, nothing is run again for it. The timer of pve-config-sync.py is not proposed: it would change every guest at once, production included. Exit code 1 when something remains, also without a terminal (it was 0 in 1.28).
+- Checks performed: 8 tests (4 new: Odoo, YunoHost, Proxmox, --check alone), with replaced programs and systemctl; test_rlq_applicable, test_conventions, test_docs, test_completions, test_saisie_terminal, test_i18n, test_requis; ShellCheck 0.11.0. Not run on a real server.
+- Action required: none. After rlq.sh --fetch: sudo rlq.sh --first-setup --check on each server, development first.
+
 ### 1.28.20261229.213714 - --first-setup: every step of a new BigBlueButton server
 
 - Title: --first-setup: every step of a new BigBlueButton server.

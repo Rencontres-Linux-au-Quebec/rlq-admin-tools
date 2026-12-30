@@ -1,4 +1,5 @@
-"""rlq.sh --first-setup: the steps of a new BigBlueButton server."""
+"""rlq.sh --first-setup: the steps of a new server, and the check of one (BigBlueButton, Odoo, Proxmox, YunoHost)."""
+import json
 import os
 import pty
 import re
@@ -15,10 +16,18 @@ ENVIRONNEMENT = "commun"
 RLQ = os.path.join(SCRIPTS_DIR, "rlq.sh")
 # program and options -> file that proves the step (created by the fake program)
 PREUVES = {"system-hardening.sh --update": "etc/systemd/system/system-hardening-notify.timer",
-           "nginx-hardening.sh --update": "etc/bigbluebutton/nginx/zz-nginx-hardening-security.nginx",
            "sync-crowdsec-blocklist.sh --install-cron": "etc/cron.d/sync-crowdsec-blocklist",
            "nginx-log-audit.sh --unban-expired --yes --no-prompt": "etc/cron.d/nginx-log-audit-expiry"}
 QUESTION = "[O/n/q]"
+FACULTATIF = "[o/N/q]"
+# a fake systemctl: ARRETES (timers stopped) and ECHOUES (services whose last run failed), names separated by spaces
+SYSTEMCTL = """#!/bin/bash
+nom="${!#}"
+case "$1" in
+    is-active) case " $ARRETES " in *" $nom "*) exit 3 ;; esac; exit 0 ;;
+    is-failed) case " $ECHOUES " in *" $nom "*) exit 0 ;; esac; exit 1 ;;
+esac
+"""
 
 
 class PremiereInstallation(unittest.TestCase):
@@ -33,19 +42,29 @@ class PremiereInstallation(unittest.TestCase):
             shutil.copytree(os.path.join(SCRIPTS_DIR, dossier), os.path.join(self.repo, dossier))
         # rlq.sh: the real one for --install and --install-completions; --config-merge is replaced (it has its own tests)
         self.ecrire("rlq.sh", 'echo "rlq.sh $*" >> "$LOG"\n'
-                              'if [ "$1" = --config-merge ]; then : > "$RLQ_PLATFORM_ROOT/etc/default/web-monitor.conf"\n'
+                              'if [ "$1" = --config-merge ]; then : > "$RLQ_PLATFORM_ROOT/etc/default/system-hardening.conf"\n'
                               f'else bash {RLQ} "$@"; fi\n')
         cas = "".join(f' "{commande}") : > "$RLQ_PLATFORM_ROOT/{preuve}" ;;\n' for commande, preuve in PREUVES.items())
         cas += ' "sync-crowdsec-blocklist.sh --ufw-hook") echo "# BEGIN sync-crowdsec-blocklist" > "$RLQ_PLATFORM_ROOT/etc/ufw/after.init" ;;\n'
         for nom in ("system-hardening.sh", "nginx-hardening.sh", "sync-crowdsec-blocklist.sh", "nginx-log-audit.sh"):
-            self.ecrire(nom, f'l="{nom}${{*:+ $*}}"; echo "$l" >> "$LOG"\ncase "$l" in\n{cas}esac\n[ "$ECHEC" != "{nom}" ] || exit 3\n')
+            self.ecrire(nom, 'SCRIPT_VERSION="1.5.20261229.100000"\n'
+                             f'[ "$1" != --update ] || python3 -I "$RLQ_ADMIN_DIR/apps/_updates.py" end {nom[:-3]} "$SCRIPT_VERSION" "$NGINX_TOOLS_UPDATES_DIR" "$NGINX_TOOLS_ETC_DEFAULT"\n'
+                             f'l="{nom}${{*:+ $*}}"; echo "$l" >> "$LOG"\ncase "$l" in\n{cas}esac\n[ "$ECHEC" != "{nom}" ] || exit 3\n')
         with open(os.path.join(self.repo, "web-monitor.py"), "w", encoding="utf-8") as f:
             f.write("import os, sys\n"
                     "with open(os.environ['LOG'], 'a') as f:\n    f.write(' '.join(['web-monitor.py'] + sys.argv[1:]) + '\\n')\n"
                     "open(os.environ['RLQ_PLATFORM_ROOT'] + '/etc/systemd/system/web-monitor.timer', 'w').close()\n")
+        self.maj = os.path.join(self.d, "updates")
+        outils = os.path.join(self.d, "bin")
+        os.makedirs(outils)
+        with open(os.path.join(outils, "systemctl"), "w", encoding="utf-8") as f:
+            f.write(SYSTEMCTL)
+        os.chmod(os.path.join(outils, "systemctl"), 0o755)
         self.env = dict(os.environ, RLQ_ADMIN_DIR=self.repo, RLQ_PLATFORM_ROOT=self.racine, LOG=self.log, NO_COLOR="1", ECHEC="", HOME=self.d, TERM="dumb",
                         RLQ_PROFILE_FILE=os.path.join(self.d, "profil.sh"), RLQ_BASH_COMPLETION_DIR=os.path.join(self.d, "bash"),
-                        RLQ_ZSH_COMPLETION_DIR=os.path.join(self.d, "zsh"), SSH_CONNECTION="198.51.100.7 50000 192.0.2.1 22")
+                        RLQ_ZSH_COMPLETION_DIR=os.path.join(self.d, "zsh"), SSH_CONNECTION="198.51.100.7 50000 192.0.2.1 22",
+                        NGINX_TOOLS_UPDATES_DIR=self.maj, NGINX_TOOLS_ETC_DEFAULT=os.path.join(self.racine, "etc/default"),
+                        PATH=outils + ":" + os.environ["PATH"], ARRETES="", ECHOUES="")
 
     def ecrire(self, nom, corps):
         with open(os.path.join(self.repo, nom), "w", encoding="utf-8") as f:
@@ -57,8 +76,28 @@ class PremiereInstallation(unittest.TestCase):
         with open(self.log, encoding="utf-8") as f:
             return f.read().splitlines()
 
-    def sans_terminal(self, **env):
-        r = subprocess.run(["bash", RLQ, "--lang", "fr", "--first-setup"], env=dict(self.env, **env), capture_output=True, text=True, timeout=60, start_new_session=True)
+    def poser(self, chemin, contenu=""):
+        chemin = os.path.join(self.racine, chemin)
+        os.makedirs(os.path.dirname(chemin), exist_ok=True)
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(contenu)
+
+    def serveur(self, dossier, *fichiers):
+        """Another platform than BigBlueButton, with everything of the common steps in place."""
+        shutil.rmtree(os.path.join(self.racine, "etc/bigbluebutton"))
+        os.makedirs(os.path.join(self.racine, dossier), exist_ok=True)
+        for f in ("etc/default/system-hardening.conf", "etc/cron.d/sync-crowdsec-blocklist", "etc/cron.d/nginx-log-audit-expiry",
+                  "etc/systemd/system/system-hardening-notify.timer") + fichiers:
+            self.poser(f)
+        self.poser("etc/default/nginx-tools-white-list.conf", "198.51.100.7  # Maison\n")
+        open(self.env["RLQ_PROFILE_FILE"], "w", encoding="utf-8").close()
+        os.makedirs(self.env["RLQ_BASH_COMPLETION_DIR"])
+        open(os.path.join(self.env["RLQ_BASH_COMPLETION_DIR"], "rlq.sh"), "w", encoding="utf-8").close()
+        for nom in ("system-hardening", "nginx-hardening"):
+            subprocess.run(["python3", "-I", os.path.join(self.repo, "apps", "_updates.py"), "end", nom, "1.5.20261229.100000", self.maj, self.env["NGINX_TOOLS_ETC_DEFAULT"]], check=True)
+
+    def sans_terminal(self, *options, **env):
+        r = subprocess.run(["bash", RLQ, "--lang", "fr", "--first-setup", *options], env=dict(self.env, **env), capture_output=True, text=True, timeout=60, start_new_session=True)
         return r.returncode, r.stdout + r.stderr
 
     def terminal(self, reponses):
@@ -87,25 +126,25 @@ class PremiereInstallation(unittest.TestCase):
 
     def test_sans_terminal_montre_les_commandes_sans_rien_lancer(self):
         rc, out = self.sans_terminal()
-        self.assertEqual(rc, 0, out)
+        self.assertEqual(rc, 1, out)
         self.assertEqual(out.count("[TODO]"), 10, out)
         self.assertEqual(self.journal(), [])
-        self.assertIn("Rien n'est lancé", out)
+        self.assertIn("Rien n'est modifié", out)
         ordre = [out.index(x) for x in ("rlq.sh --config-merge", "liste blanche", "system-hardening.sh --update", "nginx-hardening.sh --update",
                                         "--install-cron", "--ufw-hook", "--unban-expired", "--install-timer")]
         self.assertEqual(ordre, sorted(ordre))                      # the white list comes before anything that bans
 
-    @unittest.skipIf(shutil.which("bbb-conf"), "BigBlueButton installed here")
-    def test_refuse_sans_bigbluebutton(self):
+    @unittest.skipIf(any(shutil.which(c) for c in ("bbb-conf", "odoo", "odoo-bin", "pveversion", "yunohost")), "one of the platforms is installed here")
+    def test_refuse_sans_plateforme(self):
         vide = os.path.join(self.d, "vide")
         os.makedirs(vide)
         rc, out = self.sans_terminal(RLQ_PLATFORM_ROOT=vide)
         self.assertEqual(rc, 2)
-        self.assertIn("installer d'abord BigBlueButton", out)
+        self.assertIn("installer d'abord le logiciel", out)
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_toutes_les_etapes_puis_relance(self):
-        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison # [x]")] + [(QUESTION, "")] * 6)
+        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison # [x]")] + [(QUESTION, "")] * 6 + [(FACULTATIF, "")])
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.journal(), ["rlq.sh --install", "rlq.sh --install-completions", "rlq.sh --config-merge", "system-hardening.sh --update", "nginx-hardening.sh --update",
                                           "sync-crowdsec-blocklist.sh", "sync-crowdsec-blocklist.sh --install-cron", "sync-crowdsec-blocklist.sh --ufw-hook",
@@ -130,6 +169,58 @@ class PremiereInstallation(unittest.TestCase):
         self.assertIn("en place, mais une commande a fini avec le code 3", out)
         self.assertIn("Arrêté à votre demande", out)
         self.assertEqual(self.journal(), ["system-hardening.sh --update"])
+
+    def test_odoo_en_place_puis_minuterie_arretee_echec_et_copie_absente(self):
+        self.serveur("etc/odoo", "etc/systemd/system/web-monitor.timer", "etc/systemd/system/odoo-backup.timer", "etc/systemd/system/odoo-warmup-odoo.service")
+        self.poser("etc/default/odoo-backup.conf", "REMOTE=root@backup.example:/srv/odoo\n")
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Détecté : Odoo", out)
+        self.assertIn("Tout est en place", out)
+        self.assertIn("[--]", out)                                   # the hourly attack report: optional, never counted
+        self.assertNotIn("ufw", out)
+        self.poser("etc/default/odoo-backup.conf", "#REMOTE=root@backup.example:/srv/odoo\n")
+        rc, out = self.sans_terminal("--check", ARRETES="web-monitor.timer", ECHOUES="odoo-warmup-odoo.service")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(out.count("[ATTN]"), 3, out)
+        for texte in ("web-monitor.timer est arrêté", "régler REMOTE", "journalctl -u odoo-warmup-odoo.service", "web-monitor.py --install-timer"):
+            self.assertIn(texte, out)
+        self.assertEqual(self.journal(), [])
+
+    def test_yunohost_mise_a_jour_des_reglages_en_retard(self):
+        self.serveur("etc/yunohost", "etc/systemd/system/web-monitor.timer")
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual((rc, "Détecté : YunoHost" in out), (0, True), out)
+        self.poser("etc/default/nginx-hardening.conf", "LANGUAGE=fr\n")                       # settings changed since the last --update
+        with open(os.path.join(self.maj, "system-hardening.json"), encoding="utf-8") as f:
+            etat = json.load(f)
+        with open(os.path.join(self.maj, "system-hardening.json"), "w", encoding="utf-8") as f:
+            json.dump(dict(etat, version="1.4.20261201.100000"), f)
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("programme plus récent que le dernier --update (1.4 -> 1.5)", out)
+        self.assertIn("réglages changés depuis le dernier --update (nginx-hardening.conf)", out)
+        with open(os.path.join(self.maj, "system-hardening.json"), "w", encoding="utf-8") as f:
+            json.dump(dict(etat, failures=2), f)
+        self.assertIn("a signalé 2 échec(s)", self.sans_terminal("--check")[1])
+
+    def test_proxmox_sans_nginx_avec_tache_de_sauvegarde(self):
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("Détecté : Proxmox", out)
+        self.assertIn("Tâche de sauvegarde des machines", out)
+        for absent in ("nginx-hardening.sh", "web-monitor", "odoo-backup", "ufw"):
+            self.assertNotIn(absent, out)
+        self.poser("etc/pve/jobs.cfg", "vzdump: backup-1\n\tschedule 03:00\n")
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out.count("[--]"), 2, out)
+
+    def test_check_seul_est_refuse(self):
+        r = subprocess.run(["bash", RLQ, "--lang", "fr", "--check"], env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--first-setup", r.stderr)
 
 
 if __name__ == "__main__":
