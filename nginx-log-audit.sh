@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.211.20261229.110144"
+readonly SCRIPT_VERSION="2.212.20261230.101804"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -786,7 +786,7 @@ colorer_enquete() {
         /^ *→ Score [0-9]\/7/ {
             if (/bannissement recommandé/) print ligne(M)
             else if (/SOUS SURVEILLANCE/) print ligne(Y)
-            else if (/IP protégée|connectée à Odoo|AUTOMATISATION|moteur vérifié/) print ligne(G)
+            else if (/IP protégée|connectée à Odoo|AUTOMATISATION|moteur vérifié|adresse d.un CDN/) print ligne(G)
             else print nombre("→ Score ", niveau(valeur("→ Score ")))
             next }
         /^ *Score : [0-9]+ points/ { print nombre("Score : ", niveau(valeur("Score : "))); next }
@@ -2559,8 +2559,9 @@ if [[ -n "$BAN_IP" ]]; then
     # 2.203: the gate announced a check of the CDN and never made it (104.28.219.137 and 104.28.251.137 banned 24 h in December 2026). Many visitors
     # share a CDN node: never banned automatically, whatever the score; a person can still decide (exception below).
     # 2.208: no exception any more for an address seen by the catch-all sensor only: a sweep of the sensor can now reach the threshold.
+    # 2.212: the investigation names the CDN itself and recommends nothing: its line leads to the same refusal, with the same reason.
     BAN_CDN=""
-    if [[ "$BAN_RECOMMANDE" == "1" ]]; then
+    if [[ "$BAN_RECOMMANDE" == "1" ]] || printf '%s\n' "${enquete:-}" | grep_q -F "/7 - adresse d'un CDN ("; then
         reseau_lire "$BAN_IP" || true
         ban_ptr=$(dns_inverse "$BAN_IP")
         BAN_CDN=$(cdn_noeud "$BAN_IP" "${ban_ptr%% *}" "$RESEAU_ORG" "$RESEAU_NET")
@@ -4379,6 +4380,14 @@ investigate_and_propose() {
         echo "      ${C_GREEN}  inoffensif (vérifier les URL demandées ci-dessus), pas de bannissement proposé.${C_RESET}"
         return 0
     fi
+    # 2.212: same rule as the gate of --ban: a CDN node carries many visitors, its ban is never recommended (104.28.220.174, yuno, 2026-12-30).
+    local cdn_nom
+    reseau_lire "$ip" || true
+    cdn_nom=$(cdn_noeud "$ip" "${ptr%% *}" "$RESEAU_ORG" "$RESEAU_NET")
+    if [[ -n "$cdn_nom" ]]; then
+        echo "      → Score $score/7 - adresse d'un CDN ($cdn_nom) : plusieurs visiteurs derrière elle, pas de bannissement proposé." | colorer_enquete
+        return 0
+    fi
     echo "      ${C_MAL}→ Score $score/7 : bannissement recommandé.${C_RESET}"
     PROP_RAISON="enquête $(date '+%Y-%m-%d %H:%M') : score $score/7, $hostile signes d'hostilité — $(printf '%s ; ' "${motifs[@]}")"
     PROP_RAISON="${PROP_RAISON% ; }"
@@ -5940,7 +5949,14 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
             echo
             echo "  ▶ $INVESTIGATE_IP : $INV_NCA requêtes au capteur catch-all, aucune au site"
             echo "      Signes d'hostilité : $INV_HOSTILE ($INV_MOTIFS)" | colorer_enquete
-            echo "      ${C_MAL}→ Score $INV_SCORE/7 : bannissement recommandé.${C_RESET}"
+            # 2.212: a sweep can come through a relay shared by many people (Cloudflare WARP): no ban recommended, as in investigate_and_propose
+            reseau_lire "$INVESTIGATE_IP" || true
+            INV_CDN=$(cdn_noeud "$INVESTIGATE_IP" "$INV_PTR" "$RESEAU_ORG" "$RESEAU_NET")
+            if [[ -n "$INV_CDN" ]]; then
+                echo "      → Score $INV_SCORE/7 - adresse d'un CDN ($INV_CDN) : plusieurs visiteurs derrière elle, pas de bannissement proposé." | colorer_enquete
+            else
+                echo "      ${C_MAL}→ Score $INV_SCORE/7 : bannissement recommandé.${C_RESET}"
+            fi
         fi
         recommander
         exit 0
