@@ -67,7 +67,7 @@ import sys
 import time
 from urllib.parse import urlparse, parse_qs, unquote
 
-__version__ = "2.53.20261229.195309"
+__version__ = "2.54.20261229.224123"
 # Marker added at the END of the "browser" User-Agent (2.2): our test requests are recognizable in all the
 # logs (nginx, Odoo) and excluded from the statistics by web-monitor.py. Matches no pattern of the bot filter.
 UA_MARKER = " app-health-check/" + ".".join(__version__.split(".")[:2])
@@ -1710,7 +1710,7 @@ def main():
     parser.add_argument("--traversal-only", action="store_true",
                         help="Only the traversal test of the query string (--target required): one line [OK] or [FAIL]; run by nginx-hardening.sh --update")
     parser.add_argument("--create-config", nargs="?", const=DEFAULT_CONFIG_PATH, metavar="PATH",
-                        help=f"Create the configuration file by detecting the values on this server "
+                        help="Create the configuration file by detecting the values on this server "
                              "(default: /etc/default/app-health-check.conf)")
     parser.add_argument("--changelog", action="store_true",
                         help="Show the change log (version numbers in color on a terminal)")
