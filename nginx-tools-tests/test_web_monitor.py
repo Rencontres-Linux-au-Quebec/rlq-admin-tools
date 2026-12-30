@@ -961,6 +961,42 @@ class Surveillance(EnvTest):
         self.assertNotIn("email", appels)
         self.assertNotIn("Greenlight", sortie(csv_path="-"))
 
+    def test_bbb_heure_de_sortie_et_duree(self):
+        """2.109: exit time and duration from the bbb-web logs: left before the end, stayed until the end, meeting in progress; two tabs count once."""
+        import contextlib, gzip, io, json
+        wm = self._module()
+        jour = datetime.date.today() - datetime.timedelta(days=1)
+        h = lambda t: f"{jour}T{t}.500-05:00"
+        ev = lambda t, code, meeting, user="", name="", ext="": (f"{h(t)} INFO  o.bigbluebutton.api.MeetingService -  --analytics-- data="
+                                                                 + json.dumps({"logCode": code, "meetingId": meeting, "userId": user, "username": name, "externalUserId": ext}) + "\n")
+        self.write("bbb/bbb-web.log", ev("15:00:00", "user_joined_message", "m2", "w9", "Zoe", "gl-guest-9") + "--analytics-- data={broken\n")
+        with gzip.open(self.path("bbb", "bbb-web.2026-01-01.log.gz"), "wt", encoding="utf-8") as f:
+            f.write(ev("11:00:00", "user_joined_message", "m1", "w1", "Ana", "gl-guest-1") + ev("11:30:00", "user_joined_message", "m1", "w2", "Ana", "gl-guest-1")
+                    + ev("11:10:00", "user_joined_message", "m1", "w3", "Bob\x1b[31m", "gl-guest-3") + ev("11:13:00", "user_left_message", "m1", "w3")
+                    + ev("12:00:00", "user_left_message", "m1", "w2") + ev("13:00:00", "meeting_ended", "m1"))
+        visites = wm.bbb_visits(self.path("bbb", "bbb-web*.log*"))
+        self.assertEqual([(v["name"], v["how"], None if v["end"] is None else round((v["end"] - v["start"]) / 60)) for v in visites],
+                         [("Ana", "ended", 120), ("Bob [31m", "left", 3), ("Ana", "left", 30), ("Zoe", "", None)])
+        self.assertEqual({k: v["minutes"] for k, v in wm.bbb_presence(visites, [(0, "192.0.2.1", "Ana ", "gl-guest-1")], ["Ana ", "Bob [31m", "Zoe"]).items()},
+                         {"Ana ": 120, "Bob [31m": 3})
+        wm.BBB_WEB_LOGS = self.path("bbb", "bbb-web*.log*")
+        wm.NGINX_DIR = self.path("nginx")
+        self.write("nginx/bigbluebutton.access.log", f'192.0.2.1 - - [{jour:%d/%b/%Y}:11:00:00 -0500] "GET /bigbluebutton/api/join?fullName=Ana&userID=gl-guest-1 HTTP/1.1" 302 0 "-" "Mozilla/5.0"\n')
+        wm.PROFILE.update({"APP_NAME": "bbb", "APP_LABEL": "BigBlueButton", "ACCESS_LOGS": "bigbluebutton.access.log"})
+        self.mock_exit("docker", 1)
+        for options in ({}, {"table_rows": True, "fields": ["name", "last", "left", "minutes"]}):
+            f = io.StringIO()
+            with unittest.mock.patch.dict(os.environ, {"PATH": self.env["PATH"]}), contextlib.redirect_stdout(f):
+                self.assertEqual(wm.list_users(**options), 0)
+            out = f.getvalue()
+            fin = time.strftime("%Y-%m-%d %H:%M", time.localtime(visites[0]["end"]))
+            self.assertIn(fin, out)
+            self.assertIn("120", out)
+            self.assertIn("Dernières visites aux réunions", out)
+            self.assertRegex(out, r"Bob \[31m .* 0 h 03 +parti avant la fin")
+            self.assertRegex(out, r"Ana .* 2 h 00 +resté jusqu'à la fin de la réunion")
+            self.assertRegex(out, r"Zoe .* - +- +en cours, ou fin non notée")
+
     def test_bbb_base_greenlight_illisible(self):
         import contextlib, io
         wm = self._module()

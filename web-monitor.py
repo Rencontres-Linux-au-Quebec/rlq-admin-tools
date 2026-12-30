@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.108.20261229.134840"
+__version__ = "2.109.20261229.202149"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -2559,7 +2559,7 @@ def truncate_column(text_value, width=COLUMN_WIDTH):
 TABLE_FIELDS = (
     ("num", "N°", "#", "r", 5), ("uid", "UID", "UID", "r", 6), ("ip", "IP", "IP", "l", 20), ("ipseen", "IP vue", "IP seen", "l", 27), ("name", "Nom", "Name", "l", 21), ("login", "Identifiant", "Login", "l", 23),
     ("ipcountry", "Pays IP", "IP ctry", "l", 8), ("vpn", "VPN", "VPN", "l", 14),
-    ("created", "Compte créé", "Account created", "l", 10), ("first", "Première connexion", "First login", "l", 16), ("last", "Dernière connexion", "Last login", "l", 16), ("logins", "Connexions", "Logins", "r", 6),
+    ("created", "Compte créé", "Account created", "l", 10), ("first", "Première connexion", "First login", "l", 16), ("last", "Dernière connexion", "Last login", "l", 16), ("left", "Dernière sortie", "Last exit", "l", 16), ("logins", "Connexions", "Logins", "r", 6),
     ("minutes", "Minutes", "Minutes", "r", 7), ("type", "Type", "Type", "l", 8), ("events", "Événements", "Events", "r", 5), ("surveys", "Sondages", "Surveys", "r", 5),
     ("phone", "Téléphone", "Phone", "l", 17), ("country", "Pays", "Country", "l", 4), ("city", "Ville", "City", "l", 15), ("groups", "Groupes", "Groups", "l", 30),
     ("tags", "Étiquettes", "Tags", "l", 30), ("systems", "Systèmes", "Systems", "l", 24), ("browsers", "Navigateurs", "Browsers", "l", 24),
@@ -2842,7 +2842,7 @@ def users_table(order, accounts, infos, fields, bbb, compute_minutes, banned, so
         p = f.get("profile") or {}
         others = len(v["ips"]) - 1
         record = {"num": ordinal, "uid": f["uid"] or "", "ip": main_one(v), "ips": v["ips"], "name": f["nom"], "login": name, "first": v["premiere"],
-                  "last": v["derniere"], "logins": v["n"], "minutes": f["minutes"], "type": TR(f["type"]) if f["type"] else "", "events": p.get("events"),
+                  "last": v["derniere"], "left": f.get("left") or "", "logins": v["n"], "minutes": f["minutes"], "type": TR(f["type"]) if f["type"] else "", "events": p.get("events"),
                   "surveys": p.get("surveys"), "phone": p.get("phone", ""), "country": p.get("country", ""), "country_name": p.get("country_name", ""),
                   "city": p.get("city", ""), "groups": p.get("groups", []), "tags": p.get("tags", []), "os": f["os"], "nav": f["nav"],
                   "read": None if bbb else f["pages"], "written": None if bbb else f["written"], "received": None if bbb else f["received"],
@@ -2852,7 +2852,7 @@ def users_table(order, accounts, infos, fields, bbb, compute_minutes, banned, so
         for k in number_columns:
             number_columns[k].append(record[k] or 0)
         shown = {"num": ordinal, "uid": f["uid"] or "-", "ip": record["ip"] + (f" +{others}" if others else ""), "name": f["nom"], "login": name,
-                 "first": v["premiere"], "last": v["derniere"], "logins": v["n"], "minutes": "-" if f["minutes"] is None else f["minutes"],
+                 "first": v["premiere"], "last": v["derniere"], "left": f.get("left") or "-", "logins": v["n"], "minutes": "-" if f["minutes"] is None else f["minutes"],
                  "type": (record["type"] or "-").split("/")[0], "events": "-" if record["events"] is None else record["events"],
                  "surveys": "-" if record["surveys"] is None else record["surveys"], "phone": record["phone"] or "-", "country": record["country"] or "-",
                  "city": record["city"] or "-", "groups": ",".join(record["groups"]) or "-", "tags": ",".join(record["tags"]) or "-",
@@ -2888,7 +2888,7 @@ def users_table(order, accounts, infos, fields, bbb, compute_minutes, banned, so
         print()
         total_minutes = sum(r["minutes"] or 0 for r in records)
         print(f"  Total: {len(records)} {'participants' if bbb else 'accounts'}, {sum(r['logins'] for r in records)} logins"
-              + (f", {total_minutes} login minutes (≈ {total_minutes / 60:.1f} h)" if compute_minutes else ""))
+              + (f", {total_minutes} login minutes (≈ {total_minutes / 60:.1f} h)" if compute_minutes or (bbb and total_minutes) else ""))
         print("  (colors: last login today in green, account created today in cyan, the busiest accounts in yellow — bold: top 10 %; 0 in grey)")
         if "created" in fields and not bbb:
             print(f"  (account created: date of creation of the Odoo account; cyan: less than {NEW_ACCOUNT_DAYS} days)")
@@ -2901,6 +2901,9 @@ def users_table(order, accounts, infos, fields, bbb, compute_minutes, banned, so
             print("   a VPN on a network of unknown name is not seen, a company or a school may go out through a data center)")
         if "ipseen" in fields:
             print("  (IP seen: the account's address with the latest request in the nginx logs, even without a new login to Odoo; green: today; +N: its other addresses seen)")
+        if bbb and {"left", "minutes"} & set(fields):
+            print("  (minutes and last exit: time spent in the meetings according to the logs of BigBlueButton (bbb-web), two tabs at the same time count once;")
+            print("   « - »: no log of BigBlueButton for this participant any more, they are kept for less time than those of nginx)")
         if compute_minutes:
             print(f"  (estimated minutes: a login lasts as long as its IP address makes a request at least every {SESSION_PAUSE} minutes according to the nginx logs;")
             print("   overlapping logins count once; an address shared by several people inflates the estimate)")
@@ -2928,6 +2931,7 @@ CSV_FIELDS = (("num", "N°", "#"), ("uid", "UID", "UID"), ("login", "Identifiant
               ("ipseen", "Adresses IP vues (dernière requête)", "IP addresses seen (last request)"),
               ("ipcountry", "Pays des adresses IP (RDAP/whois)", "Country of the IP addresses (RDAP/whois)"), ("vpn", "VPN, Tor, relais, hébergeur", "VPN, Tor, relay, hosting"),
               ("created", "Compte créé", "Account created"), ("first", "Première connexion", "First login"), ("last", "Dernière connexion", "Last login"),
+              ("left", "Dernière sortie (BigBlueButton)", "Last exit (BigBlueButton)"),
               ("logins", "Connexions", "Logins"),
               ("minutes", "Minutes", "Minutes"), ("events", "Événements", "Events"), ("surveys", "Sondages", "Surveys"), ("phone", "Téléphone", "Phone"),
               ("country", "Pays", "Country"), ("country_name", "Nom du pays", "Country name"), ("city", "Ville", "City"), ("groups", "Groupes", "Groups"),
@@ -2942,7 +2946,7 @@ def write_users_csv(path, records, fields):
     as it is. Columns: those of --table-fields when given (each with its full detail), otherwise all."""
     import csv
     keys = [c[0] for c in CSV_FIELDS]
-    if fields and fields != DEFAULT_TABLE_FIELDS:
+    if fields and set(fields) | {"left"} != set(DEFAULT_TABLE_FIELDS):
         wanted = [x for k in fields for x in CSV_OF_FIELD.get(k, (k,))]
         keys = [k for k in wanted if k in keys]
     titles = {c[0]: (c[2] if LANGUAGE == "en" else c[1]) for c in CSV_FIELDS}
@@ -3031,6 +3035,94 @@ def print_user_stats(records, bbb):
         top = sorted((r for r in records if r.get(key_value)), key=lambda r: (-r[key_value], r["login"]))[:10]
         if top:
             print(f"    {title}{' ' * (width - display_width(title))}  " + " · ".join(f"{r['name'] or r['login']} {color_code('36', fmt(r[key_value]))}" for r in top))
+
+
+# --- 2.109: BigBlueButton: exit time and time spent in the meetings, from its own logs (bbb-web, « --analytics-- » lines) ---------------------------
+BBB_WEB_LOGS = "/var/log/bigbluebutton/bbb-web*.log*"
+BBB_EVENTS = ("user_joined_message", "user_left_message", "meeting_ended")
+LATEST_VISITS = 20                      # visits shown under the list
+
+
+def bbb_visits(pattern=None):
+    """The visits to the meetings, oldest first: [{"name", "user_id", "start", "end", "how"}] (dates: seconds since 1970). BigBlueButton writes a line when somebody
+    leaves; those who stay until the end have none: the end of the meeting is theirs. how: "left", "ended" (end of the meeting) or "" (end None: meeting in progress, or
+    server stopped during it). Unreadable lines and files are skipped."""
+    joined, left, ended = {}, {}, {}
+    for path in sorted(glob.glob(pattern or BBB_WEB_LOGS)):
+        try:
+            with _open_log(path) as f:
+                for text_line in f:
+                    if "--analytics-- data=" not in text_line or not any(e in text_line for e in BBB_EVENTS):
+                        continue
+                    try:
+                        event = json.loads(text_line.split("--analytics-- data=", 1)[1])
+                        when = datetime.datetime.fromisoformat(text_line.split(" ", 1)[0].replace("Z", "+00:00")).timestamp()
+                        kind, key_value = event.get("logCode"), (event.get("meetingId"), event.get("userId"))
+                    except (ValueError, AttributeError):
+                        continue
+                    if kind == "user_joined_message" and not event.get("bot"):
+                        joined.setdefault(key_value, {"name": visible_text(event.get("username"))[:40], "user_id": str(event.get("externalUserId") or ""), "start": when})
+                    elif kind == "user_left_message":
+                        left[key_value] = max(when, left.get(key_value, 0))
+                    elif kind == "meeting_ended":
+                        ended[key_value[0]] = when
+        except (OSError, EOFError, lzma.LZMAError):
+            continue
+    res = []
+    for key_value, visit in joined.items():
+        end, how = (left[key_value], "left") if key_value in left else (ended.get(key_value[0]), "ended" if key_value[0] in ended else "")
+        if DAYS_GIVEN and (datetime.date.today() - datetime.date.fromtimestamp(visit["start"])).days >= DAYS:
+            continue
+        res.append(dict(visit, end=max(end, visit["start"]) if end else None, how=how))
+    return sorted(res, key=lambda v: v["start"])
+
+
+def bbb_presence(visits, joins, participants):
+    """{participant: {"minutes": n, "left": "YYYY-MM-DD HH:MM"}}: the visits given to the participants of the nginx logs, by the number and the name of the join
+    link, otherwise by the name alone. Visits that overlap (two tabs) count once."""
+    def same(name):
+        return " ".join(str(name).split())
+    by_id = {(j[3], same(j[2])): j[2] for j in joins if j[3]}
+    by_name = {}
+    for p in participants:
+        by_name.setdefault(same(p), p)
+    spans = {}
+    for v in visits:
+        owner = by_id.get((v["user_id"], same(v["name"]))) or by_name.get(same(v["name"]))
+        if owner is not None and v["end"]:
+            spans.setdefault(owner, []).append((v["start"], v["end"]))
+    res = {}
+    for owner, items in spans.items():
+        total, until = 0, 0
+        for start, end in sorted(items):
+            total += max(0, end - max(start, until))
+            until = max(until, end)
+        res[owner] = {"minutes": round(total / 60), "left": local_minute(until)}
+    return res
+
+
+def show_latest_visits(visits):
+    """--list-users on BigBlueButton: the latest visits, with the time of entry, of exit and the duration."""
+    print()
+    print(color_code("1;36", "──── Latest visits to the meetings: entry, exit, duration ────"))
+    if not visits:
+        print("  (no visit in the logs of BigBlueButton, /var/log/bigbluebutton/bbb-web*.log: root required?)")
+        return
+    how = {"left": TR("left before the end"), "ended": TR("stayed until the end of the meeting"), "": TR("in progress, or end not recorded")}
+    titles = [TR("Name typed"), TR("Entry time"), TR("Exit time"), TR("Time spent"), TR("How the visit ended")]
+    lines = []
+    for v in reversed(visits[-LATEST_VISITS:]):
+        minutes = None if v["end"] is None else round((v["end"] - v["start"]) / 60)
+        end = local_minute(v["end"])
+        lines.append([v["name"], local_minute(v["start"]), end[11:] if end[:10] == local_minute(v["start"])[:10] else end,
+                      "-" if minutes is None else f"{minutes // 60} h {minutes % 60:02d}", how[v["how"]]])
+    widths = [min(40, max(display_width(str(r[i])) for r in [titles] + lines)) for i in range(len(titles))]
+    print("  " + literal(color_code("1", "  ".join(truncate_column(t, w) for t, w in zip(titles, widths)).rstrip())))
+    for r in lines:
+        print("  " + literal("  ".join(truncate_column(c, w) for c, w in zip(r, widths)).rstrip()))
+    if len(visits) > LATEST_VISITS:
+        print("  " + literal(TR("({n} latest visits out of {total} since {date})").format(n=LATEST_VISITS, total=len(visits), date=local_minute(visits[0]["start"]))))
+    print("  (a loss of network looks like an exit: the person who comes back has a new line)")
 
 
 # --- 2.108: BigBlueButton: the logins seen in the nginx logs compared with the accounts of the Greenlight database -----------------------------------
@@ -3241,6 +3333,7 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
                             accumulate_ip(stats, m.group(1), m.group(3), m.group(4), m.group(5), day, [2])
     if bbb:
         source = "join links from the nginx logs and their rotations"
+        visits = bbb_visits()                                               # 2.109
     logs_read = nginx_logs_read if (bbb or tracked_ips) else []
     banned = set()
     try:
@@ -3269,13 +3362,17 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
     odoo_users = read_odoo_users(accounts) if needs_uid else {}
     profiles = read_profiles(accounts) if needs_uid and (table_rows or csv_path or group or show_stats or sort_order in ("events", "surveys", "created")) else {}
     active_ones = {ip: sorted(m) for ip, m in activity.items()}
+    presence = bbb_presence(visits, joins, accounts) if bbb else {}
+    if not bbb:                                          # 2.109: the exit time only exists on BigBlueButton
+        fields = [k for k in fields or DEFAULT_TABLE_FIELDS if k != "left"] or None
     infos = {}
     for display_name, v in accounts.items():
         sheets = [(odoo_users.get(b) or {}).get(display_name) for b in sorted(v["bases"])]
         sheets = [f for f in sheets if f]
         infos[display_name] = {"uid": " / ".join(str(f["uid"]) for f in sheets), "uid_n": min([int(f["uid"]) for f in sheets if str(f["uid"]).isdigit()] or [10 ** 12]),
                       "type": " / ".join(sorted({f["type"] for f in sheets})), "nom": next((f["nom"] for f in sheets if f["nom"]), display_name),
-                      "minutes": login_minutes(v["connexions"], active_ones) if compute_minutes else None}
+                      "minutes": login_minutes(v["connexions"], active_ones) if compute_minutes else presence.get(display_name, {}).get("minutes"),
+                      "left": presence.get(display_name, {}).get("left")}
         sources_ua = [bbb_agents.get(display_name)] if bbb else [ip_agents.get(ip) for ip in v["ips"]]          # addresses of the account (BBB: the participant)
         infos[display_name].update({"os": {}, "nav": {}, "pages": 0, "written": 0, "received": 0, "sent": None})
         sheet = next(((profiles.get(b) or {}).get(display_name) for b in sorted(v["bases"]) if (profiles.get(b) or {}).get(display_name)), None)
@@ -3294,7 +3391,7 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
 
     # 2.70: country and VPN from the owner of the address blocks (RDAP / whois), only when a column, the CSV or the sort needs them
     wanted = set(fields or DEFAULT_TABLE_FIELDS)
-    csv_keys = set(FIELD_KEYS) if not fields or fields == DEFAULT_TABLE_FIELDS else wanted
+    csv_keys = set(FIELD_KEYS) if not fields or set(fields) | {"left"} == set(DEFAULT_TABLE_FIELDS) else wanted
     if (table_rows and wanted & {"ipcountry", "vpn"}) or (csv_path and csv_keys & {"ipcountry", "vpn"}) or sort_order == "vpn":
         lookups = {n: account_lookups(v, infos[n]["seen"]) for n, v in accounts.items()}
         owners = ip_owners({ip for ips in lookups.values() for ip in ips})
@@ -3344,6 +3441,7 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
         code = users_table(order, accounts, infos, fields or DEFAULT_TABLE_FIELDS, bbb, compute_minutes, banned, sort_caption, invert,
                            table_rows, csv_path, repeat_header, show_stats, rl_lines[0], bool(logs_read), SORT_FIELD.get(sort_order))
         if bbb and csv_path != "-" and not code:
+            show_latest_visits(visits)
             show_greenlight_comparison(joins, sign_ins, first_log)
         return code
     for display_name in order:
@@ -3353,6 +3451,8 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
         print()
         print(f"  {color_code('1', display_name)}")
         print(f"    Logins          : {color_code('32', v['n'])} (first {v['premiere']}, last {v['derniere']})")
+        if infos[display_name].get("left"):
+            print(f"    Meetings        : {infos[display_name]['minutes']} minutes, last exit {infos[display_name]['left']}")
         print(f"    IP addresses    : {ips}")
         if details and not bbb:
             for text_line in uid_lines(display_name, v["bases"], odoo_users):
@@ -3371,6 +3471,7 @@ def list_users(details=False, table_rows=False, sort_order="name", invert=False,
         print()
         print(f"  {BAD}⚠ banned address(es) of logged-in users: {', '.join(banned_ips)} — nginx-log-audit.sh --unban-check{END_BAD}")
     if bbb:
+        show_latest_visits(visits)
         show_greenlight_comparison(joins, sign_ins, first_log)
     return 0
 

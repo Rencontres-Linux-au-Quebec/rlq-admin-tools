@@ -33,7 +33,7 @@ web-monitor.py --alert-history --days 30         # historique des alertes, banni
 | `--summary --days N` | sommaire chiffré : trafic, blocages, attaques, erreurs, faits marquants |
 | `--hourly --days N` | visiteurs et requêtes par heure de la journée, heures les plus calmes |
 | `--list-users --table` | tableau des connexions Odoo, avec pages lues et écrites, Mo reçus et envoyés |
-| `--list-users --table --sort last` | sur BigBlueButton : participants, le plus récent en premier, avec l'heure, puis comparaison des journaux avec les comptes de Greenlight (root) |
+| `--list-users --table --sort last` | sur BigBlueButton : participants, le plus récent en premier, avec l'heure, temps passé en réunion, dernières visites (entrée, sortie, durée), puis comparaison des journaux avec les comptes de Greenlight (root) |
 | `--list-users --group NOM` | seulement les membres d'un groupe Odoo |
 | `--alert-history --days N` | historique des alertes (30 jours par défaut) |
 | `--suspect-users` | comptes Odoo connectés dont l'activité est suspecte |
@@ -278,7 +278,7 @@ options :
   --save-recommended    Avec --dry-run : enregistre quand même les IP recommandées (utilisé par la
                         touche b d'app-log-live.py)
   --sort KEY            Avec --list-users : ordre de tri — name (défaut), login, uid, ip, created,
-                        first, last, logins, minutes, type, os, pages, written, received, sent,
+                        first, last,left, logins, minutes, type, os, pages, written, received, sent,
                         events, surveys, seen, vpn ; name, login, ip, uid, first, os : croissant ;
                         les autres : décroissant
   --stats               Avec --list-users : statistiques à la fin — membres par groupe et par
@@ -301,7 +301,7 @@ options :
   --table-fields FIELDS
                         Avec --table ou --csv : les champs à afficher, dans cet ordre, séparés par
                         des virgules (all : tous les champs) — num,uid,ip,ipseen,name,login,ipcoun
-                        try,vpn,created,first,last,logins,minutes,type,events,surveys,phone,countr
+                        try,vpn,created,first,last,left,logins,minutes,type,events,surveys,phone,countr
                         y,city,groups,tags,systems,browsers,read,written,received,sent,email
                         (implique --list-users --table)
   --theme N             Thème de couleurs (2.87) : 0 = les couleurs du terminal (défaut) ; 1 =
