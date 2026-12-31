@@ -69,7 +69,8 @@ class Units(unittest.TestCase):
 
     def test_every_service_of_the_programs_is_in_the_table(self):
         """A program that writes a systemd unit is in UNITS, or here with its reason."""
-        elsewhere = {"system-hardening.sh": "compares its own units (--check), and UPD-SYS after each new version", "apps/_pve.py": "called by the pve-*.py programs"}
+        elsewhere = {"system-hardening.sh": "compares its own units (--check), and UPD-SYS after each new version", "apps/_pve.py": "called by the pve-*.py programs",
+                     "nginx-log-audit.sh": "rlq-bans.service: compared and written again at each manual ban"}
         known = {v[0] for v in self.m.UNITS.values()} | set(elsewhere)
         for folder in ("", "apps"):
             for name in sorted(os.listdir(os.path.join(SCRIPTS_DIR, folder))):

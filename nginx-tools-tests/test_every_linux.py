@@ -157,7 +157,8 @@ class EveryLinux(unittest.TestCase):
         """A file of /etc/cron.d without a daemon never runs: Arch has none by default."""
         self.system(*SYSTEMS[3][1:])
         self.tool("systemctl", '[ "$1" = cat ] && [ "$2" != cronie.service ] && exit 1; exit 0')
-        r = self.functions("nginx-hardening.sh", "requis_cron")
+        hidden = 'command() { case "$*" in "-v cron"|"-v crond") return 1 ;; esac; builtin command "$@"; }\n'        # the cron of this computer, in /usr/sbin
+        r = self.functions("nginx-hardening.sh", hidden + "requis_cron")
         self.assertIn("pacman -S --needed --noconfirm cronie", self.calls())
         self.assertIn("systemctl enable --now cronie.service", self.calls())
         self.assertEqual(r.stderr, "")

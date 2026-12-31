@@ -52,8 +52,8 @@ Earlier history was archived outside this repository when this file was created.
 
 - Title: system-hardening.sh --update on Fedora and RHEL.
 - Reason for the request: request of 2026-12-30: --update of system-hardening.sh on Fedora and RHEL.
-- Changes: system-hardening.sh 1.41, rlq.sh 1.40, apps/_integrity_report.py 1.1.
-- Bugs fixed: see each program.
+- Changes: system-hardening.sh 1.41, rlq.sh 1.40, apps/_integrity_report.py 1.1; test_units.py, test_every_linux.py.
+- Bugs fixed: see each program. Two tests failed on GitHub since pull request 903: the cron of the computer was found by test_every_linux.py, and rlq-bans.service was not known by test_units.py.
 - Safeguards and edge cases: see each program.
 - Checks performed: see each program.
 - Action required: see system-hardening.sh 1.41.
