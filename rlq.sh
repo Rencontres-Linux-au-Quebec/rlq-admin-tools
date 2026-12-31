@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.40.20261230.225859"
+SCRIPT_VERSION="1.41.20261230.231413"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -814,7 +814,7 @@ first_setup_run() {
 # first-setup [yes]: shows the state of every step of this platform, then runs those that remain, one question for each. With --check, without root or
 # without a terminal: the list only. Exit code: 0 when everything is in place, 1 when something remains.
 cmd_first_setup() {
-    local check_only="${1:-no}" entry id kind platform names="" n rc vert="" jaune="" rouge="" fin="" rep stopped=no n_todo=0 platforms=() steps=()
+    local check_only="${1:-no}" entry id kind platform names="" n rc vert="" jaune="" rouge="" fin="" rep stopped=no asked=0 ran=0 n_todo=0 platforms=() steps=()
     for platform in proxmox yunohost bbb odoo; do
         platform_present "$platform" && { platforms+=("$platform"); names+="${names:+, }$(platform_label "$platform")"; }
     done
@@ -845,6 +845,7 @@ cmd_first_setup() {
         n=$((n + 1)); id="${entry%%|*}"; kind="${entry#*|*|}"; kind="${kind%%|*}"
         first_setup_state "$id"
         case "$FS_STATE" in todo|again) ;; *) continue ;; esac
+        asked=$((asked + 1))
         echo
         if [ "$kind" = option ]; then
             { tty_ligne; read -e -r -p "$n. $(first_setup_label "$entry") : $(t "faire cette étape facultative ? [o/N/q]" "do this optional step? [y/N/q]") " rep; } </dev/tty || rep=q
@@ -856,7 +857,7 @@ cmd_first_setup() {
             [nN]*) tl "  passée" "  skipped"; continue ;;
             [qQ]*) stopped=yes; break ;;
         esac
-        rc=0
+        rc=0; ran=$((ran + 1))
         first_setup_run "$id" || rc=$?
         first_setup_state "$id"
         case "$FS_STATE" in
@@ -869,10 +870,15 @@ cmd_first_setup() {
                fi ;;
         esac
     done
-    echo
-    tl "Bilan :" "Result:"
-    n=0; n_todo=0
-    for entry in "${steps[@]}"; do n=$((n + 1)); first_setup_show "$entry" "$n"; done
+    # 1.41: the list again only when a step was run; otherwise it is the one shown above
+    if [ "$ran" -gt 0 ]; then
+        echo
+        tl "Bilan :" "Result:"
+        n=0; n_todo=0
+        for entry in "${steps[@]}"; do n=$((n + 1)); first_setup_show "$entry" "$n"; done
+    elif [ "$asked" -eq 0 ] && [ "$n_todo" -gt 0 ]; then
+        tl "Aucune étape à lancer : ce qui reste est à faire à la main (voir [ATTN] ci-dessus)." "No step to run: what remains is to be done by hand (see [ATTN] above)."
+    fi
     if [ "$stopped" = yes ]; then tl "Arrêté à votre demande : relancer --first-setup pour continuer." "Stopped as you asked: run --first-setup again to go on."; fi
     first_setup_after "${platforms[@]}"
     [ "$n_todo" -eq 0 ]

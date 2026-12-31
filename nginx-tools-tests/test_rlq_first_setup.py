@@ -227,6 +227,21 @@ class PremiereInstallation(unittest.TestCase):
                 self.assertEqual("Adresse publique introuvable" in out, "8.8" not in publique, out)
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
+    def test_liste_montree_une_seule_fois_sans_etape_lancee(self):
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer",
+                     "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer")
+        rc, out = self.terminal([])                                  # no backup job: by hand only, no question
+        self.assertEqual(rc, 1, out)
+        self.assertEqual((out.count("1. PATH et alias"), out.count("aucune tâche")), (1, 1), out)
+        self.assertNotIn("Bilan :", out)
+        self.assertIn("Aucune étape à lancer", out)
+        self.assertIn("À faire ensuite, à la main", out)
+        os.unlink(os.path.join(self.racine, "etc/systemd/system/pve-ban-sync.timer"))
+        rc, out = self.terminal([(FACULTATIF, "")])                  # the only question refused
+        self.assertEqual((rc, out.count("1. PATH et alias")), (1, 1), out)
+        self.assertNotIn("Aucune étape à lancer", out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_etape_passee_echec_et_arret(self):
         self.env["ECHEC"] = "system-hardening.sh"
         self.poser("etc/bigbluebutton/bbb-conf/apply-config.sh", "#!/bin/bash\n# >>> nginx-hardening.sh: buffered access_log >>>\n")

@@ -668,6 +668,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.41.20261230.231413 - --first-setup: the list of steps is shown once when nothing is run
+
+- Title: --first-setup: the list of steps is shown once when nothing is run.
+- Reason for the request: question of 2026-12-30: why does the program show every step twice?
+- Changes: cmd_first_setup(): the result is shown only when at least one step was run; new message when what remains is to be done by hand only. File: rlq.sh.
+- Bugs fixed: symptom: the same twelve steps twice on the Proxmox host. Diagnosis: the result after the questions was always shown, even when there was no question. Fix: it is shown only after a step that was run.
+- Safeguards and edge cases: every question refused, or stopped before the first step: no second list either; the exit code (1 when something remains) and the advice at the end are unchanged.
+- Checks performed: ShellCheck 0.11.0; test_rlq_first_setup (1 new test), test_rlq_applicable, test_every_linux, test_docs, test_i18n, test_completions. run-all.sh not run in full.
+- Action required: none.
+
 ### 1.40.20261230.225859 - Step System of --first-setup on Fedora and RHEL
 
 - Title: Step System of --first-setup on Fedora and RHEL.
