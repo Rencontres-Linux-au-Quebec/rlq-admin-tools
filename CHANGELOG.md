@@ -688,6 +688,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.44.20261231.145852 - Ctrl+C during the check of GitHub
+
+- Title: Ctrl+C during the check of GitHub.
+- Reason for the request: request of 2026-12-31: run-all.sh on odoo-dev: test_aucun_timeout_sans_foreground_dans_les_programmes_bash failed.
+- Changes: first_setup_repository(): timeout --foreground.
+- Bugs fixed: symptom: the test found "timeout 20" in rlq.sh. Diagnosis: without --foreground, timeout puts git in its own process group, and Ctrl+C does not reach it (--first-setup, version 1.42). Fix: --foreground, as everywhere in the suite.
+- Safeguards and edge cases: the limit of 20 s is unchanged.
+- Checks performed: test_ctrl_c, test_rlq_first_setup and test_docs pass; ShellCheck without a finding. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.43.20261231.144951 - --applicable knows pve-nightly-update.py
 
 - Title: --applicable knows pve-nightly-update.py.

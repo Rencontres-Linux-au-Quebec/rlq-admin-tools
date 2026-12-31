@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.43.20261231.144951"
+SCRIPT_VERSION="1.44.20261231.145852"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -661,7 +661,7 @@ first_setup_repository() {
     fi
     if [ -z "$FS_REMOTE" ]; then
         FS_REMOTE="$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}" \
-            timeout 20 "${git[@]}" ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)"
+            timeout --foreground 20 "${git[@]}" ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)"
         [ -n "$FS_REMOTE" ] || FS_REMOTE=none
     fi
     if [ "$FS_REMOTE" = none ]; then
