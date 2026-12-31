@@ -42,6 +42,9 @@
 #
 # --ipv6-drop / --ipv6-accept change the IPv6 firewall (ip6tables): only with --update, see ipv6fw_appliquer.
 #
+# 1.41, Fedora and RHEL: /etc/dnf/automatic.conf (a few keys, the file as it was is kept), a block of /etc/aide.conf, zz-rlq-task-never.rules,
+# rlq-aide-check.service and .timer; in a container, firewalld and /etc/fail2ban/jail.d/60-rlq-sshd.local. --rollback undoes them all.
+#
 # 1.9, only in a container and with --update (FIREWALL=yes): the iptables chain RLQ_INPUT, the INPUT policy DROP and
 # /etc/iptables/rules.v4 (rules.v6), after a copy of the previous rules in /var/lib/system-hardening; --rollback removes the
 # chain and puts the policy back to ACCEPT. FAIL2BAN=yes: fail2ban installed and started.
@@ -85,7 +88,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.40.20261230.220434"
+readonly SCRIPT_VERSION="1.41.20261230.225859"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -116,6 +119,13 @@ ODOO_CONF_CANDIDATES="${SYSTEM_HARDENING_ODOO_CONFS:-/etc/odoo/*.conf /opt/odoo/
 IPTABLES_DIR="${SYSTEM_HARDENING_IPTABLES_DIR:-/etc/iptables}"          # 1.9: rules.v4 / rules.v6 of iptables-persistent
 YUNOHOST_DIR="${SYSTEM_HARDENING_YUNOHOST_DIR:-/etc/yunohost}"
 STATE_DIR="${SYSTEM_HARDENING_STATE_DIR:-/var/lib/system-hardening}"    # 1.9: copies of the firewall rules before a change
+
+# 1.41: Fedora and RHEL (and Rocky, AlmaLinux, CentOS Stream, Oracle Linux)
+DNF_CONF="${SYSTEM_HARDENING_DNF_CONF:-/etc/dnf/automatic.conf}"
+FAIL2BAN_SSHD="${SYSTEM_HARDENING_FAIL2BAN_DIR:-/etc/fail2ban}/jail.d/60-rlq-sshd.local"
+AUDIT_TASKS_FILE="$AUDIT_RULES_DIR/zz-rlq-task-never.rules"
+RPM_AIDE_SERVICE="$SYSTEMD_DIR/rlq-aide-check.service"
+RPM_AIDE_TIMER="$SYSTEMD_DIR/rlq-aide-check.timer"
 
 # Files written by this program (and only these: --rollback removes them).
 UU_FILE="$APT_CONF_DIR/52rlq-unattended-upgrades"
@@ -233,8 +243,8 @@ usage() {
     printf '%s\n' "$(t "Usage : system-hardening.sh [OPTION]..." "Usage: system-hardening.sh [OPTION]...")"
     printf '%s\n' "$(t "Durcissement du système : correctifs de sécurité automatiques (unattended-upgrades), audit (auditd), intégrité des fichiers (AIDE)." \
         "System hardening: automatic security updates (unattended-upgrades), audit (auditd), file integrity (AIDE).")"
-    printf '%s\n' "$(t "Sans --update, vérifie seulement et ne modifie rien. Hôte Proxmox VE 9, VM Ubuntu 20.04+ ou Debian 12+, conteneur LXC Debian 12+." \
-        "Without --update, it only checks and changes nothing. Proxmox VE 9 host, Ubuntu 20.04+ or Debian 12+ VM, Debian 12+ LXC container.")"
+    printf '%s\n' "$(t "Sans --update, vérifie seulement et ne modifie rien. Hôte Proxmox VE 9, VM Ubuntu 20.04+ ou Debian 12+, conteneur LXC Debian 12+, Fedora 42+, RHEL et dérivés 9+." \
+        "Without --update, it only checks and changes nothing. Proxmox VE 9 host, Ubuntu 20.04+ or Debian 12+ VM, Debian 12+ LXC container, Fedora 42+, RHEL and derivatives 9+.")"
     echo
     printf '%s\n' "$(t "Options (par ordre alphabétique) :" "Options (sorted alphabetically):")"
     opt "--baseline-update" "$(t "accepte les fichiers actuels comme nouvelle référence d'AIDE (après des changements voulus)" "accept the current files as the new AIDE baseline (after wanted changes)")"
@@ -398,7 +408,7 @@ show_changelog() {
 # ------------------------------------------------------------------------------------------------------------------------
 # Where are we? Distribution, version, and kind of machine
 # ------------------------------------------------------------------------------------------------------------------------
-OS_ID=""; OS_VERSION=""; OS_NAME=""; MACHINE="physical"; SUPPORTED=0
+OS_ID=""; OS_VERSION=""; OS_NAME=""; MACHINE="physical"; SUPPORTED=0; DNF=0
 detect_system() {
     local virt="" line key value
     if [[ -r "$OS_RELEASE" ]]; then
@@ -426,7 +436,13 @@ detect_system() {
     case "$OS_ID" in
         debian) [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 12 )) && SUPPORTED=1 ;;
         ubuntu) [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 20 )) && SUPPORTED=1 ;;
+        fedora) [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 42 )) && DNF=1 ;;
+        rhel|rocky|almalinux|centos|ol) [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 9 )) && DNF=1 ;;
     esac
+    if (( DNF == 1 )); then
+        if [[ "$(requis_gestionnaire)" == dnf ]]; then SUPPORTED=1; else DNF=0; fi              # Silverblue and the like: read-only system
+        if [[ -z "${SYSTEM_HARDENING_AIDE_CONF:-}" ]]; then AIDE_MAIN_CONF=/etc/aide.conf; fi
+    fi
     return 0
 }
 in_container() { [[ "$MACHINE" == container:* ]]; }
@@ -459,8 +475,8 @@ else
     requis_service_ssh() { echo ssh; }
     requis_gestionnaire() { return 0; }
 fi
-# autre_systeme: Fedora, RHEL, openSUSE or Arch. install_hint PACKAGE: " : sudo dnf install PACKAGE" there, nothing when the name is not known.
-autre_systeme() { case "$(requis_gestionnaire)" in dnf|zypper|pacman) return 0 ;; *) return 1 ;; esac; }
+# autre_systeme: openSUSE, Arch, an old Fedora or RHEL: check only. install_hint PACKAGE: " : sudo dnf install PACKAGE" there, nothing when the name is not known.
+autre_systeme() { (( SUPPORTED == 0 )) || return 1; case "$(requis_gestionnaire)" in dnf|zypper|pacman) return 0 ;; *) return 1 ;; esac; }
 install_hint() { local c; c="$(requis_commande "$1")"; if [[ -n "$c" ]]; then echo " : sudo $c"; fi; }
 # auto_updates_other (1.40, check only): the automatic updates of the distributions other than Debian and Ubuntu.
 auto_updates_other() {
@@ -491,6 +507,7 @@ auto_updates_other() {
     reboot_check
 }
 pkg_installed() {
+    if (( DNF == 1 )); then rpm -q "$(rpm_name "$1")" >/dev/null 2>&1; return; fi
     case "$(requis_gestionnaire)" in           # 1.40: auditd is the package audit outside Debian (audit-libs alone is not enough: the command is looked for)
         dnf|zypper|pacman) case "$1" in auditd) have auditd || [[ -x /usr/sbin/auditd ]] ;; *) have "$1" ;; esac; return ;;
     esac
@@ -498,10 +515,23 @@ pkg_installed() {
 }
 
 APT_UPDATED=0
+# rpm_name PACKAGE (1.41): name on Fedora and RHEL of a Debian package of this program.
+rpm_name() { case "$1" in auditd) echo audit ;; iptables) echo iptables-nft ;; unattended-upgrades) if have dnf5; then echo dnf5-plugin-automatic; else echo dnf-automatic; fi ;; *) echo "$1" ;; esac; }
 pkg_install() {
     local -a missing=() p
     for p in "$@"; do pkg_installed "$p" || missing+=("$p"); done
     (( ${#missing[@]} == 0 )) && return 0
+    if (( DNF == 1 )); then
+        local -a names=()
+        for p in "${missing[@]}"; do names+=("$(rpm_name "$p")"); done
+        echo "  $(t "Installation de" "Installing") ${names[*]}..."
+        if ! run dnf install -y "${names[@]}" >/dev/null 2>&1; then
+            fail "$(t "échec de l'installation : dnf install" "installation failed: dnf install") ${names[*]}$( [[ "$OS_ID" == fedora ]] || t " (fail2ban vient d'EPEL : dnf install epel-release)" " (fail2ban comes from EPEL: dnf install epel-release)")"
+            return 1
+        fi
+        pass "$(t "installé :" "installed:") ${names[*]}"
+        return 0
+    fi
     if (( APT_UPDATED == 0 )); then
         echo "  $(t "Mise à jour de la liste des paquets (apt-get update)..." "Updating the package list (apt-get update)...")"
         run env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || warn "$(t "apt-get update a échoué : installation tentée quand même." "apt-get update failed: trying the installation anyway.")"
@@ -602,7 +632,101 @@ Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
 EOF
 }
 
+# --- Automatic updates of Fedora and RHEL (1.41): dnf-automatic, or its version for dnf5. Its file belongs to the package (dnf 4) or is ours
+# (dnf 5): only the keys below are changed, in [commands]; the file as it was is kept in STATE_DIR, --rollback puts it back.
+dnf_auto_wanted() {
+    echo "upgrade_type security"
+    echo "download_updates yes"
+    echo "apply_updates yes"
+    if (( AUTO_REBOOT == 1 )); then
+        echo "reboot when-needed"
+        echo "reboot_command shutdown -r $REBOOT_TIME"
+    else echo "reboot never"; fi
+}
+dnf_auto_value() {   # dnf_auto_value KEY: its value in [commands]
+    awk -v key="$1" '/^[[:space:]]*\[/ { inside = ($0 ~ /^[[:space:]]*\[commands\]/); next }
+        inside && $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { sub(/^[^=]*=[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); value = $0 } END { print value }' "$DNF_CONF" 2>/dev/null || true
+}
+dnf_auto_ok() {
+    local key value now
+    while read -r key value; do
+        now="$(dnf_auto_value "$key")"
+        case "${now,,}" in true|1|on) now=yes ;; false|0|off) now=no ;; esac
+        if [[ "$key" == reboot && -z "$now" ]]; then now=never; fi
+        [[ "$now" == "$value" ]] || return 1
+    done < <(dnf_auto_wanted)
+}
+dnf_auto_timer() {   # the timer that this system has
+    local unit
+    for unit in dnf5-automatic.timer dnf-automatic.timer; do
+        if systemctl cat "$unit" >/dev/null 2>&1; then echo "$unit"; return 0; fi
+    done
+    return 1
+}
+dnf_auto_write() {
+    local tmp key value
+    mkdir -p "$STATE_DIR" "$(dirname "$DNF_CONF")"
+    if [[ ! -e "$STATE_DIR/dnf-automatic.before" && ! -e "$STATE_DIR/dnf-automatic.absent" ]]; then
+        if [[ -f "$DNF_CONF" ]]; then cp -p -- "$DNF_CONF" "$STATE_DIR/dnf-automatic.before"; else : > "$STATE_DIR/dnf-automatic.absent"; fi
+    fi
+    tmp="$(mktemp "$(dirname "$DNF_CONF")/.automatic.conf.XXXXXX")"
+    if [[ -f "$DNF_CONF" ]]; then cat -- "$DNF_CONF" > "$tmp"; fi
+    grep -Eq '^[[:space:]]*\[commands\]' "$tmp" || printf '%s\n' "[commands]" >> "$tmp"
+    while read -r key value; do
+        # the first line of the key in [commands] takes the value, its other lines go away; no line: added under the section
+        awk -v key="$key" -v value="$value" '
+            /^[[:space:]]*\[/ { inside = ($0 ~ /^[[:space:]]*\[commands\]/); print; if (inside && !done) { print key " = " value; done = 1 } next }
+            inside && $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { next } { print }' "$tmp" > "$tmp.new" && cat "$tmp.new" > "$tmp"
+    done < <(dnf_auto_wanted)
+    rm -f -- "$tmp.new"
+    chmod 644 "$tmp"; mv -f -- "$tmp" "$DNF_CONF"
+    if have restorecon; then restorecon "$DNF_CONF" >/dev/null 2>&1 || true; fi
+}
+dnf_auto_check() {
+    local timer
+    title "1. dnf-automatic ($(t "correctifs de sécurité" "security updates"))"
+    if (( DO_UU == 0 )); then skip "$(t "désactivé (UNATTENDED_UPGRADES=no)" "disabled (UNATTENDED_UPGRADES=no)")"; return 0; fi
+    if ! pkg_installed unattended-upgrades; then fail "$(t "paquet absent :" "package missing:") $(rpm_name unattended-upgrades) : system-hardening.sh --update"; reboot_check; return 0; fi
+    pass "$(t "paquet installé :" "package installed:") $(rpm_name unattended-upgrades)"
+    if dnf_auto_ok; then pass "$(t "configuration : sécurité seulement, redémarrage automatique" "configuration: security only, automatic reboot") $(onoff "$AUTO_REBOOT") ($DNF_CONF)"
+    else fail "$(t "configuration différente de celle attendue :" "configuration differs from the expected one:") $DNF_CONF : system-hardening.sh --update"; fi
+    if have systemctl && systemd_running; then
+        if timer="$(dnf_auto_timer)" && systemctl is-enabled "$timer" >/dev/null 2>&1; then pass "$(t "minuteur actif :" "timer enabled:") $timer"
+        else warn "$(t "minuteur inactif : les mises à jour ne passent pas" "timer not enabled: updates do not run") : system-hardening.sh --update"; fi
+    fi
+    reboot_check
+}
+dnf_auto_apply() {
+    local timer
+    title "1. dnf-automatic"
+    if (( DO_UU == 0 )); then skip "$(t "désactivé (UNATTENDED_UPGRADES=no)" "disabled (UNATTENDED_UPGRADES=no)")"; return 0; fi
+    pkg_install unattended-upgrades || return 0
+    if dnf_auto_ok; then pass "$(t "configuration déjà à jour :" "configuration already up to date:") $DNF_CONF"
+    else
+        dnf_auto_write
+        if dnf_auto_ok; then pass "$(t "configuration écrite :" "configuration written:") $DNF_CONF ($(t "sécurité seulement" "security only"))"
+        else fail "$(t "configuration non écrite :" "configuration not written:") $DNF_CONF"; return 0; fi
+    fi
+    if have systemctl && systemd_running; then
+        if timer="$(dnf_auto_timer)" && run systemctl enable --now "$timer" >/dev/null 2>&1; then pass "$(t "minuteur actif :" "timer enabled:") $timer"
+        else fail "$(t "impossible d'activer le minuteur de dnf-automatic" "cannot enable the timer of dnf-automatic")"; fi
+    fi
+    if (( AUTO_REBOOT == 1 )); then
+        warn "$(t "redémarrage automatique activé à" "automatic reboot enabled at") $REBOOT_TIME $(t "quand un correctif l'exige (AUTOMATIC_REBOOT=yes)" "when an update needs it (AUTOMATIC_REBOOT=yes)")"
+    fi
+}
+dnf_auto_rollback() {      # true when something was put back
+    local timer
+    [[ -e "$STATE_DIR/dnf-automatic.before" || -e "$STATE_DIR/dnf-automatic.absent" ]] || return 1
+    if timer="$(dnf_auto_timer)"; then run systemctl disable --now "$timer" >/dev/null 2>&1 || true; fi
+    if [[ -e "$STATE_DIR/dnf-automatic.before" ]]; then mv -f -- "$STATE_DIR/dnf-automatic.before" "$DNF_CONF"
+        if have restorecon; then restorecon "$DNF_CONF" >/dev/null 2>&1 || true; fi
+    else rm -f -- "$DNF_CONF" "$STATE_DIR/dnf-automatic.absent"; fi
+    pass "$(t "dnf-automatic : configuration d'avant remise, minuteur arrêté" "dnf-automatic: previous configuration restored, timer stopped") ($DNF_CONF)"
+}
+
 uu_check() {
+    if (( DNF == 1 )); then dnf_auto_check; return 0; fi
     if autre_systeme; then auto_updates_other; return 0; fi
     title "1. unattended-upgrades ($(t "correctifs de sécurité" "security updates"))"
     if (( DO_UU == 0 )); then skip "$(t "désactivé (UNATTENDED_UPGRADES=no)" "disabled (UNATTENDED_UPGRADES=no)")"; return 0; fi
@@ -680,6 +804,7 @@ reboot_check() {
 }
 
 uu_apply() {
+    if (( DNF == 1 )); then dnf_auto_apply; return 0; fi
     title "1. unattended-upgrades"
     if (( DO_UU == 0 )); then skip "$(t "désactivé (UNATTENDED_UPGRADES=no)" "disabled (UNATTENDED_UPGRADES=no)")"; return 0; fi
     pkg_install unattended-upgrades || return 0
@@ -757,6 +882,7 @@ audit_content() {
     watch /etc/systemd/system rlq-systemd
     watch /etc/apt/sources.list rlq-apt
     watch /etc/apt/sources.list.d rlq-apt
+    if (( DNF == 1 )); then watch /etc/dnf rlq-apt; watch /etc/yum.repos.d rlq-apt; fi
     if [[ "$MACHINE" == proxmox ]] && (( WATCH_CONTAINERS == 1 )); then
         echo "## Running LXC containers, seen from the host (rules regenerated by --update: rerun it after a container is restarted)"
         while IFS= read -r root; do
@@ -804,6 +930,7 @@ audit_check() {
     else
         fail "$(t "règles absentes :" "rules missing:") $AUDIT_FILE : system-hardening.sh --update"
     fi
+    if audit_tasks_off && [[ ! -f "$AUDIT_TASKS_FILE" ]]; then fail "$(t "audit désactivé par la distribution (règle task,never)" "audit turned off by the distribution (rule task,never)") : system-hardening.sh --update"; fi
     if ! is_root; then
         warn "$(t "règles chargées non vérifiées : il faut root (auditctl -l)" "loaded rules not checked: root is needed (auditctl -l)")"
         return 0
@@ -832,6 +959,11 @@ audit_counts() {
     printf '%s' "$res"
 }
 
+# audit_tasks_off (1.41): Fedora ships the rule "-a task,never", which keeps the kernel from auditing anything. Our file of the end removes it.
+audit_tasks_off() { (( DNF == 1 )) && grep -Eqs '^[[:space:]]*-[aA][[:space:]]+(task,never|never,task)([[:space:]]|$)' "$AUDIT_RULES_DIR"/*.rules; }
+audit_tasks_content() { printf '%s' "## Written by system-hardening.sh (rlq-admin-tools): removes the rule task,never of the distribution, which turns the audit off.
+-d task,never"; }
+
 audit_apply() {
     title "2. auditd"
     if (( DO_AUDIT == 0 )); then skip "$(t "désactivé (AUDITD=no)" "disabled (AUDITD=no)")"; return 0; fi
@@ -845,6 +977,13 @@ audit_apply() {
     else
         pass "$(t "règles déjà à jour :" "rules already up to date:") $AUDIT_FILE"
     fi
+    if (( DNF == 1 )) && ! have augenrules; then run dnf install -y audit-rules >/dev/null 2>&1 || true; fi       # its own package in audit 4
+    if audit_tasks_off; then
+        if write_if_changed "$AUDIT_TASKS_FILE" "$(audit_tasks_content)" 640; then
+            warn "$(t "l'audit était désactivé par la distribution (règle task,never) : réactivé ; redémarrer pour couvrir les programmes déjà en marche" \
+                "the audit was turned off by the distribution (rule task,never): turned on; restart to cover the programs already running")"
+        fi
+    elif [[ -f "$AUDIT_TASKS_FILE" ]]; then rm -f -- "$AUDIT_TASKS_FILE"; fi           # nothing to remove: auditctl would stop on it
     if have systemctl && systemd_running; then
         run systemctl enable --now auditd >/dev/null 2>&1 || warn "$(t "impossible de démarrer auditd" "cannot start auditd")"
     fi
@@ -885,6 +1024,9 @@ aide_content() {
              /var/lib/lxc /var/lib/vz /var/lib/ceph /var/lib/rrdcached /var/lib/pve-cluster /etc/pve /rpool /mnt/pve /run /proc /sys /dev; do
         printf '!%s\n' "$(aide_escape "$p")"
     done
+    if (( DNF == 1 )); then
+        for p in /var/lib/dnf /var/lib/rpm /var/lib/selinux /var/lib/PackageKit /usr/lib/sysimage/rpm /usr/lib/sysimage/libdnf5; do printf '!%s\n' "$(aide_escape "$p")"; done
+    fi
     echo '!/home/[^/]+/\.local/share/Odoo'
     echo '!/opt/odoo/\.local/share/Odoo'
     echo '!/home/[^/]+/\.cache'
@@ -904,7 +1046,68 @@ aide_config_file() {
     if [[ -f "$AIDE_DB_DIR/aide.conf.autogenerated" ]]; then echo "$AIDE_DB_DIR/aide.conf.autogenerated"; else echo "$AIDE_MAIN_CONF"; fi
 }
 
+# 1.41, Fedora and RHEL: no folder of extracts on every version, so the exclusions are a block at the end of aide.conf; a timer of ours runs the
+# daily check (--update: AIDE then writes the next baseline too, used by --integrity-refresh when packages were updated).
+readonly AIDE_MARK="rlq-admin-tools exclusions"
+aide_block() { awk -v mark="$AIDE_MARK" '$0 == "# BEGIN " mark { inside = 1; next } $0 == "# END " mark { inside = 0 } inside' "$AIDE_MAIN_CONF" 2>/dev/null || true; }
+aide_block_write() {        # aide_block_write CONTENT: true when the file was changed; empty content: the block is removed
+    local tmp
+    [[ -f "$AIDE_MAIN_CONF" ]] || return 1
+    if [[ "$(aide_block)" == "$1" ]]; then return 1; fi
+    tmp="$(mktemp "$(dirname "$AIDE_MAIN_CONF")/.aide.conf.XXXXXX")"
+    {
+        awk -v mark="$AIDE_MARK" '$0 == "# BEGIN " mark { inside = 1 } !inside { print } $0 == "# END " mark { inside = 0 }' "$AIDE_MAIN_CONF"
+        if [[ -n "$1" ]]; then printf '%s\n' "# BEGIN $AIDE_MARK" "$1" "# END $AIDE_MARK"; fi
+    } > "$tmp"
+    chmod --reference="$AIDE_MAIN_CONF" "$tmp"
+    mv -f -- "$tmp" "$AIDE_MAIN_CONF"
+    if have restorecon; then restorecon "$AIDE_MAIN_CONF" >/dev/null 2>&1 || true; fi
+}
+# aide_exclusions_state: ok, old or missing. aide_exclusions_write: true when they were changed. AIDE_WHERE: the file that holds them.
+aide_exclusions_state() {
+    local now=""
+    if (( DNF == 1 )); then AIDE_WHERE="$AIDE_MAIN_CONF"; now="$(aide_block)"
+    else AIDE_WHERE="$AIDE_FILE"; if [[ -f "$AIDE_FILE" ]]; then now="$(cat -- "$AIDE_FILE")"; fi; fi
+    if [[ -z "$now" ]]; then AIDE_STATE=missing; elif [[ "$now" == "$(aide_content)" ]]; then AIDE_STATE=ok; else AIDE_STATE=old; fi
+}
+aide_exclusions_write() { if (( DNF == 1 )); then aide_block_write "$(aide_content)"; else write_if_changed "$AIDE_FILE" "$(aide_content)" 644; fi; }
+rpm_aide_service_content() {
+    cat <<EOF
+# Written by system-hardening.sh (rlq-admin-tools): daily check of AIDE, then its sorted report. The previous report is kept as aide.log.0.
+[Unit]
+Description=Daily check of AIDE (system-hardening.sh)
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+Environment=NO_COLOR=1
+ExecStartPre=-/usr/bin/mv -f $AIDE_LOG $AIDE_LOG.0
+ExecStart=-$(command -v aide || echo /usr/sbin/aide) --update -c $AIDE_MAIN_CONF
+ExecStart=/usr/bin/bash $SCRIPT_DIR/$SCRIPT_FILE --integrity-refresh
+EOF
+}
+rpm_aide_timer_content() {
+    cat <<EOF
+# Written by system-hardening.sh (rlq-admin-tools)
+[Unit]
+Description=Daily check of AIDE (system-hardening.sh)
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+rpm_aide_units_ok() {
+    [[ -f "$RPM_AIDE_SERVICE" && -f "$RPM_AIDE_TIMER" ]] && [[ "$(cat -- "$RPM_AIDE_SERVICE")" == "$(rpm_aide_service_content)" && "$(cat -- "$RPM_AIDE_TIMER")" == "$(rpm_aide_timer_content)" ]]
+}
+
 aide_daily_enabled() {
+    if (( DNF == 1 )); then [[ -f "$RPM_AIDE_TIMER" ]] && have systemctl && systemctl is-enabled rlq-aide-check.timer >/dev/null 2>&1; return; fi
     if have systemctl && systemd_running && systemctl is-enabled dailyaidecheck.timer >/dev/null 2>&1; then return 0; fi
     [[ -x "$AIDE_CRON" ]]
 }
@@ -959,8 +1162,9 @@ aide_baseline_date() {
 
 # aide_tool ACTION [OPTION]...: apps/_integrity_report.py on the last report.
 aide_tool() {
-    local action="$1"; shift
-    python3 -I "$SCRIPT_DIR/apps/_integrity_report.py" "$action" --log "$AIDE_LOG" --baseline "$(aide_baseline_date)" --dpkg "$DPKG_DIR" --dpkg-logs "$DPKG_LOGS" --lang "$UI_LANG" "$@"
+    local action="$1" rpm=""; shift
+    if (( DNF == 1 )); then rpm="--rpm"; fi
+    python3 -I "$SCRIPT_DIR/apps/_integrity_report.py" "$action" --log "$AIDE_LOG" --baseline "$(aide_baseline_date)" --dpkg "$DPKG_DIR" --dpkg-logs "$DPKG_LOGS" --lang "$UI_LANG" ${rpm:+"$rpm"} "$@"
 }
 
 # aide_kept: true when the report kept by --integrity-refresh is the one of the last check.
@@ -1046,10 +1250,21 @@ aide_timer() { have systemctl && systemd_running && systemctl is-enabled dailyai
 
 # aide_hook_ok: --integrity-refresh follows the daily check. aide_hook_apply: installs it.
 aide_hook_ok() {
+    if (( DNF == 1 )); then rpm_aide_units_ok; return; fi
     if aide_timer; then [[ -f "$AIDE_DROPIN" && "$(cat -- "$AIDE_DROPIN")" == "$(aide_dropin_content)" ]]
     else [[ -x "$AIDE_REFRESH_CRON" && "$(cat -- "$AIDE_REFRESH_CRON")" == "$(aide_cron_content)" ]]; fi
 }
 aide_hook_apply() {
+    if (( DNF == 1 )); then
+        write_if_changed "$RPM_AIDE_SERVICE" "$(rpm_aide_service_content)" 644 || true
+        write_if_changed "$RPM_AIDE_TIMER" "$(rpm_aide_timer_content)" 644 || true
+        if have systemctl && systemd_running; then
+            run systemctl daemon-reload >/dev/null 2>&1 || true
+            if run systemctl enable --now rlq-aide-check.timer >/dev/null 2>&1; then pass "$(t "contrôle quotidien d'AIDE : rlq-aide-check.timer" "daily check of AIDE: rlq-aide-check.timer")"
+            else fail "$(t "impossible d'activer rlq-aide-check.timer" "cannot enable rlq-aide-check.timer")"; fi
+        fi
+        return 0
+    fi
     if ! aide_daily_enabled; then warn "$(t "aucune vérification quotidienne d'AIDE : le rapport du jour ne sera pas trié" "no daily check of AIDE: the report of the day will not be sorted")"; return 0; fi
     if aide_timer; then
         mkdir -p "$(dirname "$AIDE_DROPIN")"
@@ -1129,21 +1344,22 @@ aide_check() {
         else fail "$(t "aucune base de référence : aide --init, puis renommer aide.db.new.gz en aide.db.gz dans" "no baseline: aide --init, then rename aide.db.new.gz to aide.db.gz in") $AIDE_DB_DIR"; fi
         return 0
     fi
-    if [[ -f "$AIDE_FILE" ]] && [[ "$(cat -- "$AIDE_FILE")" == "$(aide_content)" ]]; then
-        pass "$(t "exclusions à jour :" "exclusions up to date:") $AIDE_FILE"
-    elif [[ -f "$AIDE_FILE" ]]; then
+    aide_exclusions_state
+    if [[ "$AIDE_STATE" == ok ]]; then
+        pass "$(t "exclusions à jour :" "exclusions up to date:") $AIDE_WHERE"
+    elif [[ "$AIDE_STATE" == old ]]; then
         warn "$(t "exclusions à régénérer (AIDE_EXCLUDE ou configuration d'Odoo changée) :" "exclusions to regenerate (AIDE_EXCLUDE or Odoo configuration changed):") system-hardening.sh --update"
     else
-        fail "$(t "exclusions absentes :" "exclusions missing:") $AIDE_FILE : system-hardening.sh --update"
+        fail "$(t "exclusions absentes :" "exclusions missing:") $AIDE_WHERE : system-hardening.sh --update"
     fi
-    aide_checksums_check
+    if (( DNF == 0 )); then aide_checksums_check; fi
     if [[ -f "$AIDE_DB_DIR/aide.db" || -f "$AIDE_DB_DIR/aide.db.gz" ]]; then
         pass "$(t "base de référence présente" "baseline present") ($AIDE_DB_DIR)"
     else
         fail "$(t "aucune base de référence : AIDE ne peut rien comparer" "no baseline: AIDE cannot compare anything") : system-hardening.sh --update"
     fi
     if aide_daily_enabled; then pass "$(t "vérification quotidienne active" "daily check enabled")"
-    else warn "$(t "aucune vérification quotidienne (dailyaidecheck.timer ou" "no daily check (dailyaidecheck.timer or") $AIDE_CRON)"; fi
+    else warn "$(t "aucune vérification quotidienne ($( (( DNF == 1 )) && echo rlq-aide-check.timer || echo "dailyaidecheck.timer, $AIDE_CRON"))" "no daily check ($( (( DNF == 1 )) && echo rlq-aide-check.timer || echo "dailyaidecheck.timer, $AIDE_CRON"))")"; fi
     local result
     if aide_hook_ok; then pass "$(t "rapport du jour, et nouvelle référence après une mise à jour de paquets" "report of the day, and new baseline after an update of packages")"
     else warn "$(t "rapport du jour non trié, référence jamais renouvelée :" "report of the day not sorted, baseline never renewed:") system-hardening.sh --update"; fi
@@ -1168,14 +1384,15 @@ aide_apply() {
     if (( DO_AIDE == 0 )); then skip "$(t "désactivé (AIDE=no)" "disabled (AIDE=no)")"; return 0; fi
     pkg_install aide || return 0
     local excl_changed=0
-    if write_if_changed "$AIDE_FILE" "$(aide_content)" 644; then
+    aide_exclusions_state                                                 # AIDE_WHERE
+    if aide_exclusions_write; then
         excl_changed=1
-        pass "$(t "exclusions écrites :" "exclusions written:") $AIDE_FILE"
+        pass "$(t "exclusions écrites :" "exclusions written:") $AIDE_WHERE"
     else
-        pass "$(t "exclusions déjà à jour :" "exclusions already up to date:") $AIDE_FILE"
+        pass "$(t "exclusions déjà à jour :" "exclusions already up to date:") $AIDE_WHERE"
     fi
     local sums_changed=0
-    if aide_checksums_set; then
+    if (( DNF == 0 )) && aide_checksums_set; then
         sums_changed=1
         pass "$(t "condensés d'AIDE : Checksums =" "AIDE checksums: Checksums =") $AIDE_SUMS ($AIDE_MAIN_CONF ; $(t "l'ancienne ligne est gardée en commentaire, --rollback la remet" "the old line is kept in a comment, --rollback puts it back"))"
     fi
@@ -1209,12 +1426,12 @@ aide_apply() {
         run aideinit -y -f >/dev/null 2>&1 || true
     elif have aide; then
         run aide --init -c "$(aide_config_file)" >/dev/null 2>&1 || true
-        [[ -f "$AIDE_DB_DIR/aide.db.new" ]] && mv -f -- "$AIDE_DB_DIR/aide.db.new" "$AIDE_DB_DIR/aide.db"
+        for f in "" .gz; do if [[ -f "$AIDE_DB_DIR/aide.db.new$f" ]]; then mv -f -- "$AIDE_DB_DIR/aide.db.new$f" "$AIDE_DB_DIR/aide.db$f"; fi; done
     fi
     if [[ -f "$AIDE_DB_DIR/aide.db" || -f "$AIDE_DB_DIR/aide.db.gz" ]]; then
         pass "$(t "base de référence créée" "baseline created") ($AIDE_DB_DIR)"
     else
-        fail "$(t "la base de référence n'a pas été créée : lancer aideinit à la main pour voir l'erreur" "the baseline was not created: run aideinit by hand to see the error")"
+        fail "$(t "la base de référence n'a pas été créée : lancer $( (( DNF == 1 )) && echo "aide --init" || echo aideinit) à la main pour voir l'erreur" "the baseline was not created: run $( (( DNF == 1 )) && echo "aide --init" || echo aideinit) by hand to see the error")"
     fi
 }
 
@@ -1252,7 +1469,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 Environment=NO_COLOR=1
-ExecStart=$SCRIPT_DIR/$SCRIPT_FILE --notify
+ExecStart=$( (( DNF == 1 )) && echo "/usr/bin/bash ")$SCRIPT_DIR/$SCRIPT_FILE --notify
 EOF
 }
 
@@ -1442,7 +1659,7 @@ notify() {
         if [[ -n "$upgraded" ]]; then add "[INFO] $(t "correctifs de sécurité installés :" "security updates installed:") $upgraded"; attention=1; fi
         pending="$(pending_security)"
         if [[ -n "$pending" && "$pending" != 0 ]]; then add "[ATTN] $pending $(t "correctif(s) de sécurité en attente" "security update(s) pending")"; fi
-        if ! pkg_installed unattended-upgrades || [[ ! -f "$UU_FILE" ]]; then add "[FAIL] $(t "mises à jour automatiques non configurées : system-hardening.sh --update" "automatic updates not configured: system-hardening.sh --update")"; attention=1; fi
+        if ! pkg_installed unattended-upgrades || { (( DNF == 0 )) && [[ ! -f "$UU_FILE" ]]; } || { (( DNF == 1 )) && ! dnf_auto_ok; }; then add "[FAIL] $(t "mises à jour automatiques non configurées : system-hardening.sh --update" "automatic updates not configured: system-hardening.sh --update")"; attention=1; fi
     fi
     why="$(reboot_pending)"
     if [[ -n "$why" ]]; then add "[ATTN] $(t "redémarrage en attente :" "reboot pending:") $why"; attention=1; fi
@@ -1512,6 +1729,10 @@ notify() {
 
 # uu_upgraded_since_yesterday: packages that unattended-upgrades installed in the last 24 hours (its log).
 uu_upgraded_since_yesterday() {
+    if (( DNF == 1 )); then
+        rpm -qa --qf '%{INSTALLTIME} %{NAME}\n' 2>/dev/null | awk -v since="$(date -d '24 hours ago' +%s)" '$1 >= since { print $2 }' | sort -u | tr '\n' ' ' | sed 's/ $//' || true
+        return 0
+    fi
     [[ -r "$UU_LOG" ]] || return 0
     local since
     since="$(date -d '24 hours ago' '+%Y-%m-%d %H:%M' 2>/dev/null || date '+%Y-%m-%d')"
@@ -1528,6 +1749,12 @@ rollback() {
     local f removed=0
     if have systemctl && systemd_running && [[ -f "$NOTIFY_TIMER" ]]; then run systemctl disable --now system-hardening-notify.timer >/dev/null 2>&1 || true; fi
     if aide_checksums_restore; then pass "$(t "ligne Checksums d'origine remise :" "original Checksums line restored:") $AIDE_MAIN_CONF"; removed=1; fi
+    if (( DNF == 1 )); then
+        if dnf_auto_rollback; then removed=1; fi
+        if have systemctl && systemd_running && [[ -f "$RPM_AIDE_TIMER" ]]; then run systemctl disable --now rlq-aide-check.timer >/dev/null 2>&1 || true; fi
+        if [[ -n "$(aide_block)" ]] && aide_block_write ""; then pass "$(t "exclusions retirées de" "exclusions removed from") $AIDE_MAIN_CONF"; removed=1; fi
+        if fw_firewalld_rollback; then removed=1; fi
+    fi
     collect_rollback
     roles_rollback
     if (( ROLLBACK_COLLECT == 1 )); then removed=1; fi
@@ -1536,13 +1763,14 @@ rollback() {
     if glances_rollback; then removed=1; fi
     if vpn_list_rollback; then removed=1; fi
     if root_mail_rollback; then removed=1; fi
-    for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$AIDE_DROPIN" "$AIDE_REFRESH_CRON" "$NOTIFY_TIMER" "$NOTIFY_SERVICE"; do
+    for f in "$UU_FILE" "$AUDIT_FILE" "$AIDE_FILE" "$AIDE_DROPIN" "$AIDE_REFRESH_CRON" "$NOTIFY_TIMER" "$NOTIFY_SERVICE" "$AUDIT_TASKS_FILE" "$RPM_AIDE_SERVICE" "$RPM_AIDE_TIMER" "$FAIL2BAN_SSHD"; do
         if [[ -f "$f" ]]; then rm -f -- "$f"; pass "$(t "retiré :" "removed:") $f"; removed=1; fi
     done
     if (( removed == 0 )); then info "$(t "rien à retirer : aucun fichier de system-hardening.sh" "nothing to remove: no file of system-hardening.sh")"; return 0; fi
     if have systemctl && systemd_running; then run systemctl daemon-reload >/dev/null 2>&1 || true; fi
     if have augenrules && ! in_container; then run augenrules --load >/dev/null 2>&1 || true; fi
     if have update-aide.conf; then run update-aide.conf >/dev/null 2>&1 || true; fi
+    if (( DNF == 1 )); then info "$(t "les paquets (dnf-automatic, audit, aide) et la base d'AIDE restent en place" "the packages (dnf-automatic, audit, aide) and the AIDE database stay")"; return 0; fi
     info "$(t "les paquets (unattended-upgrades, auditd, aide) et la base d'AIDE restent en place ; les retirer : apt purge aide auditd" \
         "the packages (unattended-upgrades, auditd, aide) and the AIDE database stay; to remove them: apt purge aide auditd")"
 }
@@ -1617,6 +1845,7 @@ collect_apply() {
     fi
     chmod 600 "$home/.ssh/authorized_keys"
     run chown -R "$uid:$gid" "$home/.ssh"
+    if have restorecon; then restorecon -R "$home/.ssh" >/dev/null 2>&1 || true; fi             # SELinux: sshd reads it
     sudoers="$(collect_sudoers "$COLLECT_ACCOUNT")"
     mkdir -p "$SUDOERS_DIR"
     tmp="$(mktemp)"
@@ -1964,8 +2193,8 @@ fi
 show_config
 echo "$(t "Système :" "System:") ${OS_NAME:-$(t "inconnu" "unknown")} · $(describe_machine) · $(t "mode" "mode") $MODE$(is_root || echo " · $(t "sans root" "without root")")"
 if (( SUPPORTED == 0 )); then
-    echo "  ${C_YELLOW}[ATTN]${C_RESET} $(t "système non prévu (Debian 12 et plus, Ubuntu 20.04 et plus, Proxmox VE 9) : vérification seulement" \
-        "system not supported (Debian 12 and later, Ubuntu 20.04 and later, Proxmox VE 9): check only")"
+    echo "  ${C_YELLOW}[ATTN]${C_RESET} $(t "système non prévu (Debian 12 et plus, Ubuntu 20.04 et plus, Proxmox VE 9, Fedora 42 et plus, RHEL et dérivés 9 et plus) : vérification seulement" \
+        "system not supported (Debian 12 and later, Ubuntu 20.04 and later, Proxmox VE 9, Fedora 42 and later, RHEL and derivatives 9 and later): check only")"
     if [[ "$MODE" != check ]]; then exit 1; fi
 fi
 
@@ -1982,6 +2211,10 @@ ipv6fw_ports_ssh() { ss -H -tlnp 2>/dev/null | awk '/users:\(\("sshd"/ { n = spl
 ipv6fw_bloques() { ss -H -tlnp 2>/dev/null | awk '$4 ~ /^\[/ && $4 !~ /^\[::1\]/ && $4 !~ /%tailscale0:/ && !/users:\(\("sshd"/' || true; }
 
 ipv6fw_appliquer() {    # ipv6fw_appliquer drop|accept
+    if (( DNF == 1 )); then
+        echo "${C_RED}$(t "[ÉCHEC] non offert sur Fedora et RHEL : firewalld filtre déjà IPv6 (firewall-cmd --list-all)" "[FAIL] not offered on Fedora and RHEL: firewalld already filters IPv6 (firewall-cmd --list-all)")${C_RESET}" >&2
+        exit 1
+    fi
     local action="$1" ports="" port pos reponse externes blocage attendu
     ports="$(ipv6fw_ports_ssh)"
     title "6. $(t "Pare-feu IPv6 (CVE-2026-139281)" "IPv6 firewall (CVE-2026-139281)") (--ipv6-$action)"
@@ -2368,6 +2601,7 @@ firewall_apply() {
             "no active firewall: BigBlueButton server, not changed (its installer manages ufw and the UDP ports); bbb-install.sh or ufw enable")"
         return 0
     fi
+    if (( DNF == 1 )); then fw_firewalld_apply; return 0; fi
     ports="$(fw_open_ports | tr '\n' ' ' | sed 's/ $//')"
     if have yunohost; then
         allowed="$(fw_yunohost_allowed)"
@@ -2415,6 +2649,39 @@ firewall_apply() {
     fi
     pass "$(t "pare-feu actif dans ce conteneur ; ports ouverts :" "firewall active in this container; open ports:") $(if have yunohost; then fw_yunohost_allowed | tr '\n' ' '; else echo "$ports"; fi)"
     have yunohost || fw_save
+}
+
+# --- 7 on Fedora and RHEL (1.41): firewalld. The ports are written BEFORE it starts (SSH first), and checked after: one missing, it is stopped again.
+fw_firewalld_apply() {
+    local ports port added="" closed=""
+    pkg_install firewalld || return 0
+    ports="$(fw_open_ports | tr '\n' ' ' | sed 's/ $//')"
+    echo "  $(t "Plan : firewalld, ports TCP ouverts dans la zone par défaut :" "Plan: firewalld, TCP ports open in the default zone:") $ports"
+    fw_confirm "$(t "Appliquer ce pare-feu ?" "Apply this firewall?")" || return 0
+    mkdir -p "$STATE_DIR"
+    for port in $ports; do
+        if firewall-offline-cmd --query-port="$port/tcp" >/dev/null 2>&1; then continue; fi
+        if run firewall-offline-cmd --add-port="$port/tcp" >/dev/null 2>&1; then added+="${added:+ }$port"
+        else fail "$(t "firewalld a refusé le port $port : pare-feu non démarré" "firewalld refused port $port: firewall not started")"; return 0; fi
+    done
+    printf '%s\n' "$added" > "$STATE_DIR/firewalld-started"
+    run systemctl enable --now firewalld >/dev/null 2>&1 || true
+    for port in $ports; do firewall-cmd --query-port="$port/tcp" >/dev/null 2>&1 || closed+=" $port"; done
+    if ! requis_firewalld || [[ -n "$closed" ]]; then
+        run systemctl disable --now firewalld >/dev/null 2>&1 || true
+        fail "$(t "firewalld arrêté : il n'a pas démarré avec les ports voulus (journalctl -u firewalld -n 30)" "firewalld stopped: it did not start with the wanted ports (journalctl -u firewalld -n 30)")$closed"
+        return 0
+    fi
+    pass "$(t "pare-feu actif dans ce conteneur ; ports ouverts :" "firewall active in this container; open ports:") $ports (firewalld)"
+}
+fw_firewalld_rollback() {      # true when firewalld had been started by this program
+    local port ports
+    [[ -f "$STATE_DIR/firewalld-started" ]] || return 1
+    ports="$(cat -- "$STATE_DIR/firewalld-started")"
+    run systemctl disable --now firewalld >/dev/null 2>&1 || true
+    for port in $ports; do run firewall-offline-cmd --remove-port="$port/tcp" >/dev/null 2>&1 || true; done
+    rm -f -- "$STATE_DIR/firewalld-started"
+    pass "$(t "firewalld arrêté (le conteneur n'est plus filtré)" "firewalld stopped (the container is no longer filtered)")"
 }
 
 # fw_rollback: chain RLQ_INPUT removed and INPUT policy ACCEPT (IPv4, and IPv6 when the chain is there); true when something changed.
@@ -2504,6 +2771,12 @@ fail2ban_apply() {
         title "8. fail2ban"
         pkg_install fail2ban || return 0
     fi
+    if (( DNF == 1 )) && [[ ! -f "$FAIL2BAN_SSHD" ]] && ! fail2ban-client status sshd >/dev/null 2>&1; then       # no jail is enabled by the package there
+        write_if_changed "$FAIL2BAN_SSHD" "# Written by system-hardening.sh (rlq-admin-tools)
+[sshd]
+enabled = true" 644 || true
+        if fail2ban_running; then run systemctl restart fail2ban >/dev/null 2>&1 || true; fi
+    fi
     if ! fail2ban_running && have systemctl && systemd_running; then
         if run systemctl enable --now fail2ban >/dev/null 2>&1; then echo "  $(t "fail2ban activé et démarré (systemctl enable --now fail2ban)" "fail2ban enabled and started (systemctl enable --now fail2ban)")"
         else echo "  $(t "fail2ban n'a pas démarré : journalctl -u fail2ban -n 30" "fail2ban did not start: journalctl -u fail2ban -n 30")"; fi
@@ -2522,7 +2795,7 @@ fail2ban_apply() {
 #   processes, and gives up ("pmproxy won't die!"). proxmox1, 2026-12-22 to 2026-12-25: 14377 failed starts, one every 20 seconds.
 # ------------------------------------------------------------------------------------------------------------------------
 DISABLED_LIST="$STATE_DIR/disabled-services"            # units disabled by this program, one per line: --rollback enables them again
-PCP_DEFAULTS_DIR="${SYSTEM_HARDENING_DEFAULT_DIR:-/etc/default}"
+PCP_DEFAULTS_DIR="${SYSTEM_HARDENING_DEFAULT_DIR:-$( (( DNF == 1 )) && echo /etc/sysconfig || echo /etc/default)}"
 PCP_MARK="rlq-admin-tools (system-hardening.sh --pcp-local)"
 
 # exposed_listeners: "PORT/PROTO PROCESS" of every socket that does not listen on the loopback only, sorted, once.

@@ -91,18 +91,24 @@ class EveryLinux(unittest.TestCase):
                         self.assertNotRegex(r.stderr, r"command not found|commande introuvable|unbound variable|Traceback")
 
     def test_system_hardening_check(self):
-        """Check only: no advice for apt nor for --update, which refuses these systems; firewalld counts as a firewall."""
+        """Fedora and RHEL (1.41): --update is offered. openSUSE and Arch: check only, no advice for apt nor for --update, which refuses them."""
         for system, text, manager in SYSTEMS:
             with self.subTest(system=system):
                 self.system(text, manager)
                 out = self.run_program("system-hardening.sh", "--check").stdout
-                self.assertNotRegex(out, r"apt-get|unattended-upgrades absent|\] .*: system-hardening\.sh --update")
+                self.assertNotRegex(out, r"apt-get|unattended-upgrades absent")
+                if manager == "dnf":
+                    self.assertNotIn("système non prévu", out)
+                    self.assertIn("dnf-automatic", out)
+                    self.assertIn("system-hardening.sh --update", out)
+                    continue
+                self.assertNotRegex(out, r"\] .*: system-hardening\.sh --update")
                 self.assertIn("AIDE absent" + ("" if manager == "pacman" else f" : sudo {manager} install aide"), out)
                 self.assertIn("1. mises à jour automatiques", out)
+                self.assertEqual(self.run_program("system-hardening.sh", "--update").returncode, 1)
         self.system(*SYSTEMS[0][1:])
         self.tool("firewall-cmd", "echo running")
         self.assertRegex(self.run_program("system-hardening.sh", "--check").stdout, r"\[OK\] pare-feu actif")
-        self.assertEqual(self.run_program("system-hardening.sh", "--update").returncode, 1)
 
     def test_nginx_hardening_check(self):
         for system, text, manager in SYSTEMS:
@@ -151,7 +157,8 @@ class EveryLinux(unittest.TestCase):
         """A file of /etc/cron.d without a daemon never runs: Arch has none by default."""
         self.system(*SYSTEMS[3][1:])
         self.tool("systemctl", '[ "$1" = cat ] && [ "$2" != cronie.service ] && exit 1; exit 0')
-        r = self.functions("nginx-hardening.sh", "requis_cron")
+        hidden = 'command() { case "$*" in "-v cron"|"-v crond") return 1 ;; esac; builtin command "$@"; }\n'        # the cron of this computer, in /usr/sbin
+        r = self.functions("nginx-hardening.sh", hidden + "requis_cron")
         self.assertIn("pacman -S --needed --noconfirm cronie", self.calls())
         self.assertIn("systemctl enable --now cronie.service", self.calls())
         self.assertEqual(r.stderr, "")

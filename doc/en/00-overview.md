@@ -62,7 +62,7 @@ The administration programs start there and find the package manager (`dnf`, `zy
 
 | Program | Outside Debian and Ubuntu |
 |---|---|
-| `system-hardening.sh` | Check only: `--update` is for Debian 12 and later, Ubuntu 20.04 and later and Proxmox VE 9 |
+| `system-hardening.sh` | `--update` on Fedora 42 and later, RHEL and derivatives 9 and later too; check only on openSUSE and Arch |
 | `nginx-hardening.sh` | Packages and owner of the logs of the distribution; ports of Odoo closed in `firewalld` when it is active. Otherwise, the iptables rules do not survive a reboot |
 | `nginx-log-audit.sh` | Manual bans put back at boot by `rlq-bans.service` (nftables) |
 | `sync-crowdsec-blocklist.sh` | Rules put back at boot by the cron (`--install-cron`); `cronie` is installed when missing |

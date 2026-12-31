@@ -173,7 +173,7 @@ class PremiereInstallation(unittest.TestCase):
             for nom in os.listdir(dossier) if os.path.isdir(dossier) else ():
                 if nom != "apt-get" and not os.path.lexists(os.path.join(outils, nom)):
                     os.symlink(os.path.join(dossier, nom), os.path.join(outils, nom))
-        for os_release in ("ID=fedora\nVERSION_ID=43\n", "ID=arch\n", "ID=debian\nVERSION_ID=11\n"):
+        for os_release in ("ID=fedora\nVERSION_ID=41\n", "ID=arch\n", "ID=debian\nVERSION_ID=11\n"):
             with self.subTest(os_release):
                 if os.path.isdir(os.path.join(self.racine, "etc/bigbluebutton")):
                     self.linux(os_release)
@@ -225,6 +225,21 @@ class PremiereInstallation(unittest.TestCase):
                 self.assertEqual(lues, attendu, out)
                 self.assertEqual(os.path.exists(self.log + ".curl"), not ssh.startswith("1.1.1.1"))
                 self.assertEqual("Adresse publique introuvable" in out, "8.8" not in publique, out)
+
+    @unittest.skipUnless(os.geteuid() == 0, "root required")
+    def test_liste_montree_une_seule_fois_sans_etape_lancee(self):
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer",
+                     "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer")
+        rc, out = self.terminal([])                                  # no backup job: by hand only, no question
+        self.assertEqual(rc, 1, out)
+        self.assertEqual((out.count("1. PATH et alias"), out.count("aucune tâche")), (1, 1), out)
+        self.assertNotIn("Bilan :", out)
+        self.assertIn("Aucune étape à lancer", out)
+        self.assertIn("À faire ensuite, à la main", out)
+        os.unlink(os.path.join(self.racine, "etc/systemd/system/pve-ban-sync.timer"))
+        rc, out = self.terminal([(FACULTATIF, "")])                  # the only question refused
+        self.assertEqual((rc, out.count("1. PATH et alias")), (1, 1), out)
+        self.assertNotIn("Aucune étape à lancer", out)
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_etape_passee_echec_et_arret(self):

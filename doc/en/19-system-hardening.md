@@ -1,6 +1,6 @@
 # system-hardening.sh - security updates, audit and file integrity of the system
 
-Hardening of the operating system itself, wherever it runs: a **Proxmox VE 9 host** (Debian 13), a **virtual machine** (Ubuntu 20.04 and later, Debian 12 and later) or an **LXC container** (Debian 12 and later). Like `nginx-hardening.sh`, it **only checks** by default; `--update` applies.
+Hardening of the operating system itself, wherever it runs: a **Proxmox VE 9 host** (Debian 13), a **virtual machine** (Ubuntu 20.04 and later, Debian 12 and later) or an **LXC container** (Debian 12 and later). [Fedora and RHEL](#fedora-and-rhel): since version 1.41. Like `nginx-hardening.sh`, it **only checks** by default; `--update` applies.
 
 ```bash
 system-hardening.sh                  # check only, changes nothing
@@ -34,6 +34,31 @@ The distribution sets `Checksums = H` in `/etc/aide/aide.conf`: every checksum c
 ## LXC containers and the Proxmox host
 
 The kernel audit cannot run in an unprivileged LXC container: the kernel belongs to the host. In a container, the program sets up unattended-upgrades, AIDE and the daily summary, and says that the audit is done on the host. On the **Proxmox host**, `--update` also writes watches for the sensitive files of each **running** container (seen in `/var/lib/lxc/ID/rootfs`): sudoers, `.ssh`, cron, passwd, shadow, sshd. After a container is restarted, run `--update` again on the host so that the watches follow its new mount (`AUDIT_WATCH_CONTAINERS=no` to leave the containers out).
+
+## Fedora and RHEL
+
+Since version 1.41, `--update` accepts **Fedora 42 and later**, and **RHEL, Rocky, AlmaLinux, CentOS Stream and Oracle Linux 9 and later**. Not the read-only systems (Silverblue).
+
+> **Try it on a test machine first**, with a snapshot and access to the console: this part was only checked on simulated systems.
+
+| Step | What differs from Debian |
+|---|---|
+| Security updates | `dnf-automatic` (`/etc/dnf/automatic.conf`, a copy is kept for `--rollback`) |
+| auditd | Fedora turns the audit off by default (rule `task,never`): the program turns it on; restart afterwards |
+| AIDE | Exclusions in a block at the end of `/etc/aide.conf`; daily check by `rlq-aide-check.timer` around 04:15 |
+| Firewall | Virtual or physical machine: **never changed**, only checked. Container: `firewalld`, ports SSH, 80 and 443 opened before it starts, stopped when one of them stays closed |
+| fail2ban | Container only; jail `sshd` enabled. On RHEL, enable EPEL first |
+| `--ipv6-drop`, `--ipv6-accept` | Not offered: `firewalld` already filters IPv6 |
+
+Suggested trial:
+
+```bash
+sudo system-hardening.sh --check       # the state before
+sudo system-hardening.sh --update      # AIDE reads every file: 5 to 30 minutes
+sudo system-hardening.sh --check
+sudo systemctl start rlq-aide-check.service ; journalctl -u rlq-aide-check -n 30
+sudo system-hardening.sh --rollback    # goes back (the packages stay)
+```
 
 ## Services that listen on the network (1.24)
 
@@ -118,7 +143,7 @@ Only files of its own, removed by `--rollback`, and the `Checksums` line of `/et
 ```text
 Usage: system-hardening.sh [OPTION]...
 System hardening: automatic security updates (unattended-upgrades), audit (auditd), file integrity (AIDE).
-Without --update, it only checks and changes nothing. Proxmox VE 9 host, Ubuntu 20.04+ or Debian 12+ VM, Debian 12+ LXC container.
+Without --update, it only checks and changes nothing. Proxmox VE 9 host, Ubuntu 20.04+ or Debian 12+ VM, Debian 12+ LXC container, Fedora 42+, RHEL and derivatives 9+.
 
 Options (sorted alphabetically):
   --baseline-update    accept the current files as the new AIDE baseline (after wanted changes)
@@ -127,6 +152,7 @@ Options (sorted alphabetically):
   --clean-ssh-keys     list the SSH keys of the accounts with their last login, then ask, for each old key, whether to remove it (root, on a terminal)
   --collect-account NAME collect account (collect-all-advise.sh) on a VM: key only, sudo without password; with --collect-key
   --collect-key FILE   public key file of this account (one line: ssh-ed25519 AAAA... comment)
+  --color WHEN         colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)
   -c, --config FILE    this configuration file ONLY (default: /etc/default/system-hardening.conf, then ~/.system-hardening.conf)
   --config-merge       rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit
   --disable-services NAMES with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again
@@ -169,6 +195,7 @@ Configuration (keys, one per line; template: doc/en/system-hardening.conf.exampl
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
   PCP_LOCAL=no
+  ROOT_MAIL_TO=
   SSH_KEYS_REVOKED=
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15
