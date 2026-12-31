@@ -13,7 +13,7 @@
 #   --external (other machine)    : each application is reached by its public name, from the Internet (--targets FILE).
 # Read only: no data is sent, no form is submitted, no login is attempted.
 # ========================================================================================================================
-SCRIPT_VERSION="0.9.20261230.132811"
+SCRIPT_VERSION="0.10.20261230.180746"
 SCRIPT_NAME="yunohost-check"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
@@ -373,6 +373,14 @@ if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
     NGINX_TOOLS_I18N_LANGUE="$LANGUE" menu_si_demande "$SCRIPT_DIR/$SCRIPT_NAME.sh" "$@"
 fi
 while [[ $# -gt 0 ]]; do
+    # An option without its value is refused: "shift 2" with one argument left removes nothing, and the loop never ended.
+    case "$1" in
+        -c|--color|--compare|--config|--lang|--list|--save|--targets|--theme|--timeout)
+            if [[ -z "${2:-}" || "$2" == --* ]]; then
+                echo "$(t "ERREUR: valeur manquante après" "ERROR: missing value after") $1 ($(t "voir" "see") --help)" >&2
+                exit 2
+            fi ;;
+    esac
     case "$1" in
         --changelog) afficher_changelog; exit $? ;;
         -c|--config) shift 2 ;;

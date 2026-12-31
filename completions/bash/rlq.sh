@@ -4,11 +4,11 @@ _rlq_rlq_sh() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
     case "$prev" in
-        --lang)
+        --color|--lang)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--applicable --changelog --check --config-merge --fetch --first-setup --force --install --install-completions --lang --list --menu --move-old-config --status --version" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--applicable --changelog --check --color --config-merge --fetch --first-setup --force --install --install-completions --lang --list --menu --move-old-config --status --version" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

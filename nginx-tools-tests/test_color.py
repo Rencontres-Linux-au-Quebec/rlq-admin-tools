@@ -22,7 +22,7 @@ from test_conventions import PROGRAMMES, WITHOUT_COLOR, launcher
 ENVIRONNEMENT = "commun"   # every server
 
 ESC = "\x1b["
-PROGRAMS = [p for p in PROGRAMMES if not p.endswith("run-all.sh") and p not in WITHOUT_COLOR] + ["odoo-sql-maint.sh"]
+PROGRAMS = [p for p in PROGRAMMES if not p.endswith("run-all.sh") and p not in WITHOUT_COLOR] + ["odoo-sql-maint.sh", "rlq.sh"]
 SAMPLES = ("glances-events.py", "odoo-backup.sh", "nginx-log-audit.sh", "web-monitor.py")     # Python and Bash; the Bash ones go through apps/_traduire.py
 
 
