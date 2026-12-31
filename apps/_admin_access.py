@@ -17,6 +17,7 @@
 
 Events are put in a queue as (epoch, level, text); level is "ok", "watch" (outside the VPN, refused login) or "info".
 Sources are English; the caller gives its translation function."""
+import datetime
 import ipaddress
 import json
 import os
@@ -34,8 +35,8 @@ PVE_FAIL_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: authentication failure; r
 PVE_OK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> successful auth for user '([^']+)'")
 PVE_TASK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> starting task UPID:[^:]*:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:(\w+):([^:]*):([^:]*):")
 CONSOLE_TASKS = {"vncproxy": "noVNC", "termproxy": "xterm.js", "vncshell": "shell noVNC", "spiceproxy": "SPICE"}
-ACCESS_RE = re.compile(r'^(?:::ffff:)?(\S+) - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})[^\]]*\] "POST /api2/(extjs|json)/access/ticket[^"]*" (\d{3})')
-VISIT_RE = re.compile(r"^\S+ - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})")
+ACCESS_RE = re.compile(r'^(?:::ffff:)?(\S+) - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?: ([+-]\d{4}))?[^\]]*\] "POST /api2/(extjs|json)/access/ticket[^"]*" (\d{3})')
+VISIT_RE = re.compile(r"^\S+ - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?: ([+-]\d{4}))?")
 CONSOLE_PROC_RE = re.compile(r"^(?:/usr/s?bin/)?(?:pct (enter|console) (\d+)|lxc-attach (?:-n |--name[= ])?(\d+)|lxc-console (?:-n )?(\d+)|qm terminal (\d+))\b")
 PVE_ACCESS_LOG = os.environ.get("ADMIN_ACCESS_PVE_LOG", "/var/log/pveproxy/access.log")
 PVE_ETC = os.environ.get("ADMIN_ACCESS_PVE_ETC", "/etc/pve")                 # the tests give their own folders
@@ -84,7 +85,6 @@ def journal_epoch(line):
     if zone and ":" not in zone:
         zone = zone[:3] + ":" + zone[3:]
     try:
-        import datetime
         stamp = datetime.datetime.fromisoformat(m.group(1) + zone)
         return stamp.timestamp() if stamp.tzinfo else time.mktime(stamp.timetuple())
     except ValueError:
@@ -206,7 +206,12 @@ def web_refusal(line):
     return None if epoch is None else (epoch, m.group(1).removeprefix("::ffff:"))
 
 
-def local_epoch(day, month, year, hour, minute, second):
+def access_epoch(day, month, year, hour, minute, second, zone=None):
+    """Epoch of a time of the access log, with the time zone written after it ("-0500"); without one, the time zone of this program."""
+    if zone:
+        minutes = int(zone[1:3]) * 60 + int(zone[3:])
+        offset = datetime.timedelta(minutes=-minutes if zone[0] == "-" else minutes)
+        return datetime.datetime(int(year), int(month), int(day), int(hour), int(minute), int(second), tzinfo=datetime.timezone(offset)).timestamp()
     return time.mktime((int(year), int(month), int(day), int(hour), int(minute), int(second), 0, 0, -1))
 
 
@@ -217,8 +222,8 @@ def access_post(line):
     m = ACCESS_RE.match(line)
     if not m:
         return None
-    ip, day, month, year, hour, minute, second, form, status = m.groups()
-    return local_epoch(day, month, year, hour, minute, second), ip, form, status
+    ip, day, month, year, hour, minute, second, zone, form, status = m.groups()
+    return access_epoch(day, month, year, hour, minute, second, zone), ip, form, status
 
 
 def guest_kind(vmid, tr):
@@ -322,7 +327,7 @@ class AdminWatcher:
                 self.log_state = "denied" if current else self.log_state
             m = VISIT_RE.match(last.decode("utf-8", "replace")) if last else None
             if m:
-                self.last_visit = local_epoch(*m.groups())
+                self.last_visit = access_epoch(*m.groups())
             if current:
                 size = count
         return size

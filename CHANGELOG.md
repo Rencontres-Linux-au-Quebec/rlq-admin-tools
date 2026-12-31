@@ -4283,6 +4283,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.330.20261230.204514 - Time zone of the Proxmox access log
+
+- Title: Time zone of the Proxmox access log.
+- Reason for the request: request of 2026-12-30: test_host_without_application_shows_its_administration_access failed on GitHub (Python 3.10 and 3.11, pull request 893).
+- Changes: apps/_admin_access.py: access_epoch() (was local_epoch()) reads the time zone written after the time; ACCESS_RE and VISIT_RE keep it. test_admin_access.py: test_time_zone_of_the_access_log.
+- Bugs fixed: symptom: a web login shown twice, five hours apart: once with the account and no address, once with the address and no account. Diagnosis: the time zone of the access log ("+0000") was ignored and its time taken for a local one, while the one of the journal was read; on GitHub, the test is loaded in UTC and the program runs in America/Toronto. Fix: the time zone is read.
+- Safeguards and edge cases: a line without a time zone: the time zone of the program, as before. On a server, only a program started with another TZ than pveproxy was wrong.
+- Checks performed: failure of GitHub reproduced (test loaded in UTC, program in America/Toronto): it fails without the fix and passes with it; test_admin_access (22 tests, 1 new) passes; test_conventions, test_i18n and test_docs pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs); ruff without a finding. test_app_log_live was stopped after 10 minutes, before its end, without a failure until then. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.329.20261230.144318 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
