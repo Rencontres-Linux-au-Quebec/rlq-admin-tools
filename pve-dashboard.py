@@ -15,6 +15,7 @@
 #     collect-all-advise.sh: SSH_USER and VM_HOST_<VMID>), with the use of the disk of the VM, which Proxmox does not measure,
 #     and its memory: Proxmox counts the cache of a VM as used, although the VM gives it back when needed.
 #   * The slow checks (backups, certificates, updates...) are those of the last run of pve-watch.py (--install-timer: every 15 minutes).
+#   * Problems of the nightly updates (pve-nightly-update.py): service that did not come back, update or reboot delayed, run that was cut.
 #   * A server whose file is more than 3 minutes old is marked "no news", never OK.
 #   * READ-ONLY: nothing is written, in the guests or on the host.
 # Configuration (common rule): /etc/default/pve-dashboard.conf THEN ~/.pve-dashboard.conf (the last one wins; keys EXCLUDE, GUESTS, INTERVAL, LANGUAGE,
@@ -45,13 +46,15 @@ import threading
 import time
 import tty
 
-__version__ = "1.5.20261230.132811"
+__version__ = "1.6.20261231.144951"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 PROC = os.environ.get("PVE_DASHBOARD_PROC", "/proc")                                        # the variables: tests only
 WATCH_STATE = os.environ.get("PVE_DASHBOARD_WATCH_STATE", "/var/lib/pve-watch/state.json")
+NIGHTLY_STATE = os.environ.get("PVE_DASHBOARD_NIGHTLY_STATE", "/var/lib/pve-nightly-update/state.json")
+NIGHTLY_OLD, NIGHTLY_LONG = 30 * 3600, 4 * 3600      # seconds: no run since the last night; a run that lasts too long was cut
 STATE_FILE = "var/lib/app-log-live/dashboard.json"                                          # in each server, written by the service app-log-live
 STATE_MAX = 65536          # bytes
 OLD_AFTER = 180            # seconds: older, the server gives no news
@@ -342,6 +345,29 @@ def watch_findings(now):
     return [(i[0], i[1], str(i[2]), re.sub(r"^\d+ \([^)]*\) ?: ", "", clean(i[3]))) for i in last.get("findings", []) if i[0] in ("bad", "warn") and not i[1].startswith(FRESHER_HERE)], note
 
 
+def nightly_findings(now):
+    """({vmid: (level, text, command)}, [(level, text, command)] of the host) of the last run of pve-nightly-update.py; nothing when it is not used."""
+    try:
+        with open(NIGHTLY_STATE, encoding="utf-8") as f:
+            data = json.load(f)
+        guests, running = data.get("guests") or {}, data.get("running")
+        found = {}
+        for vmid, entry in guests.items():
+            if entry.get("level") in ("bad", "warn"):
+                command = f"pve-nightly-update.py --verify --guests {vmid}" if entry["level"] == "bad" and str(vmid).isdigit() else ""
+                found[str(vmid)] = (entry["level"], TR("nightly update of {date}: {text}").format(
+                    date=time.strftime("%Y-%m-%d %H:%M", time.localtime(number(entry.get("time")))), text=clean(entry.get("text", ""), 600)), command)
+        host = []
+        if running and now - number(running.get("since")) > NIGHTLY_LONG:
+            host.append(("bad", TR("the nightly update was cut before its end"), "journalctl -u pve-nightly-update.service"))
+        elif not running and data.get("scheduled") and now - number(data.get("time")) > NIGHTLY_OLD:
+            host.append(("warn", TR("no nightly update since {date}").format(date=time.strftime("%Y-%m-%d %H:%M", time.localtime(number(data.get("time"))))),
+                         "systemctl status pve-nightly-update.timer"))
+        return found, host
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return {}, []
+
+
 # ---------------------------------------------------------------------------------------------------------------- one refresh
 def update_command(tag, vmid, kind):
     """The command of UPD-SYS, UPD-NGX, UPD-CFG or UPD-SVC for this server, written HERE: the text of a guest is never shown as a command to copy as root."""
@@ -448,9 +474,14 @@ class Collector:
             target = by_id.get(scope) if scope != "host" else host
             if target is not None:
                 target["problems"].append((level, text))
+        nightly, nightly_host = nightly_findings(now)           # 1.6
+        host["problems"] += nightly_host
+        for vmid, problem in nightly.items():
+            if vmid in by_id:
+                by_id[vmid]["problems"].append(problem)
         for r in rows + [host]:
             r["problems"].sort(key=lambda p: ORDER[p[0]])
-            if r.get("verdict") != "off":
+            if r.get("verdict") != "off" or any(p[0] == "bad" for p in r["problems"]):      # stopped, and it did not come back after its update
                 r["verdict"] = r["problems"][0][0] if r["problems"] else "ok"
         return {"time": now, "seconds": time.time() - now, "host": host, "servers": sorted(rows, key=lambda r: (ORDER[r["verdict"]], int(r["vmid"])))}
 

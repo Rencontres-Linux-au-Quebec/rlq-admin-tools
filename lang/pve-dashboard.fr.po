@@ -115,11 +115,17 @@ msgstr " (+ cache ZFS {size})"
 msgid "memory {used} % used"
 msgstr "mémoire utilisée à {used} %"
 
+msgid "nightly update of {date}: {text}"
+msgstr "mise à jour de nuit du {date} : {text}"
+
 msgid "no answer from the QEMU guest agent"
 msgstr "aucune réponse de l'agent invité QEMU"
 
 msgid "no news for {minutes} minutes: systemctl status app-log-live (in this server)"
 msgstr "aucune nouvelle depuis {minutes} minutes : systemctl status app-log-live (dans ce serveur)"
+
+msgid "no nightly update since {date}"
+msgstr "aucune mise à jour de nuit depuis le {date}"
 
 msgid "no result of pve-watch.py (backups, certificates, updates): pve-watch.py --install-timer"
 msgstr "aucun résultat de pve-watch.py (sauvegardes, certificats, mises à jour) : pve-watch.py --install-timer"
@@ -144,6 +150,9 @@ msgstr "arrêté, alors qu'il démarre avec l'hôte"
 
 msgid "the last run of pve-watch.py is {minutes} minutes old: systemctl status pve-watch.timer"
 msgstr "le dernier passage de pve-watch.py date de {minutes} minutes : systemctl status pve-watch.timer"
+
+msgid "the nightly update was cut before its end"
+msgstr "la mise à jour de nuit a été coupée avant la fin"
 
 msgid "{name} is a VM: open it with ssh, then run {command}"
 msgstr "{name} est une VM : l'ouvrir par ssh, puis lancer {command}"

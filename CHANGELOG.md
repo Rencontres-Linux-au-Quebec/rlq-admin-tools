@@ -58,6 +58,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.218.20261231.144951 - New program pve-nightly-update.py
+
+- Title: nightly updates of the guests of a Proxmox host.
+- Reason for the request: see pve-nightly-update.py 1.0.
+- Changes: nginx-tools-tests/test_pve_nightly_update.py; apps/_units.py 1.1 knows the service pve-nightly-update; the program is in the lists of test_config_order.py, test_conventions.py, test_docs.py, test_i18n.py and test_units.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: see pve-nightly-update.py 1.0.
+- Checks: see pve-nightly-update.py 1.0.
+- Action required: none.
+
 ### 1.217.20261230.225859 - system-hardening.sh --update on Fedora and RHEL
 
 - Title: system-hardening.sh --update on Fedora and RHEL.
@@ -677,6 +687,26 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.44.20261231.145852 - Ctrl+C during the check of GitHub
+
+- Title: Ctrl+C during the check of GitHub.
+- Reason for the request: request of 2026-12-31: run-all.sh on odoo-dev: test_aucun_timeout_sans_foreground_dans_les_programmes_bash failed.
+- Changes: first_setup_repository(): timeout --foreground.
+- Bugs fixed: symptom: the test found "timeout 20" in rlq.sh. Diagnosis: without --foreground, timeout puts git in its own process group, and Ctrl+C does not reach it (--first-setup, version 1.42). Fix: --foreground, as everywhere in the suite.
+- Safeguards and edge cases: the limit of 20 s is unchanged.
+- Checks performed: test_ctrl_c, test_rlq_first_setup and test_docs pass; ShellCheck without a finding. The complete run-all.sh was not run.
+- Action required: none.
+
+### 1.43.20261231.144951 - --applicable knows pve-nightly-update.py
+
+- Title: --applicable knows pve-nightly-update.py.
+- Reason for the request: new program pve-nightly-update.py.
+- Changes: list of the programs by platform (Proxmox host).
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks: test suite, see pve-nightly-update.py 1.0.
+- Action required: none.
 
 ### 1.42.20261231.105610 - --first-setup checks GitHub first; installed completion files kept up to date
 
@@ -8001,6 +8031,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Checks: 14 new tests (test_pve_ban_sync.py) on a simulated Proxmox host; one ban then one lift with the real nginx-log-audit.sh 2.201 and a simulated firewall; the decision was run on the journals of 2026-12-24 of the four servers: 199 addresses in the shared list, 563 bans to send, no lift. Not run on a real Proxmox host before the pull request.
 - Action required from the user: fill in the white list of every server, update nginx-log-audit.sh to 2.201 in the guests, read the reports for a few days, then set APPLY=yes.
 
+## pve-nightly-update.py
+
+### 1.0.20261231.144951 - Nightly updates of the guests of a Proxmox host
+
+- Title: Nightly updates of the guests of a Proxmox host.
+- Reason for the request: request of 2026-12-31: update every server each night after its backup, between 3:00 and 5:00, one after the other; check the services before and after, delay the reboot when somebody is connected, e-mail and alert in the dashboard otherwise.
+- Changes: new program pve-nightly-update.py, for the Proxmox host. For each running container or VM: backup finished and recent, free disk space, record of the ports (ss), services and Docker containers, apt-get upgrade --with-new-pkgs in a systemd unit of the guest, reboot when needed, comparison. Actions --accept, --apply, --history, --install-timer, --uninstall-timer, --verify; without an action, report only. Settings --backup-max-age, --busy-units, --exclude, --guests, --ignore-ports, --ignore-services, --mail, --mail-to, --min-free, --not-before, --reboot, --settle, --ssh-ignore, --window and the common options. Files of /var/lib/pve-nightly-update: state.json (read by pve-dashboard.py), history.tsv, reports/. Documentation (fr, en), configuration examples, completions, French catalogue.
+- Bugs fixed: none.
+- Safeguards and edge cases: the host is never updated. A server in use waits without blocking the next one; what cannot be read (Odoo, BigBlueButton, SSH) counts as in use. A problem on one server stops the run, so that the same update does not break the next ones, and that server is not updated again before --verify or --accept. No package is removed. A package repository that does not answer is a warning, not a stop. The update goes on when the QEMU guest agent is itself updated. Nothing is done outside the window, even when the timer is caught up at the start of the host. Ports of the dynamic range are compared by program; services started on demand or by their socket are not reported.
+- Checks: test_pve_nightly_update.py on a simulated Proxmox host, and the shell scripts with simulated commands. Not run on a real Proxmox host before the pull request.
+- Action required from the user: update the suite on the host, run pve-nightly-update.py (report), then --apply --guests with the development server, then --install-timer. Odoo servers need odoo-update-module.sh in /opt/rlq-admin-tools.
+
 ## pve-config-sync.py
 
 ### 1.7.20261230.132811 - Option --color and key COLOR
@@ -8334,6 +8376,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: on the Proxmox host: update the suite, then sudo glances-events.py --install-service.
 
 ## pve-dashboard.py
+
+### 1.6.20261231.144951 - Problems of the nightly updates
+
+- Title: Problems of the nightly updates.
+- Reason for the request: request of 2026-12-31: update every server each night after its backup, between 3:00 and 5:00, one after the other; check the services before and after, delay the reboot when somebody is connected, e-mail and alert in the dashboard otherwise.
+- Changes: nightly_findings() reads /var/lib/pve-nightly-update/state.json; its problems go to the server concerned, with the command --verify; a run that was cut, or no run since the last night, goes to the host. Files: pve-dashboard.py, lang/pve-dashboard.fr.po, doc/fr and doc/en.
+- Bugs fixed: none.
+- Safeguards and edge cases: nothing is shown when pve-nightly-update.py is not used; an unreadable file is ignored; a server that did not start again is a PROBLEM, not only "stopped"; texts are cleaned of control characters.
+- Checks: test_pve_nightly_update.py (dashboard after a success, a lost service, a delay, a cut run, broken files). Not run on the real host.
+- Action required: see pve-nightly-update.py 1.0.
 
 ### 1.5.20261230.132811 - Option --color and key COLOR
 

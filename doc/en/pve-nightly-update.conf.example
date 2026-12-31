@@ -1,0 +1,46 @@
+# Configuration file of pve-nightly-update.py (example: every key, commented out = default value).
+# Fichier de configuration de pve-nightly-update.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# The following files are READ IN THIS ORDER (the last one wins); the command line takes priority over the files:
+#   1. /etc/default/pve-nightly-update.conf    (system file)
+#   2. ~/.pve-nightly-update.conf               (if it exists: settings of the user)
+# -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
+# Important: WINDOW (hours), GUESTS and EXCLUDE (which servers, in which order), NOT_BEFORE (after which backup), REBOOT, MAIL_TO (alerts).
+
+# --- Options (alphabetical order / ordre alphabétique) ---
+# --backup-max-age: no update of a guest without a backup of the last N hours, by Proxmox or by odoo-backup.sh (0: no check)
+#BACKUP_MAX_AGE=30
+# --busy-units: services that must be finished in the guest before an update or a reboot
+#BUSY_UNITS=odoo-backup.service rlq-aide-check.service dailyaidecheck.service apt-daily-upgrade.service
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
+# --exclude: guests never updated, by number: 120,430
+#EXCLUDE=
+# --guests: the containers and VMs, by number, in the order of the updates (104,102,105), or all (every running guest, by number)
+#GUESTS=all
+# --ignore-ports: ports left out of the comparison: tcp/9999 udp/16384-32768 (sound and video of BigBlueButton)
+#IGNORE_PORTS=udp/16384-32768
+# --ignore-services: services left out of the comparison (* allowed), besides those that stop by themselves
+#IGNORE_SERVICES=
+# en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --mail: e-mail at the end of a run: problems, always or never
+#MAIL=problems
+# --mail-to: recipient of the e-mail (empty: root, forwarded by Proxmox to the address of root@pam)
+#MAIL_TO=
+# --min-free: no update when a disk of the guest has less free space, in MB (/boot: 300 at most)
+#MIN_FREE=2048
+# --not-before: guests not updated before a given time, after their own backup: 105=04:20 430=04:30
+#NOT_BEFORE=
+# --reboot: needed (when the system asks for it, or when programs still use replaced files), always or never
+#REBOOT=needed
+# --settle: after a reboot, seconds left to the services to come back (60 to 3600)
+#SETTLE=900
+# --ssh-ignore: accounts whose SSH sessions do not delay a reboot (account of a robot)
+#SSH_IGNORE=
+# Color theme (--theme N): 0 = colors of the terminal (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# --verbose: show each command run, and the names of the services
+#VERBOSE=no
+# --window: hours of the nightly updates, local time; after a change: pve-nightly-update.py --install-timer again
+#WINDOW=03:00-05:00

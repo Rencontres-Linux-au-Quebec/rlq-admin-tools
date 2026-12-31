@@ -1,0 +1,452 @@
+# French translation of the messages of pve-nightly-update (msgid = English text of the code, msgstr = French translation).
+# Standard PO format (Poedit, Weblate, Crowdin...). Empty msgstr = untranslated (English stays); identical to the msgid = valid in both languages.
+# Messages are sentence FRAGMENTS (the code assembles sentences with variables): keep leading/trailing spaces and the order of the pieces.
+msgid ""
+msgstr ""
+"Project-Id-Version: pve-nightly-update\n"
+"Language: fr\n"
+"Source-Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "\nInterrupted (Ctrl-C)."
+msgstr "\nInterrompu (Ctrl-C)."
+
+msgid " and {n} more"
+msgstr " et {n} de plus"
+
+msgid "), normal run."
+msgstr "), exécution normale."
+
+msgid "--not-before: ID=HH:MM expected (NOT_BEFORE): "
+msgstr "--not-before : ID=HH:MM attendu (NOT_BEFORE) : "
+
+msgid "--report-err unavailable ("
+msgstr "--report-err indisponible ("
+
+msgid "--window: HH:MM-HH:MM expected (WINDOW)"
+msgstr "--window : HH:MM-HH:MM attendu (WINDOW)"
+
+msgid ": run this program on the Proxmox host, as root."
+msgstr " : lancer ce programme sur l'hôte Proxmox, en root."
+
+msgid "; not back after the update: {list}"
+msgstr " ; pas revenu après la mise à jour : {list}"
+
+msgid "Accounts whose SSH sessions do not delay a reboot (account of a robot); key SSH_IGNORE"
+msgstr "Comptes dont les sessions SSH ne retardent pas un redémarrage (compte d'un robot) ; clé SSH_IGNORE"
+
+msgid "After a reboot, time left to the services to come back (60 to 3600, default: 900); key SETTLE"
+msgstr "Après un redémarrage, temps laissé aux services pour revenir (60 à 3600, défaut : 900) ; clé SETTLE"
+
+msgid "Already in failure: {list}"
+msgstr "Déjà en échec : {list}"
+
+msgid "BigBlueButton: the meetings cannot be read"
+msgstr "BigBlueButton : les réunions ne peuvent pas être lues"
+
+msgid "BigBlueButton: {n} participants in a meeting"
+msgstr "BigBlueButton : {n} participants en réunion"
+
+msgid "Changelog not found: "
+msgstr "Journal des modifications introuvable : "
+
+msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
+msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
+msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "Configuration file to read ALONE (otherwise: /etc/default/pve-nightly-update.conf, then the personal file .pve-nightly-update.conf; keys BACKUP_MAX_AGE, BUSY_UNITS, COLOR, EXCLUDE, GUESTS, IGNORE_PORTS, IGNORE_SERVICES, LANGUAGE, MAIL, MAIL_TO, MIN_FREE, NOT_BEFORE, REBOOT, SETTLE, SSH_IGNORE, THEME, VERBOSE, WINDOW)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/pve-nightly-update.conf, puis le fichier personnel .pve-nightly-update.conf ; clés BACKUP_MAX_AGE, BUSY_UNITS, COLOR, EXCLUDE, GUESTS, IGNORE_PORTS, IGNORE_SERVICES, LANGUAGE, MAIL, MAIL_TO, MIN_FREE, NOT_BEFORE, REBOOT, SETTLE, SSH_IGNORE, THEME, VERBOSE, WINDOW)"
+
+msgid "Course of the run:"
+msgstr "Déroulement du passage :"
+
+msgid "Display language: en or fr (default: from LC_ALL / LC_MESSAGES / LANG)"
+msgstr "Langue d'affichage : en ou fr (défaut : selon LC_ALL / LC_MESSAGES / LANG)"
+
+msgid "Docker container {name} not running"
+msgstr "conteneur Docker {name} arrêté"
+
+msgid "E-mail at the end of a run: problems (default), always or never; key MAIL"
+msgstr "Courriel à la fin d'un passage : problems (seulement s'il y a un problème, défaut), always (toujours) ou never (jamais) ; clé MAIL"
+
+msgid "E-mail not sent: {reason}"
+msgstr "Courriel non envoyé : {reason}"
+
+msgid "E-mail sent to {to}"
+msgstr "Courriel envoyé à {to}"
+
+msgid "ERROR: "
+msgstr "ERREUR : "
+
+msgid "ERROR: --accept needs --guests with the numbers of the guests."
+msgstr "ERREUR : --accept demande --guests avec les numéros des invités."
+
+msgid "ERROR: --apply without a terminal needs --yes."
+msgstr "ERREUR : --apply sans terminal demande --yes."
+
+msgid "ERROR: --install-timer needs root."
+msgstr "ERREUR : --install-timer demande root."
+
+msgid "ERROR: --uninstall-timer needs root."
+msgstr "ERREUR : --uninstall-timer demande root."
+
+msgid "ERROR: another run of pve-nightly-update.py is in progress."
+msgstr "ERREUR : un autre passage de pve-nightly-update.py est en cours."
+
+msgid "ERROR: component apps/_pve.py missing: copy the whole rlq-admin-tools folder (apps/ included)."
+msgstr "ERREUR : composant apps/_pve.py absent : copier tout le dossier rlq-admin-tools (apps/ compris)."
+
+msgid "ERROR: no guest found in "
+msgstr "ERREUR : aucun invité trouvé dans "
+
+msgid "ERROR: this program needs root on the Proxmox host (pct exec, qm guest exec)."
+msgstr "ERREUR : ce programme exige root sur l'hôte Proxmox (pct exec, qm guest exec)."
+
+msgid "ERROR: timer not installed: "
+msgstr "ERREUR : minuterie non installée : "
+
+msgid "End at {time} at the latest; reboot: {reboot}"
+msgstr "Fin à {time} au plus tard ; redémarrage : {reboot}"
+
+msgid "Free disk space: {list}"
+msgstr "Espace disque libre : {list}"
+
+msgid "Guests never updated, by number: 120,430; key EXCLUDE"
+msgstr "Invités jamais mis à jour, par numéro : 120,430 ; clé EXCLUDE"
+
+msgid "History of the updates"
+msgstr "Historique des mises à jour"
+
+msgid "Hours of the nightly updates, local time (default: 03:00-05:00); after a change: --install-timer again; key WINDOW"
+msgstr "Heures des mises à jour de nuit, heure locale (défaut : 03:00-05:00) ; après un changement : relancer --install-timer ; clé WINDOW"
+
+msgid "In use: {list}"
+msgstr "En cours d'utilisation : {list}"
+
+msgid "Install a systemd timer that updates the servers every night at the start of WINDOW, then exit (root)"
+msgstr "Installer une minuterie systemd qui met les serveurs à jour chaque nuit au début de WINDOW, puis quitter (root)"
+
+msgid "Install the nightly timer"
+msgstr "Installer la minuterie de nuit"
+
+msgid "Last backup: none found"
+msgstr "Dernière sauvegarde : aucune trouvée"
+
+msgid "Last backup: {date}"
+msgstr "Dernière sauvegarde : {date}"
+
+msgid "Last run ({date}): {text}"
+msgstr "Dernier passage ({date}) : {text}"
+
+msgid "Look again at the problems of the last run"
+msgstr "Revérifier les problèmes du dernier passage"
+
+msgid "Look again at the problems of the last run; the alert disappears when every service is back. Then exit"
+msgstr "Revérifier les problèmes du dernier passage ; l'alerte disparaît quand tous les services sont revenus. Puis quitter"
+
+msgid "Next run: {command}"
+msgstr "Prochain passage : {command}"
+
+msgid "No problem to verify."
+msgstr "Aucun problème à vérifier."
+
+msgid "No running container or VM to update."
+msgstr "Aucun conteneur ni VM en marche à mettre à jour."
+
+msgid "No update of a guest without a backup of the last HOURS hours, by Proxmox or by odoo-backup.sh (default: 30; 0: no check); key BACKUP_MAX_AGE"
+msgstr "Pas de mise à jour d'un invité sans sauvegarde depuis HOURS heures, par Proxmox ou par odoo-backup.sh (défaut : 30 ; 0 : pas de contrôle) ; clé BACKUP_MAX_AGE"
+
+msgid "No update when a disk of the guest has less free space (default: 2048; /boot: 300 at most); key MIN_FREE"
+msgstr "Pas de mise à jour si un disque de l'invité a moins d'espace libre (défaut : 2048 ; /boot : 300 au plus) ; clé MIN_FREE"
+
+msgid "Nobody connected (SSH, BigBlueButton, Odoo)"
+msgstr "Personne de connecté (SSH, BigBlueButton, Odoo)"
+
+msgid "Nothing changed."
+msgstr "Rien n'a été changé."
+
+msgid "Nothing was changed. To update now: --apply; every night: --install-timer"
+msgstr "Rien n'a été changé. Pour mettre à jour maintenant : --apply ; chaque nuit : --install-timer"
+
+msgid "Odoo is being used"
+msgstr "Odoo est utilisé"
+
+msgid "Odoo: the activity cannot be read (odoo-update-module.sh --check-activity: {code})"
+msgstr "Odoo : l'activité ne peut pas être lue (odoo-update-module.sh --check-activity : {code})"
+
+msgid "Once it is repaired, on the host: {command}"
+msgstr "Une fois réparé, sur l'hôte : {command}"
+
+msgid "Open ports (* = this server only): {list}"
+msgstr "Ports ouverts (* = ce serveur seulement) : {list}"
+
+msgid "Outside of the window {window}: nothing is done."
+msgstr "Hors de la plage {window} : rien n'est fait."
+
+msgid "Packages to update (lists of the last apt-get update): {n}"
+msgstr "Paquets à mettre à jour (listes du dernier apt-get update) : {n}"
+
+msgid "Ports left out of the comparison: tcp/9999 udp/16384-32768 (default: udp/16384-32768, sound and video of BigBlueButton); key IGNORE_PORTS"
+msgstr "Ports laissés hors de la comparaison : tcp/9999 udp/16384-32768 (défaut : udp/16384-32768, son et vidéo de BigBlueButton) ; clé IGNORE_PORTS"
+
+msgid "Print at the end an error report to copy and paste (program, version, server, failures, warnings)"
+msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)"
+
+msgid "Reboot after the update: needed = when the system asks for it or when programs still use replaced files (default), always, or never; key REBOOT"
+msgstr "Redémarrage après la mise à jour : needed = quand le système le demande ou quand des programmes utilisent encore des fichiers remplacés (défaut), always (toujours) ou never (jamais) ; clé REBOOT"
+
+msgid "Reboot needed: no"
+msgstr "Redémarrage nécessaire : non"
+
+msgid "Reboot needed: {why}"
+msgstr "Redémarrage nécessaire : {why}"
+
+msgid "Recipient of the e-mail (default: root, forwarded by Proxmox to the address of root@pam); key MAIL_TO"
+msgstr "Destinataire du courriel (défaut : root, transmis par Proxmox à l'adresse de root@pam) ; clé MAIL_TO"
+
+msgid "Remove the timer of --install-timer, then exit"
+msgstr "Retirer la minuterie de --install-timer, puis quitter"
+
+msgid "Result: {ok} done, {warn} postponed, {bad} with a problem"
+msgstr "Résultat : {ok} faits, {warn} reportés, {bad} avec un problème"
+
+msgid "Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMDD-HHMMSS (with -c: that file only). Then exit"
+msgstr "Réécrire le fichier de configuration d'après la NOUVELLE configuration par défaut (exemple de la langue actuelle), en gardant les valeurs du fichier lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-HHMMSS (avec -c : ce fichier seulement). Puis quitter"
+
+msgid "SSH sessions: {names}"
+msgstr "sessions SSH : {names}"
+
+msgid "Services left out of the comparison (* allowed), besides those that stop by themselves; key IGNORE_SERVICES"
+msgstr "Services laissés hors de la comparaison (* permis), en plus de ceux qui s'arrêtent d'eux-mêmes ; clé IGNORE_SERVICES"
+
+msgid "Services running: {services}; Docker containers: {docker}"
+msgstr "Services en marche : {services} ; conteneurs Docker : {docker}"
+
+msgid "Services that must be finished in the guest before an update or a reboot (default: backup of Odoo, AIDE, apt); key BUSY_UNITS"
+msgstr "Services qui doivent être finis dans l'invité avant une mise à jour ou un redémarrage (défaut : sauvegarde d'Odoo, AIDE, apt) ; clé BUSY_UNITS"
+
+msgid "Show each command run, and the names of the services"
+msgstr "Afficher chaque commande lancée, et les noms des services"
+
+msgid "Show the change log"
+msgstr "Afficher le journal des modifications"
+
+msgid "Show the updates of the last DAYS days (default: 30), then exit"
+msgstr "Afficher les mises à jour des DAYS derniers jours (défaut : 30), puis quitter"
+
+msgid "State of the servers, without any change"
+msgstr "État des serveurs, sans rien changer"
+
+msgid "The containers and VMs, by number, in the order of the updates (104,102,105) or « all » (default: every running guest, by number); key GUESTS"
+msgstr "Les conteneurs et VM, par numéro, dans l'ordre des mises à jour (104,102,105) ou « all » (défaut : tous les invités en marche, par numéro) ; clé GUESTS"
+
+msgid "Timer installed and active: {path}, every night, window {window}"
+msgstr "Minuterie installée et active : {path}, chaque nuit, plage {window}"
+
+msgid "Timer removed: {unit}"
+msgstr "Minuterie retirée : {unit}"
+
+msgid "To update, one after the other: {names}"
+msgstr "À mettre à jour, l'un après l'autre : {names}"
+
+msgid "Update the servers now"
+msgstr "Mettre les serveurs à jour maintenant"
+
+msgid "Update the servers now, after a question; without it, report only"
+msgstr "Mettre les serveurs à jour maintenant, après une question ; sans cette option, rapport seulement"
+
+msgid "Update these servers now, with a reboot when needed? [y/N] "
+msgstr "Mettre ces serveurs à jour maintenant, avec un redémarrage si nécessaire ? [o/N] "
+
+msgid "Updates of the last {days} days ({path}):"
+msgstr "Mises à jour des {days} derniers jours ({path}) :"
+
+msgid "Updates the running LXC containers and VMs of the Proxmox host at night, one after the other, after their backups: ports, services and disk are checked before, the reboot waits until nobody is connected (SSH, BigBlueButton, Odoo), then everything that ran before must be back; otherwise an e-mail and an alert in pve-dashboard.py. Without --apply: report only, nothing is changed. The host itself is never updated."
+msgstr "Met à jour la nuit les conteneurs LXC et les VM en marche de l'hôte Proxmox, l'un après l'autre, après leurs sauvegardes : ports, services et disque sont vérifiés avant, le redémarrage attend que personne ne soit connecté (SSH, BigBlueButton, Odoo), puis tout ce qui tournait avant doit être revenu ; sinon, un courriel et une alerte dans pve-dashboard.py. Sans --apply : rapport seulement, rien n'est changé. L'hôte lui-même n'est jamais mis à jour."
+
+msgid "With --apply: no question (scheduled tasks)"
+msgstr "Avec --apply : aucune question (tâches planifiées)"
+
+msgid "With --apply: only inside WINDOW, and no new update nor reboot at its end (what the timer runs)"
+msgstr "Avec --apply : seulement dans WINDOW, sans nouvelle mise à jour ni redémarrage à la fin de cette plage (ce que lance la minuterie)"
+
+msgid "With --guests: what is missing in these guests is wanted (service removed on purpose); the alert is removed, then exit"
+msgstr "Avec --guests : ce qui manque dans ces invités est voulu (service retiré exprès) ; l'alerte est retirée, puis quitter"
+
+msgid "With --scheduled: guests not updated before a given time, after their own backup: 105=04:20; key NOT_BEFORE"
+msgstr "Avec --scheduled : invités à ne pas mettre à jour avant une heure donnée, après leur propre sauvegarde : 105=04:20 ; clé NOT_BEFORE"
+
+msgid "a Proxmox backup is running"
+msgstr "une sauvegarde de Proxmox est en cours"
+
+msgid "a package repository could not be read, log in the server: {log}"
+msgstr "un dépôt de paquets n'a pas pu être lu, journal dans le serveur : {log}"
+
+msgid "accepted by the administrator"
+msgstr "accepté par l'administrateur"
+
+msgid "already up to date"
+msgstr "déjà à jour"
+
+msgid "asked by the system"
+msgstr "demandé par le système"
+
+msgid "configuration file not found: "
+msgstr "fichier de configuration introuvable : "
+
+msgid "interactive menu of the common operations (dialog if installed; terminal required)"
+msgstr "menu interactif des opérations courantes (dialog si installé ; terminal requis)"
+
+msgid "its activity cannot be read"
+msgstr "son activité ne peut pas être lue"
+
+msgid "its ports and services cannot be read (ss, systemctl)"
+msgstr "ses ports et services ne peuvent pas être lus (ss, systemctl)"
+
+msgid "journal: {command}"
+msgstr "journal : {command}"
+
+msgid "locked by Proxmox ({lock})"
+msgstr "verrouillé par Proxmox ({lock})"
+
+msgid "no problem recorded"
+msgstr "aucun problème enregistré"
+
+msgid "no sendmail on the host"
+msgstr "pas de sendmail sur l'hôte"
+
+msgid "no time left before the end of the window"
+msgstr "plus assez de temps avant la fin de la plage"
+
+msgid "not before {time}"
+msgstr "pas avant {time}"
+
+msgid "not updated: its ports and services cannot be read (ss, systemctl)"
+msgstr "pas mis à jour : ses ports et services ne peuvent pas être lus (ss, systemctl)"
+
+msgid "not updated: no backup during the last {hours} hours (BACKUP_MAX_AGE)"
+msgstr "pas mis à jour : aucune sauvegarde depuis {hours} heures (BACKUP_MAX_AGE)"
+
+msgid "not updated: not enough free disk space: {list}"
+msgstr "pas mis à jour : pas assez d'espace disque libre : {list}"
+
+msgid "not updated: the problem of the last update is still there: {list} (if it is normal: --accept)"
+msgstr "pas mis à jour : le problème de la dernière mise à jour est toujours là : {list} (si c'est normal : --accept)"
+
+msgid "not updated: the server does not answer"
+msgstr "pas mis à jour : le serveur ne répond pas"
+
+msgid "not updated: {why}"
+msgstr "pas mis à jour : {why}"
+
+msgid "nothing recorded"
+msgstr "rien d'enregistré"
+
+msgid "packages not completely installed: dpkg --configure -a (in this server)"
+msgstr "paquets installés en partie : dpkg --configure -a (dans ce serveur)"
+
+msgid "port {name} closed ({detail})"
+msgstr "port {name} fermé ({detail})"
+
+msgid "port {name} open to the server itself only ({detail})"
+msgstr "port {name} ouvert au serveur lui-même seulement ({detail})"
+
+msgid "programs still use replaced files: {names}"
+msgstr "des programmes utilisent encore des fichiers remplacés : {names}"
+
+msgid "reboot delayed: {why}"
+msgstr "redémarrage retardé : {why}"
+
+msgid "rebooted, but not everything is back after {seconds} s: {list}"
+msgstr "redémarré, mais tout n'est pas revenu après {seconds} s : {list}"
+
+msgid "run stopped by the problem of {guest}"
+msgstr "passage arrêté par le problème de {guest}"
+
+msgid "service {name} in failure"
+msgstr "service {name} en échec"
+
+msgid "service {name} not running"
+msgstr "service {name} arrêté"
+
+msgid "solved: every service is back"
+msgstr "réglé : tous les services sont revenus"
+
+msgid "still not back: {list}"
+msgstr "toujours pas revenu : {list}"
+
+msgid "terminals opened from the host: {n}"
+msgstr "terminaux ouverts depuis l'hôte : {n}"
+
+msgid "the SSH sessions cannot be read"
+msgstr "les sessions SSH ne peuvent pas être lues"
+
+msgid "the reboot failed: {reason}"
+msgstr "le redémarrage a échoué : {reason}"
+
+msgid "the server does not answer"
+msgstr "le serveur ne répond pas"
+
+msgid "the server does not answer after the update"
+msgstr "le serveur ne répond pas après la mise à jour"
+
+msgid "the server is not back {seconds} s after its reboot"
+msgstr "le serveur n'est pas revenu {seconds} s après son redémarrage"
+
+msgid "the update did not start: {reason}"
+msgstr "la mise à jour n'a pas démarré : {reason}"
+
+msgid "the update failed (code {code}), log in the server: {log}: {tail}"
+msgstr "la mise à jour a échoué (code {code}), journal dans le serveur : {log} : {tail}"
+
+msgid "the update is not over after {minutes} minutes, log in the server: {log}"
+msgstr "la mise à jour n'est pas finie après {minutes} minutes, journal dans le serveur : {log}"
+
+msgid "the update was cut, log in the server: {log}"
+msgstr "la mise à jour a été coupée, journal dans le serveur : {log}"
+
+msgid "wrong value: --reboot needed|always|never, --mail problems|always|never, --settle 60 to 3600, --min-free 0 or more"
+msgstr "valeur incorrecte : --reboot needed|always|never, --mail problems|always|never, --settle 60 à 3600, --min-free 0 ou plus"
+
+msgid "{guest}: before the update: {ports} ports, {services} services, {docker} Docker containers"
+msgstr "{guest} : avant la mise à jour : {ports} ports, {services} services, {docker} conteneurs Docker"
+
+msgid "{guest}: reboot: {command}"
+msgstr "{guest} : redémarrage : {command}"
+
+msgid "{guest}: update in progress"
+msgstr "{guest} : mise à jour en cours"
+
+msgid "{guest}: waiting: {why}"
+msgstr "{guest} : en attente : {why}"
+
+msgid "{guest}: {n} packages updated, a reboot is needed"
+msgstr "{guest} : {n} paquets mis à jour, un redémarrage est nécessaire"
+
+msgid "{host}: PROBLEM after the update of {guests}"
+msgstr "{host} : PROBLÈME après la mise à jour de {guests}"
+
+msgid "{host}: updates done"
+msgstr "{host} : mises à jour faites"
+
+msgid "{n} packages updated"
+msgstr "{n} paquets mis à jour"
+
+msgid "{n} packages updated, but not rebooted: {why}"
+msgstr "{n} paquets mis à jour, mais pas redémarré : {why}"
+
+msgid "{n} packages updated, every service is there, no reboot needed"
+msgstr "{n} paquets mis à jour, tous les services sont là, aucun redémarrage nécessaire"
+
+msgid "{n} packages updated, rebooted, every service is back after {seconds} s"
+msgstr "{n} paquets mis à jour, redémarré, tous les services sont revenus après {seconds} s"
+
+msgid "{n} packages updated; to reboot by hand (REBOOT=never): {why}"
+msgstr "{n} paquets mis à jour ; à redémarrer à la main (REBOOT=never) : {why}"
+
+msgid "{unit} is running"
+msgstr "{unit} est en cours"

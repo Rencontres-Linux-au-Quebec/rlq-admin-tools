@@ -1,0 +1,46 @@
+# Fichier de configuration de pve-nightly-update.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# Configuration file of pve-nightly-update.py (example: every key, commented out = default value).
+# Les fichiers suivants sont LUS DANS CET ORDRE (le dernier l'emporte) ; la ligne de commande est prioritaire sur les fichiers :
+#   1. /etc/default/pve-nightly-update.conf    (fichier du système)
+#   2. ~/.pve-nightly-update.conf               (s'il existe : réglages de l'utilisateur)
+# -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
+# Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
+# Important : WINDOW (heures), GUESTS et EXCLUDE (quels serveurs, dans quel ordre), NOT_BEFORE (après quelle sauvegarde), REBOOT, MAIL_TO (alertes).
+
+# --- Options (ordre alphabétique / alphabetical order) ---
+# --backup-max-age : pas de mise à jour d'un invité sans sauvegarde depuis N heures, par Proxmox ou par odoo-backup.sh (0 : pas de contrôle)
+#BACKUP_MAX_AGE=30
+# --busy-units : services qui doivent être finis dans l'invité avant une mise à jour ou un redémarrage
+#BUSY_UNITS=odoo-backup.service rlq-aide-check.service dailyaidecheck.service apt-daily-upgrade.service
+# Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
+#COLOR=auto
+# --exclude : invités jamais mis à jour, par numéro : 120,430
+#EXCLUDE=
+# --guests : les conteneurs et VM, par numéro, dans l'ordre des mises à jour (104,102,105), ou all (tous les invités en marche, par numéro)
+#GUESTS=all
+# --ignore-ports : ports laissés hors de la comparaison : tcp/9999 udp/16384-32768 (son et vidéo de BigBlueButton)
+#IGNORE_PORTS=udp/16384-32768
+# --ignore-services : services laissés hors de la comparaison (* permis), en plus de ceux qui s'arrêtent d'eux-mêmes
+#IGNORE_SERVICES=
+# en, fr ou auto (suivre LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --mail : courriel à la fin d'un passage : problems (s'il y a un problème), always (toujours) ou never (jamais)
+#MAIL=problems
+# --mail-to : destinataire du courriel (vide : root, transmis par Proxmox à l'adresse de root@pam)
+#MAIL_TO=
+# --min-free : pas de mise à jour si un disque de l'invité a moins d'espace libre, en Mo (/boot : 300 au plus)
+#MIN_FREE=2048
+# --not-before : invités à ne pas mettre à jour avant une heure donnée, après leur propre sauvegarde : 105=04:20 430=04:30
+#NOT_BEFORE=
+# --reboot : needed (quand le système le demande, ou quand des programmes utilisent encore des fichiers remplacés), always (toujours) ou never (jamais)
+#REBOOT=needed
+# --settle : après un redémarrage, secondes laissées aux services pour revenir (60 à 3600)
+#SETTLE=900
+# --ssh-ignore : comptes dont les sessions SSH ne retardent pas un redémarrage (compte d'un robot)
+#SSH_IGNORE=
+# Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
+#THEME=0
+# --verbose : afficher chaque commande lancée, et les noms des services
+#VERBOSE=no
+# --window : heures des mises à jour de nuit, heure locale ; après un changement : relancer pve-nightly-update.py --install-timer
+#WINDOW=03:00-05:00

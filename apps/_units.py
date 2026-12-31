@@ -23,7 +23,7 @@ import re
 import shlex
 import sys
 
-__version__ = "1.0.20261230.105350"
+__version__ = "1.1.20261231.144951"
 
 FOLDER = os.environ.get("NGINX_TOOLS_UNITS_DIR", "/etc/systemd/system")      # the variable: tests only
 VOLATILE = {"Description", "Documentation", "ExecStart", "ExecStartPre", "ExecStop", "OnCalendar", "EnvironmentFile"}
@@ -61,6 +61,7 @@ UNITS = {
                       ("After", "Requires", "WantedBy")),
     "pve-ban-sync": ("pve-ban-sync.py", "--install-timer", ("--yes",), ONESHOT, DELAYED, ()),
     "pve-config-sync": ("pve-config-sync.py", "--install-timer", ("--yes",), ONESHOT, DELAYED, ()),
+    "pve-nightly-update": ("pve-nightly-update.py", "--install-timer", ("--apply", "--scheduled", "--yes"), ONESHOT + ("SuccessExitStatus=1 2",), DELAYED, ()),
     "pve-watch": ("pve-watch.py", "--install-timer", ("--notify",), ONESHOT + ("SuccessExitStatus=1 2",), DELAYED, ()),
     "pve-watch-cert": ("pve-watch.py", "--tailscale-setup", ("--tailscale-renew",), ONESHOT, DELAYED, ()),
     "web-monitor": ("web-monitor.py", "--install-timer", (), NETWORK + ONESHOT + ("TimeoutStartSec=30min", "SuccessExitStatus=1"), DELAYED, ()),

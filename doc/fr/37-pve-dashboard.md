@@ -57,6 +57,7 @@ Sous le tableau, les problèmes sont en colonnes : état, numéro, serveur, puis
 - **Mémoire de l'hôte** : sans le cache de ZFS, affiché à part, car il est rendu au besoin.
 - **Secours pour une VM** : si l'agent invité ne répond pas, ssh avec le compte de `collect-all-advise.sh`. Il faut `SSH_USER` et `VM_HOST_430=ADRESSE` (et `VM_PORT_430` si le port n'est pas 22) dans `/etc/default/collect-all-advise.conf`.
 - **Sauvegardes, certificats, mises à jour** : le dernier passage de `pve-watch.py`, toutes les 15 minutes. C'est lui qui envoie les alertes, pas le tableau de bord.
+- **Mises à jour de nuit** : le dernier passage de [pve-nightly-update.py](42-pve-nightly-update.md) : service qui n'est pas revenu, mise à jour ou redémarrage reporté, passage coupé.
 
 ## Configuration
 
