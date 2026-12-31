@@ -56,6 +56,21 @@ Shared components live in `apps/` (profile detection, report generator, i18n, an
 * PostgreSQL access is read-only through `runuser -u postgres -- psql` (this is why anything touching Odoo's database needs root).
 * Missing software (rule of 2026-12-09, `apps/_requis.py`): at startup every program checks the tools it uses (`curl`, `openssl`, `dig`, `host`, `whois`, `qrencode`, `rsync`, `xz`, `geoiplookup`...). As root in a terminal, ONE question installs them all (`apt-get install -y`; `dnf`, `zypper` or `pacman` for the packages known in `apps/_requis-packages.tsv`); a refusal is remembered 30 days. Without a terminal (cron) or without root: one line with the command, at most once a day. `NGINX_TOOLS_INSTALL=no`: no check. The program always goes on.
 
+### Other distributions (Fedora, RHEL, openSUSE, Arch)
+
+The administration programs start there and find the package manager (`dnf`, `zypper`, `pacman`). What differs:
+
+| Program | Outside Debian and Ubuntu |
+|---|---|
+| `system-hardening.sh` | Check only: `--update` is for Debian 12 and later, Ubuntu 20.04 and later and Proxmox VE 9 |
+| `nginx-hardening.sh` | Packages and owner of the logs of the distribution; ports of Odoo closed in `firewalld` when it is active. Otherwise, the iptables rules do not survive a reboot |
+| `nginx-log-audit.sh` | Manual bans put back at boot by `rlq-bans.service` (nftables) |
+| `sync-crowdsec-blocklist.sh` | Rules put back at boot by the cron (`--install-cron`); `cronie` is installed when missing |
+| `pve-config-sync.py` | Runs on the Proxmox host; the guests can be another distribution |
+
+RHEL, Rocky and AlmaLinux: enable EPEL (`fail2ban`, `lynis`, `glances`...).
+
+
 ## Installation
 
 To set up a new server, or to check one (`rlq.sh --first-setup` for any Linux, with the steps of BigBlueButton, Odoo, Proxmox and YunoHost, from the git clone to the timers), see [New server, or check of a server](40-first-setup.md).

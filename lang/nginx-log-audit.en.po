@@ -203,9 +203,6 @@ msgstr "timeout"
 msgid "    PTR : non vérifiable — délai dépassé (5 s) : le serveur DNS ne répond pas. La décision repose sur les"
 msgstr "    PTR: cannot be verified — timeout exceeded (5 s): the DNS server does not answer. The decision relies on the"
 
-msgid "    PTR : non vérifiable — aucun outil DNS (dig, host, getent) ; installer : apt install bind9-dnsutils"
-msgstr "    PTR: cannot be verified — no DNS tool (dig, host, getent); install: apt install bind9-dnsutils"
-
 msgid "aucun"
 msgstr "none"
 
@@ -4509,3 +4506,9 @@ msgstr "signed in to Odoo with an account on this server"
 
 msgid "adresse d'une personne de l'équipe, connectée à Odoo (liste de pve-ban-sync.py)"
 msgstr "address of a person of the team, signed in to Odoo (list of pve-ban-sync.py)"
+
+msgid "    PTR : non vérifiable : aucun outil DNS (dig, host, getent) ; installer : "
+msgstr "    PTR: cannot be verified: no DNS tool (dig, host, getent); install: "
+
+msgid "Pour la rendre permanente : installer nftables, puis relancer ce bannissement."
+msgstr "To make it permanent: install nftables, then run this ban again."

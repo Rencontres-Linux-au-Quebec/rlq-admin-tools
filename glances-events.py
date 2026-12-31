@@ -43,7 +43,7 @@ import sys
 import threading
 import time
 
-__version__ = "1.3.20261230.132811"
+__version__ = "1.4.20261230.220434"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -124,6 +124,14 @@ def load_module(name):
 
 
 SYSPERF = load_module("_sysperf")
+REQUIS = load_module("_requis")
+
+
+def install_command(package):
+    """Command of this distribution that installs a package (apps/_requis.py), or its name when it is not known."""
+    return (REQUIS.commande(package) if REQUIS else "") or package
+
+
 TR = I18N.tr if I18N else (lambda text: text)
 SCHEMA_CONFIG = {"DAYS": ("days", int), "INTERVAL": ("interval", int), "KEEP_DAYS": ("keep_days", int), "VERBOSE": ("verbose", bool)}
 COLOR = colors_wanted()
@@ -454,7 +462,7 @@ class Recorder:
 def record(args):
     program = shutil.which("glances")
     if not program:
-        eprint("ERROR: glances is not installed: apt-get install glances")
+        eprint("ERROR: glances is not installed: " + install_command("glances"))
         return 2
     os.makedirs(STATE_DIR, mode=0o750, exist_ok=True)
     command = [program, "--stdout-json", "alert", "-t", str(args.interval), "--disable-check-update", "--disable-plugin", "all", "--enable-plugin", PLUGINS]
@@ -767,7 +775,7 @@ def service(remove, config=None):
         print(TR("Service removed: {unit}. The history stays in {folder}").format(unit=UNIT, folder=STATE_DIR))
         return 0
     if not shutil.which("glances"):
-        eprint("ERROR: glances is not installed: apt-get install glances")
+        eprint("ERROR: glances is not installed: " + install_command("glances"))
         return 2
     with open(path, "w", encoding="utf-8") as f:
         f.write(unit_text(config))

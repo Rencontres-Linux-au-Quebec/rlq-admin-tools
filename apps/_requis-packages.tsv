@@ -1,8 +1,38 @@
 # Packages of the other distributions (apps/_requis.py and apps/_requis.sh): Debian package, dnf (Fedora, RHEL), zypper (openSUSE), pacman (Arch).
 # Several packages: separated by spaces. "-": nothing to install from the repositories of the distribution, the program explains what to do.
 # A Debian package that is not here is never guessed: it is only named, and the user installs it.
+acl	acl	acl	acl
+age	age	age	age
+aide	aide	aide	-
+auditd	audit	audit	audit
+bind9-dnsutils	bind-utils	bind-utils	bind
+bind9-host	bind-utils	bind-utils	bind
+bsd-mailx	s-nail	mailx	s-nail
+certbot	certbot	python3-certbot	certbot
+cron	cronie	cronie	cronie
+curl	curl	curl	curl
+dialog	dialog	dialog	dialog
+fail2ban	fail2ban	fail2ban	fail2ban
+geoip-bin	GeoIP GeoIP-GeoLite-data	GeoIP	geoip
+geoip-database	GeoIP-GeoLite-data	GeoIP	geoip-database
+git	git	git	git
+glances	glances	glances	glances
 graphicsmagick	GraphicsMagick	GraphicsMagick	graphicsmagick
 imagemagick	ImageMagick ImageMagick-heic	ImageMagick	imagemagick libheif libjpeg-turbo libwebp
+iproute2	iproute	iproute2	iproute2
+ipset	ipset	ipset	ipset
+iptables	iptables-nft	iptables	iptables
+less	less	less	less
 libheif-plugin-libde265	-	-	libheif
+logrotate	logrotate	logrotate	logrotate
+lynis	lynis	lynis	lynis
+msmtp	msmtp	msmtp	msmtp
+msmtp-mta	msmtp	msmtp-mta	msmtp-mta
+openssl	openssl	openssl	openssl
 pipx	pipx	python3-pipx	python-pipx
 python3	python3	python3	python
+qrencode	qrencode	qrencode	qrencode
+rsync	rsync	rsync	rsync
+wget	wget	wget	wget
+whois	whois	whois	whois
+xz-utils	xz	xz	xz

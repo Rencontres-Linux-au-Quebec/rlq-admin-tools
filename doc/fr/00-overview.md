@@ -170,7 +170,22 @@ Les programmes et les tests viennent du même dépôt : ils sont toujours à la 
 
 ## Prérequis
 
-- Système de type Debian ou Ubuntu avec systemd. BigBlueButton 2.7 sur Ubuntu 20.04 impose Python 3.8 : le code évite les syntaxes plus récentes.
+- Système Linux avec systemd, Debian ou Ubuntu de préférence (autres distributions : tableau plus bas). BigBlueButton 2.7 sur Ubuntu 20.04 impose Python 3.8 : le code évite les syntaxes plus récentes.
 - `python3`, `bash` et `gawk` ou `mawk`. Recommandés : `geoip-bin` et `geoip-database` (pays des adresses), `fail2ban`, `ufw` ou `iptables` avec `ipset`, `curl`.
 - L'accès à PostgreSQL est en lecture seule, via `runuser -u postgres` : c'est pourquoi tout ce qui touche la base d'Odoo exige root.
 - Logiciels manquants (règle du 2026-12-09, `apps/_requis.py`) : au démarrage, chaque programme vérifie les outils dont il se sert (`curl`, `openssl`, `dig`, `host`, `whois`, `qrencode`, `rsync`, `xz`, `geoiplookup`...). En root dans un terminal, UNE question les installe tous (`apt-get install -y` ; `dnf`, `zypper` ou `pacman` pour les paquets connus de `apps/_requis-packages.tsv`) ; un refus est retenu 30 jours. Sans terminal (cron) ou sans root : une ligne avec la commande, au plus une fois par jour. `NGINX_TOOLS_INSTALL=no` : aucune vérification. Le programme continue toujours.
+
+### Autres distributions (Fedora, RHEL, openSUSE, Arch)
+
+Les programmes d'administration y démarrent et trouvent le gestionnaire de paquets (`dnf`, `zypper`, `pacman`). Particularités :
+
+| Programme | Hors Debian et Ubuntu |
+|---|---|
+| `system-hardening.sh` | Vérification seulement : `--update` reste réservé à Debian 12 et plus, Ubuntu 20.04 et plus et Proxmox VE 9 |
+| `nginx-hardening.sh` | Paquets et propriétaire des journaux de la distribution ; ports d'Odoo fermés dans `firewalld` s'il est actif. Sinon, les règles iptables ne survivent pas au redémarrage |
+| `nginx-log-audit.sh` | Bannissements manuels remis au démarrage par `rlq-bans.service` (nftables) |
+| `sync-crowdsec-blocklist.sh` | Règles remises au démarrage par le cron (`--install-cron`) ; `cronie` est installé s'il manque |
+| `pve-config-sync.py` | S'exécute sur l'hôte Proxmox ; les machines peuvent être d'une autre distribution |
+
+RHEL, Rocky et AlmaLinux : activer EPEL (`fail2ban`, `lynis`, `glances`...).
+

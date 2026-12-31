@@ -46,9 +46,6 @@ msgstr "ERREUR : Glances n'a rien donné depuis {n} secondes"
 msgid "ERROR: Glances stopped (code {code}); its log: {path}"
 msgstr "ERREUR : Glances s'est arrêté (code {code}) ; son journal : {path}"
 
-msgid "ERROR: glances is not installed: apt-get install glances"
-msgstr "ERREUR : glances n'est pas installé : apt-get install glances"
-
 msgid "ERROR: history unreadable, root is needed: {path}"
 msgstr "ERREUR : historique illisible, root est nécessaire : {path}"
 
@@ -231,3 +228,6 @@ msgstr "à surveiller"
 
 msgid "minor"
 msgstr "secondaire"
+
+msgid "ERROR: glances is not installed: "
+msgstr "ERREUR : glances n'est pas installé : "

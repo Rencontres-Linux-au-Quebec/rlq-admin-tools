@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.111.20261230.132811"
+__version__ = "2.112.20261230.220434"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -1888,8 +1888,16 @@ def candidate_package(display_name):
     return m.group(1) if m and m.group(1) != "(none)" else None
 
 
+def geoip_command():
+    """Command that installs geoiplookup and its database on this distribution (apps/_requis.py); "" when apt does not know the package."""
+    requis = _load_module("_requis")
+    if requis.gestionnaire() in ("apt-get", None):
+        return "apt-get install -y geoip-bin geoip-database" if candidate_package("geoip-bin") else ""
+    return requis.commande("geoip-bin", "geoip-database")
+
+
 def install_geoip():
-    code, output = run(["apt-get", "install", "-y", "geoip-bin", "geoip-database"], timeout=900)
+    code, output = run((geoip_command() or "apt-get install -y geoip-bin geoip-database").split(), timeout=900)
     print("geoip-bin and geoip-database installed: the country of IP addresses is read locally." if code == 0
           else f"{BAD}geoip-bin installation failed (code {code}) :{END_BAD} {output.strip()[-300:]}")
     return code
@@ -2088,12 +2096,13 @@ def recommendations(c, facts, policies):
         R.append((3, f"HSTS max-age={min(int(x) for x in hsts)} s only",
                   "too short to really protect visitors against a downgrade to HTTP",
                   "move to max-age=31536000 once the configuration is judged stable"))
-    if not shutil.which("geoiplookup") and candidate_package("geoip-bin"):
-        add_action("Install geoip-bin (country of IP addresses read locally, without Internet)", "apt-get install -y geoip-bin geoip-database",
+    geoip = "" if shutil.which("geoiplookup") else geoip_command()
+    if geoip:
+        add_action("Install geoip-bin (country of IP addresses read locally, without Internet)", geoip,
                        install_geoip)
         R.append((2, "geoip-bin missing (recommended, not optional)",
                   "without it, app-log-live.py looks up the country of EVERY address on the Internet (rdap.org): slow, and dependent on an outside service",
-                  "installation offered at the end of the summary (apt-get install -y geoip-bin geoip-database); nginx-hardening.sh --update installs it too"))
+                  f"installation offered at the end of the summary ({geoip}); nginx-hardening.sh --update installs it too"))
     for prio, finding, comment in facts.get("bbb_problemes") or []:           # BigBlueButton section (apps/_bbb.py)
         if "nginx-hardening.sh --update" in comment:
             add_action("Check and reapply the BigBlueButton hardening (then record its state)",

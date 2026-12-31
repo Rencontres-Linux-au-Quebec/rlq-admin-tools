@@ -727,9 +727,6 @@ msgstr "geoip-bin absent (recommandé, pas facultatif)"
 msgid "without it, app-log-live.py looks up the country of EVERY address on the Internet (rdap.org): slow, and dependent on an outside service"
 msgstr "sans lui, app-log-live.py cherche le pays de CHAQUE adresse sur Internet (rdap.org) : lent, et dépendant d'un service extérieur"
 
-msgid "installation offered at the end of the summary (apt-get install -y geoip-bin geoip-database); nginx-hardening.sh --update installs it too"
-msgstr "installation proposée en fin de sommaire (apt-get install -y geoip-bin geoip-database) ; nginx-hardening.sh --update l'installe aussi"
-
 msgid "Check and reapply the BigBlueButton hardening (then record its state)"
 msgstr "Vérifier et réappliquer le durcissement de BigBlueButton (puis enregistrer son état)"
 
@@ -3075,3 +3072,9 @@ msgstr " minutes, dernière sortie "
 
 msgid "WARNING: visits of BigBlueButton not kept: "
 msgstr "ATTENTION : visites de BigBlueButton non conservées : "
+
+msgid "installation offered at the end of the summary ("
+msgstr "installation proposée en fin de sommaire ("
+
+msgid "); nginx-hardening.sh --update installs it too"
+msgstr ") ; nginx-hardening.sh --update l'installe aussi"

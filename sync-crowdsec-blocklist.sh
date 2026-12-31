@@ -83,7 +83,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.50.20261230.183256"
+readonly SCRIPT_VERSION="1.51.20261230.220434"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -390,7 +390,19 @@ progress() {
     if (( cur >= total )); then echo; fi
 }
 
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+else
+    requis_gestionnaire() { command -v apt-get >/dev/null 2>&1 && echo apt-get; return 0; }
+    requis_cron() { return 0; }
+    requis_argv() { return 1; }
+fi
+# autre_systeme: true on Fedora, RHEL, openSUSE and Arch: no iptables-persistent there, the @reboot entry of the cron restores the sets and the rules.
+autre_systeme() { case "$(requis_gestionnaire)" in dnf|zypper|pacman) return 0 ;; *) return 1 ;; esac; }
+
 ufw_installed() {
+    if autre_systeme; then command -v ufw >/dev/null 2>&1; return; fi
     dpkg-query -W -f='${Status}' ufw 2>/dev/null | grep_q "install ok installed"
 }
 
@@ -504,6 +516,10 @@ save_persistent() {
         echo "      ~60 s après le démarrage, devant les chaînes du pare-feu de Proxmox."
         return 0
     fi
+    if autre_systeme; then
+        echo "      Au démarrage : l'entrée @reboot du cron (--install-cron) recrée ipsets et règles ~60 s après le démarrage."
+        return 0
+    fi
     if ! command -v netfilter-persistent >/dev/null 2>&1; then
         echo "      ${C_YELLOW}netfilter-persistent introuvable — état NON sauvegardé pour le redémarrage.${C_RESET}"
         return 0
@@ -578,6 +594,8 @@ ensure_packages() {
     elif proxmox_installed; then
         echo "      Hôte Proxmox : iptables-persistent/ipset-persistent volontairement NON installés (ils sauvegarderaient et"
         echo "      restaureraient aussi les chaînes du pare-feu de Proxmox). Au démarrage : l'entrée @reboot du cron (--install-cron)."
+    elif autre_systeme; then
+        :
     else
         pkg_installed iptables-persistent || missing+=(iptables-persistent)
         pkg_installed ipset-persistent || missing+=(ipset-persistent)
@@ -587,6 +605,14 @@ ensure_packages() {
         return 0
     fi
     echo "      Installation : ${missing[*]}"
+    if autre_systeme && requis_argv "${missing[@]}"; then
+        if ! run "${REQUIS_ARGV[@]}" >/dev/null 2>&1; then
+            echec "échec de l'installation : lancez « ${REQUIS_ARGV[*]} » et lisez l'erreur"
+            exit 1
+        fi
+        echo "      ${C_GREEN}Installé : ${missing[*]}${C_RESET}"
+        return 0
+    fi
     if ! command -v apt-get >/dev/null 2>&1; then
         echo "${C_RED}ERREUR: apt-get introuvable — installez vous-même : ${missing[*]}${C_RESET}" >&2
         exit 1
@@ -970,6 +996,8 @@ if [[ "$DO_STATUS" == "1" ]]; then
         echo "Persistance : via l'entrée @reboot du cron (ufw installé, netfilter-persistent volontairement absent)"
     elif proxmox_installed; then
         echo "Persistance : via l'entrée @reboot du cron (hôte Proxmox, netfilter-persistent volontairement absent)"
+    elif autre_systeme; then
+        echo "Persistance : via l'entrée @reboot du cron (--install-cron)"
     elif command -v netfilter-persistent >/dev/null 2>&1; then
         echo "Persistance : ${C_GREEN}netfilter-persistent présent${C_RESET}"
     else
@@ -1159,6 +1187,7 @@ if [[ "$DO_INSTALL_CRON" == "1" ]]; then
         echo "@reboot root sleep 60 && $REAL_SCRIPT_PATH >>/var/log/sync-crowdsec-blocklist.log 2>&1"
     } > "$CRON_FILE"
     chmod 644 "$CRON_FILE"
+    requis_cron
     echo "Cron installé : $CRON_FILE (toutes les $CRON_HOURS heures + au démarrage ; sortie dans /var/log/sync-crowdsec-blocklist.log)."
     exit 0
 fi

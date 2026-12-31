@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.190.20261230.183256"
+readonly SCRIPT_VERSION="2.191.20261230.220434"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -589,7 +589,7 @@ menu_principal() {    # --menu : dialog si disponible (et un terminal), sinon le
     else
         MENU_UI="texte"
         if ! command -v "$DIALOG_BIN" >/dev/null 2>&1; then
-            echo "${C_YELLOW}[ATTN]${C_RESET} commande dialog absente : menu en mode texte (sudo apt install dialog pour le menu graphique)." >&2
+            echo "${C_YELLOW}[ATTN]${C_RESET} commande dialog absente : menu en mode texte (sudo $(requis_commande dialog) pour le menu graphique)." >&2
         fi
         menu_texte
     fi
@@ -1174,7 +1174,7 @@ SHELL=/bin/sh
 */15 * * * * root \"$script\" --dns-refresh >> /var/log/nginx-tools-dns.log 2>&1"
     if [[ "$(cat "$cron" 2>/dev/null)" == "$contenu" ]]; then pass "$cron à jour."
     elif [[ "$CHECK_ONLY" == "1" ]]; then warn "$cron absent ou différent : --update l'écrira."
-    else printf '%s\n' "$contenu" > "$cron" && chmod 644 "$cron" && pass "$cron écrit (noms DNS et [temporaire] vérifiés toutes les 15 minutes)."; fi
+    else printf '%s\n' "$contenu" > "$cron" && chmod 644 "$cron" && requis_cron && pass "$cron écrit (noms DNS et [temporaire] vérifiés toutes les 15 minutes)."; fi
 }
 
 # dns_etat: state file of the DNS names of the white list: one line per name, "NAME<TAB>ADDRESS ADDRESS..." (written by dns_rafraichir).
@@ -2644,6 +2644,19 @@ if [[ "$DNS_RAFRAICHIR" == "1" ]]; then
 fi
 
 # 2.184: --update leaves its trace (version, date, result, fingerprint of the settings): app-log-live.py shows UPD-NGX until it is run again after a change.
+# nginx_compte: the account of nginx: "user" of nginx.conf, else www-data (Debian), nginx (Fedora, openSUSE), http (Arch).
+# nginx_journal_proprio: owner of its logs: www-data:adm on Debian, nginx:root elsewhere (no group adm for them there).
+nginx_compte() {
+    local u
+    u=$(sed -nE 's/^[[:space:]]*user[[:space:]]+([a-z_-]+).*/\1/p' /etc/nginx/nginx.conf 2>/dev/null | head -1) || u=""
+    if [[ -z "$u" ]]; then for u in www-data nginx http; do getent passwd "$u" >/dev/null 2>&1 && break; done; fi
+    getent passwd "$u" >/dev/null 2>&1 || u=www-data
+    echo "$u"
+}
+nginx_journal_proprio() {
+    case "$(requis_gestionnaire)" in dnf|zypper|pacman) echo "$(nginx_compte):root" ;; *) echo "www-data:adm" ;; esac
+}
+
 update_trace() {   # update_trace start|end [FAILURES]
     [[ -r "$SCRIPT_DIR/apps/_updates.py" ]] && command -v python3 >/dev/null 2>&1 || return 0
     python3 -I "$SCRIPT_DIR/apps/_updates.py" "$1" nginx-hardening "$SCRIPT_VERSION" "${NGINX_TOOLS_UPDATES_DIR:-/var/lib/nginx-tools/updates}" "${NGINX_TOOLS_ETC_DEFAULT:-/etc/default}" "${2:-0}" || true
@@ -2651,6 +2664,15 @@ update_trace() {   # update_trace start|end [FAILURES]
 if [[ "$CHECK_ONLY" != "1" ]]; then update_trace start; fi
 
 # --- 0) Required programs: installed by --update if missing (apt) ---
+# 2.191: Fedora, RHEL, openSUSE and Arch: same Debian package names given here, translated by apps/_requis.sh.
+# paquets_poser PACKAGE...: installs without a question; paquets_commande PACKAGE...: the command, for a message.
+paquets_poser() {
+    case "$(requis_gestionnaire)" in
+        dnf|zypper|pacman) requis_argv "$@" && run "${REQUIS_ARGV[@]}" >/dev/null 2>&1 ;;
+        *) DEBIAN_FRONTEND=noninteractive run apt-get install -y "$@" >/dev/null 2>&1 ;;
+    esac
+}
+paquets_commande() { local c; c="$(requis_commande "$@")"; echo "${c:-apt-get install $*}"; }
 # paquet_installer COMMAND PACKAGE: COMMAND absent => check only: warns; --update: apt-get install, then rechecks.
 paquet_installer() {
     local cmd="$1" paquet="$2"
@@ -2658,12 +2680,12 @@ paquet_installer() {
         pass "$cmd présent (paquet $paquet)."
     elif [[ "$CHECK_ONLY" == "1" ]]; then
         warn "$cmd absent (paquet $paquet) — relancer avec --update pour l'installer."
-    elif ! command -v apt-get >/dev/null 2>&1; then
+    elif [[ -z "$(requis_commande "$paquet")" ]]; then
         warn "$cmd absent et apt-get introuvable — installez le paquet $paquet avec le gestionnaire de paquets de cette distribution."
-    elif DEBIAN_FRONTEND=noninteractive run apt-get install -y "$paquet" >/dev/null 2>&1 && command -v "$cmd" >/dev/null 2>&1; then
+    elif paquets_poser "$paquet" && command -v "$cmd" >/dev/null 2>&1; then
         pass "$cmd installé (paquet $paquet)."
     else
-        fail "installation du paquet $paquet en échec — lancer « apt-get install $paquet » et lire l'erreur."
+        fail "installation du paquet $paquet en échec : lancer « $(paquets_commande "$paquet") » et lire l'erreur."
     fi
 }
 echo "--- 0) Programmes requis (ss, curl, logrotate, fail2ban) ---"
@@ -2798,7 +2820,7 @@ if ! command -v nginx >/dev/null 2>&1; then
 else
     cache_dossiers=$(grep -rhE '^[[:space:]]*proxy_cache_path[[:space:]]+/' /etc/nginx 2>/dev/null | sed -E 's/^[[:space:]]*proxy_cache_path[[:space:]]+([^[:space:];]+).*/\1/' | sort -u) || cache_dossiers=""
     cache_proprio=$(grep -hE '^[[:space:]]*user[[:space:]]+[a-z_-]+' /etc/nginx/nginx.conf 2>/dev/null | head -1 | awk '{gsub(/;/,"",$2); print $2}') || cache_proprio=""
-    cache_proprio="${cache_proprio:-www-data}"
+    cache_proprio="${cache_proprio:-$(nginx_compte)}"
     if [[ -z "$cache_dossiers" ]]; then
         pass "Aucun proxy_cache_path dans la configuration nginx."
     fi
@@ -2846,10 +2868,10 @@ if [[ -x /usr/sbin/sendmail || -x /usr/lib/sendmail ]] || command -v sendmail >/
     pass "sendmail présent (commande sendmail des programmes Bash)."
 elif [[ "$CHECK_ONLY" == "1" ]]; then
     warn "sendmail absent (paquet msmtp-mta) — relancer avec --update pour l'installer."
-elif DEBIAN_FRONTEND=noninteractive run apt-get install -y msmtp-mta >/dev/null 2>&1; then
+elif paquets_poser msmtp-mta; then
     pass "msmtp-mta installé (commande sendmail)."
 else
-    fail "installation du paquet msmtp-mta en échec — lancer « apt-get install msmtp-mta » et lire l'erreur."
+    fail "installation du paquet msmtp-mta en échec : lancer « $(paquets_commande msmtp-mta) » et lire l'erreur."
 fi
 paquet_installer mail bsd-mailx
 # Valeurs : option ou fichier de configuration du setup, sinon fichier commun existant, sinon (avec --update, dans un terminal) on demande.
@@ -3300,17 +3322,18 @@ fi
 echo "--- 2) Journal catch-all (/var/log/nginx/odoo-catchall-444.log) ---"
 if [[ -n "${HARDENING_CONFIG:-}" ]]; then
 CATCHALL_LOG=/var/log/nginx/odoo-catchall-444.log
+CATCHALL_PROPRIO="$(nginx_journal_proprio)"
 if [[ -f "$CATCHALL_LOG" ]]; then
     owner=$(stat -c '%U:%G' "$CATCHALL_LOG" 2>/dev/null) || owner="?"
-    if [[ "$owner" == "www-data:adm" ]]; then
-        pass "$CATCHALL_LOG existe déjà, propriétaire correct (www-data:adm)."
+    if [[ "$owner" == "$CATCHALL_PROPRIO" ]]; then
+        pass "$CATCHALL_LOG existe déjà, propriétaire correct ($CATCHALL_PROPRIO)."
     else
         if [[ "$CHECK_ONLY" == "1" ]]; then
-            warn "$CATCHALL_LOG existe mais son propriétaire est '$owner' (attendu www-data:adm)."
-        elif run chown www-data:adm "$CATCHALL_LOG" 2>/dev/null; then
-            pass "$CATCHALL_LOG : propriétaire corrigé (www-data:adm)."
+            warn "$CATCHALL_LOG existe mais son propriétaire est '$owner' (attendu $CATCHALL_PROPRIO)."
+        elif run chown "$CATCHALL_PROPRIO" "$CATCHALL_LOG" 2>/dev/null; then
+            pass "$CATCHALL_LOG : propriétaire corrigé ($CATCHALL_PROPRIO)."
         else
-            warn "$CATCHALL_LOG : impossible de définir le propriétaire www-data:adm (utilisateur ou groupe absent sur ce système ?) — à corriger manuellement si nécessaire."
+            warn "$CATCHALL_LOG : impossible de définir le propriétaire $CATCHALL_PROPRIO (utilisateur ou groupe absent sur ce système ?) : à corriger manuellement si nécessaire."
         fi
     fi
 elif [[ "$CHECK_ONLY" == "1" ]]; then
@@ -3321,10 +3344,10 @@ else
         fail "$CATCHALL_LOG_DIR n'existe pas — nginx est-il installé ? (le paquet nginx crée normalement ce répertoire). Impossible de créer le journal catch-all tant que ce répertoire n'existe pas."
     else
         run touch "$CATCHALL_LOG"
-        if run chown www-data:adm "$CATCHALL_LOG" 2>/dev/null; then
-            pass "$CATCHALL_LOG créé, propriétaire www-data:adm."
+        if run chown "$CATCHALL_PROPRIO" "$CATCHALL_LOG" 2>/dev/null; then
+            pass "$CATCHALL_LOG créé, propriétaire $CATCHALL_PROPRIO."
         else
-            warn "$CATCHALL_LOG créé mais impossible de définir le propriétaire www-data:adm (utilisateur ou groupe absent sur ce système ?) — à corriger manuellement si nécessaire."
+            warn "$CATCHALL_LOG créé mais impossible de définir le propriétaire $CATCHALL_PROPRIO (utilisateur ou groupe absent sur ce système ?) : à corriger manuellement si nécessaire."
         fi
     fi
 fi
@@ -3363,6 +3386,10 @@ PORT_EXPOSED=0
 NEED_FAIL2BAN_RESTART=0
 # iptables_rendre_persistant: without a persistence package, the rules disappear at reboot - --update installs iptables-persistent and saves.
 iptables_rendre_persistant() {
+    case "$(requis_gestionnaire)" in dnf|zypper|pacman)
+        warn "iptables : règle active, mais en mémoire seulement : elle disparaîtra au redémarrage (iptables-persistent n'existe que sur Debian et Ubuntu)."
+        return 0 ;;
+    esac
     if command -v netfilter-persistent >/dev/null 2>&1; then
         if run netfilter-persistent save >/dev/null 2>&1; then
             for ipt_f in /etc/iptables/rules.v4 /etc/iptables/rules.v6 /etc/iptables/ipsets; do         # fail2ban chains: recreated by it at startup (never restored twice)
@@ -3782,6 +3809,21 @@ if command -v ufw >/dev/null 2>&1 && { [[ "${FIREWALL_TOOL:-iptables}" == "ufw" 
             pass "ufw : règle DENY ajoutée pour le port $port/tcp."
         fi
     done
+elif requis_firewalld; then          # 2.191: Fedora, RHEL, openSUSE. A rich rule, kept by firewalld; lo is accepted before it, so nginx still reaches Odoo.
+    for port in "$ODOO_HTTP_PORT" "$ODOO_GEVENT_PORT"; do
+        regle_fw="rule priority=\"-100\" port port=\"$port\" protocol=\"tcp\" drop"
+        if run firewall-cmd --permanent --query-rich-rule="$regle_fw" >/dev/null 2>&1; then
+            pass "firewalld : règle DROP déjà présente pour le port $port/tcp."
+        elif [[ "$CHECK_ONLY" == "1" && "$EUID" -ne 0 ]]; then
+            sans_root_verif "firewalld : règle DROP du port $port/tcp"
+        elif [[ "$CHECK_ONLY" == "1" ]]; then
+            fail "firewalld : aucune règle DROP pour le port $port/tcp (relancer avec --update pour l'ajouter)."
+        elif run firewall-cmd --permanent --add-rich-rule="$regle_fw" >/dev/null 2>&1 && run firewall-cmd --add-rich-rule="$regle_fw" >/dev/null 2>&1; then
+            pass "firewalld : règle DROP ajoutée pour le port $port/tcp (conservée au redémarrage)."
+        else
+            fail "firewalld : ajout de la règle DROP du port $port/tcp en échec."
+        fi
+    done
 elif command -v iptables >/dev/null 2>&1; then
     for port in "$ODOO_HTTP_PORT" "$ODOO_GEVENT_PORT"; do
         if run iptables -C INPUT -p tcp --dport "$port" ! -s 127.0.0.1 -j DROP 2>/dev/null; then
@@ -3987,6 +4029,10 @@ pare_feu_actif() {
         pass "pare-feu actif (ufw)."
         echo; return 0
     fi
+    if requis_firewalld; then
+        pass "pare-feu actif (firewalld)."
+        echo; return 0
+    fi
     if command -v iptables >/dev/null 2>&1; then
         if ! regles=$(iptables -S INPUT 2>/dev/null); then
             if [[ "$EUID" -ne 0 ]]; then sans_root_verif "pare-feu actif (iptables -S INPUT)"; echo; return 0; fi
@@ -4002,6 +4048,13 @@ pare_feu_actif() {
         echo; return 0
     fi
     banniere_rouge "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES"
+    case "$(requis_gestionnaire)" in dnf|zypper)
+        fail "aucun pare-feu actif : avec une session SSH ouverte, systemctl enable --now firewalld, puis firewall-cmd --permanent --add-service={ssh,http,https} et firewall-cmd --reload."
+        echo; return 0 ;;
+    pacman)
+        fail "aucun pare-feu actif : avec une session SSH ouverte, installer et activer ufw, firewalld ou nftables (SSH, 80 et 443 ouverts)."
+        echo; return 0 ;;
+    esac
     case "${FIREWALL_TOOL:-iptables}" in        # 2.181: only the command for this server
         ufw) fail "aucun pare-feu actif : ce serveur utilise ufw. Avec une session SSH ouverte, autoriser SSH, 80 et 443, puis ufw enable." ;;
         yunohost) fail "aucun pare-feu actif : ce serveur utilise le pare-feu de YunoHost. Lancer nginx-hardening.sh --update." ;;
@@ -4937,7 +4990,7 @@ echo "--- 10) HSTS réellement envoyé par chaque nom servi en HTTPS ---"
 if ! command -v nginx >/dev/null 2>&1; then
     warn "nginx introuvable — étape ignorée."
 elif ! command -v curl >/dev/null 2>&1; then
-    warn "curl introuvable — impossible de tester HSTS réellement (apt install curl)."
+    warn "curl introuvable : impossible de tester HSTS réellement ($(paquets_commande curl))."
 else
     nginx_dump=$(run nginx -T 2>/dev/null) || true
     # Noms declares dans TOUS les fichiers affiches par nginx -T (y compris les snippets inclus), hors commentaires,
@@ -5875,21 +5928,24 @@ if command -v geoiplookup >/dev/null 2>&1; then
         pass "geoip-bin installé et sa base répond : le pays des adresses IP est lu localement (aucune requête Internet)."
     elif [[ "$CHECK_ONLY" == "1" ]]; then
         warn "geoip-bin est installé mais sa base de pays est introuvable (paquet geoip-database absent ?) : le pays est cherché sur Internet. --update installe geoip-database."
-    elif run apt-get install -y geoip-database >/dev/null 2>&1; then
+    elif paquets_poser geoip-database; then
         pass "geoip-database installé : le pays des adresses IP est lu localement."
     else
-        warn "installation de geoip-database en échec : lancer « apt-get install geoip-database » et lire l'erreur."
+        warn "installation de geoip-database en échec : lancer « $(paquets_commande geoip-database) » et lire l'erreur."
     fi
 else
-    geoip_candidat=$(apt-cache policy geoip-bin 2>/dev/null | awk '/Candidate:/ { print $2 }') || geoip_candidat=""
+    case "$(requis_gestionnaire)" in
+        dnf|zypper|pacman) geoip_candidat="$(requis_commande geoip-bin)" ;;
+        *) geoip_candidat=$(apt-cache policy geoip-bin 2>/dev/null | awk '/Candidate:/ { print $2 }') || geoip_candidat="" ;;
+    esac
     if [[ -z "$geoip_candidat" || "$geoip_candidat" == "(none)" ]]; then
         warn "geoip-bin est introuvable dans les dépôts de cette distribution (apt-cache policy) : le pays de chaque adresse est cherché sur Internet (rdap.org)."
     elif [[ "$CHECK_ONLY" == "1" ]]; then
-        warn "geoip-bin absent — RECOMMANDÉ (pas facultatif) : sans lui le pays de chaque adresse est cherché sur Internet. --update l'installe (apt-get install geoip-bin geoip-database)."
-    elif run apt-get install -y geoip-bin geoip-database >/dev/null 2>&1; then
+        warn "geoip-bin absent : RECOMMANDÉ (pas facultatif) : sans lui le pays de chaque adresse est cherché sur Internet. --update l'installe ($(paquets_commande geoip-bin geoip-database))."
+    elif paquets_poser geoip-bin geoip-database; then
         pass "geoip-bin et geoip-database installés : le pays des adresses IP est lu localement (aucune requête Internet)."
     else
-        warn "installation de geoip-bin en échec : lancer « apt-get install geoip-bin geoip-database » et lire l'erreur."
+        warn "installation de geoip-bin en échec : lancer « $(paquets_commande geoip-bin geoip-database) » et lire l'erreur."
     fi
 fi
 echo

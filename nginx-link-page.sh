@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.78.20261230.183256"
+readonly SCRIPT_VERSION="1.79.20261230.220434"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -370,8 +370,8 @@ readonly FICHIERS_GERES="css fonts images js index.html autre.html en fr qr.svg 
 # 1.50: access groups (LINK_n_ACCESS): one password file per group, read by nginx (auth_basic), never in the configuration
 ACCES_DIR="${NGINX_LINK_PAGE_ACCESS_DIR:-/etc/nginx/$SCRIPT_NAME-access}"
 readonly GROUPE_RE='^[a-z0-9][a-z0-9-]{0,31}$' COMPTE_RE='^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$'
-groupe_nginx() {   # groupe_nginx: the group nginx runs with (www-data on Debian, nginx elsewhere), empty when none
-    local g; for g in www-data nginx; do getent group "$g" >/dev/null 2>&1 && { echo "$g"; return 0; }; done; return 0
+groupe_nginx() {   # groupe_nginx: the group nginx runs with (www-data on Debian, nginx on Fedora and openSUSE, http on Arch), empty when none
+    local g; for g in www-data nginx http; do getent group "$g" >/dev/null 2>&1 && { echo "$g"; return 0; }; done; return 0
 }
 comptes_du_groupe() {   # comptes_du_groupe GROUP: the accounts of the group, one per line
     [[ -r "$ACCES_DIR/$1.htpasswd" ]] && cut -d: -f1 "$ACCES_DIR/$1.htpasswd" | grep -v '^$' | sort
@@ -401,7 +401,7 @@ if [[ "$MODE" == password || "$MODE" == password-delete || "$MODE" == password-l
         if ! grep -q "^${ACC_COMPTE}:" "$fichier" 2>/dev/null; then err "$ACC_COMPTE : pas dans le groupe $ACC_GROUPE"; exit 1; fi
         quoi="retiré du groupe"
     else
-        command -v openssl >/dev/null 2>&1 || { err "openssl absent (sudo apt install openssl)"; exit 1; }
+        command -v openssl >/dev/null 2>&1 || { err "openssl absent (sudo $(requis_commande openssl))"; exit 1; }
         if [[ -t 0 ]]; then
             read -r -s -p "Mot de passe de $ACC_COMPTE ($ACC_GROUPE) : " mdp; echo >&2
             mdp="$(appliquer_effacements "$mdp")"             # 1.75: ^H or ^? typed in the password erase (no echo, no readline)
@@ -493,7 +493,10 @@ chemin_odoo() {   # chemin_odoo KEY PATH: a problem when the first part of PATH 
 # --check lists the missing ones. NGINX_LINK_PAGE_APT replaces apt-get (tests). nginx itself is not installed here.
 A_INSTALLER=()
 APT_BIN="${NGINX_LINK_PAGE_APT:-apt-get}"
-peut_installer() { [[ "$MODE" == update && "$(id -u)" -eq 0 ]] && command -v "$APT_BIN" >/dev/null 2>&1; }
+# 1.79: the other distributions (dnf, zypper, pacman) go through apps/_requis.sh
+AUTRE_GESTIONNAIRE=""
+if [[ -z "${NGINX_LINK_PAGE_APT:-}" ]]; then AUTRE_GESTIONNAIRE="$(requis_gestionnaire)"; AUTRE_GESTIONNAIRE="${AUTRE_GESTIONNAIRE#apt-get}"; fi
+peut_installer() { [[ "$MODE" == update && "$(id -u)" -eq 0 ]] && { [[ -n "$AUTRE_GESTIONNAIRE" ]] || command -v "$APT_BIN" >/dev/null 2>&1; }; }
 paquet_manque() {   # paquet_manque COMMAND PACKAGE: PACKAGE added to A_INSTALLER (once) when COMMAND is missing; 1 when it is missing
     command -v "$1" >/dev/null 2>&1 && return 0
     [[ " ${A_INSTALLER[*]} " == *" $2 "* ]] || A_INSTALLER+=("$2")
@@ -502,6 +505,14 @@ paquet_manque() {   # paquet_manque COMMAND PACKAGE: PACKAGE added to A_INSTALLE
 installer_paquets() {   # installer_paquets: apt-get install of A_INSTALLER (apt-get update first only when the first try fails)
     (( ${#A_INSTALLER[@]} )) || return 0
     echo "Installation des paquets : ${A_INSTALLER[*]}"
+    if [[ -n "$AUTRE_GESTIONNAIRE" ]]; then
+        if ! requis_argv "${A_INSTALLER[@]}" || ! "${REQUIS_ARGV[@]}" >/dev/null 2>&1; then
+            err "installation en échec : lancer « sudo $(requis_commande "${A_INSTALLER[@]}") » et lire l'erreur"
+            exit 1
+        fi
+        ok "installé : ${A_INSTALLER[*]}"
+        return 0
+    fi
     if ! DEBIAN_FRONTEND=noninteractive "$APT_BIN" install -y -qq "${A_INSTALLER[@]}" >/dev/null 2>&1; then
         DEBIAN_FRONTEND=noninteractive "$APT_BIN" update -qq >/dev/null 2>&1 || true
         if ! DEBIAN_FRONTEND=noninteractive "$APT_BIN" install -y -qq "${A_INSTALLER[@]}" >/dev/null 2>&1; then
@@ -958,7 +969,7 @@ for i in "${PAGES_N[@]}"; do
     [[ "$qr_v" =~ ^(yes|no)$ ]] || PROBLEMES+=("${pre}QR=$qr_v (yes ou no)")
     if [[ "$qr_v" == yes ]]; then
         if ! command -v qrencode >/dev/null 2>&1 && ! peut_installer; then      # 1.48: --update (root) installs it
-            PROBLEMES+=("${pre}QR=yes : qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)")
+            PROBLEMES+=("${pre}QR=yes : qrencode absent (sudo $(requis_commande qrencode), ou sudo nginx-link-page.sh --update l'installe)")
         fi
         paquet_manque qrencode qrencode || true
         [[ -n "$SITE_BASE_URL_V" ]] || PROBLEMES+=("${pre}QR=yes : adresse publique inconnue : SITE_BASE_URL (ou un seul certificat sur le serveur)")
@@ -1404,7 +1415,7 @@ if (( ODOO_CHECK_A_ECRIRE )); then
     fi
 fi
 for c in git curl nginx; do
-    command -v "$c" >/dev/null 2>&1 || { err "$c absent$([[ "$c" == nginx ]] && echo " (sudo apt install nginx)")"; exit 1; }
+    command -v "$c" >/dev/null 2>&1 || { err "$c absent$([[ "$c" == nginx ]] && echo " : installer nginx avec le gestionnaire de paquets")"; exit 1; }
 done
 
 TMP=$(mktemp -d) || { err "dossier temporaire"; exit 1; }
@@ -2346,6 +2357,7 @@ if nginx_erreur=$(nginx -t 2>&1); then
             echo "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
             echo "5 0 * * * root NGINX_LINK_PAGE_NO_BACKUP=1 $SCRIPT_DIR/$SCRIPT_NAME.sh --update --yes${CONFIG_EXPLICIT:+ -c $CONFIG_EXPLICIT} 2>&1 | logger -t $SCRIPT_NAME"
         } > "$CRON_FICHIER.tmp" && chmod 644 "$CRON_FICHIER.tmp" && mv -f "$CRON_FICHIER.tmp" "$CRON_FICHIER"
+        requis_cron
         ok "liens datés ou événements : pages reconstruites chaque jour à 00:05 ($CRON_FICHIER)"
     elif [[ -f "$CRON_FICHIER" ]]; then
         rm -f "$CRON_FICHIER"

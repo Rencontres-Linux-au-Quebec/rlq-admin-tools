@@ -994,7 +994,7 @@ printf '\\211PNG\\r\\n\\032\\nxxxx' > "$out"; printf '200 12'; exit 0
         self.assertFalse((page / "qr.png").exists())
         self.assertNotIn("qr-link", (page / "index.html").read_text(encoding="utf-8"))
         r = self.lancer("-c", str(self.conf(MINIMAL + "PAGE_1_QR=yes\n")), "--check", env={"PATH": path_without_masked("/usr/bin:/bin"), "NGINX_LINK_PAGE_LETSENCRYPT_DIR": str(self.tmp / "aucun")})
-        self.assertIn("qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)", r.stderr)
+        self.assertIn("qrencode absent (sudo apt-get install qrencode, ou sudo nginx-link-page.sh --update l'installe)", r.stderr)
         self.assertIn("adresse publique inconnue", r.stderr)
 
     def test_148_update_installe_les_paquets(self):
