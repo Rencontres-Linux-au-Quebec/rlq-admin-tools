@@ -6739,6 +6739,26 @@ class AppLogLive215(unittest.TestCase):
         self.assertFalse(self.m.LiveHistory(self.d).record("health", "Alerte santé depuis 10:07:45", "✔ Odoo", every=0, when=when))
         self.assertEqual(os.path.getsize(self.h.path), avant)                     # same line: not written twice
 
+    def test_1335_history_not_translated_twice(self):
+        """1.335 (odoo-dev, 2026-12-31): ".local/état", "raison(1121)" and "serveur :" in the lines received from web-monitor.py."""
+        import io
+        state = os.path.join(self.d, ".local", "state")
+        os.makedirs(state)
+        detail = 'SSL routines::reason(1121), client: 1.2.3.4, server: x.org, host: "x.org"'
+        with open(os.path.join(self.d, "alert-history.tsv"), "w", encoding="utf-8") as f:
+            f.write(f"2099-01-01 03:13\tErreur\t{detail}\tnginx\n")
+        env = dict(os.environ, WEB_MONITOR_STATE_DIR=self.d, NGINX_LOG_AUDIT_STATE_DIR=state, NGINX_TOOLS_CONFIG_CREER="0")
+        r = subprocess.run([__import__("sys").executable, script_path("app-log-live.py"), "--alert-history", "--days", "3", "--lang", "fr"],
+                           capture_output=True, text=True, timeout=120, env=env)
+        screen = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, env):
+            self.m.Output(screen, None, 1, False).write("\n".join(self.m.alert_history_lines(3)) + "\n")
+        for shown in (r.stdout, screen.getvalue()):
+            self.assertIn(detail, shown, r.stderr)
+            self.assertIn(os.path.join(state, "bans.tsv"), shown)
+            self.assertIn("Historique des alertes", shown)
+            self.assertNotIn("\ue001", shown)
+
     def test_sans_droit_d_ecrire(self):
         h = self.m.LiveHistory("/proc/aucun-droit")
         self.assertFalse(h.record("problem", "x"))

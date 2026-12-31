@@ -86,7 +86,7 @@ import time
 import unicodedata
 import urllib.parse
 
-__version__ = "2.112.20261230.220434"
+__version__ = "2.113.20261231.104312"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5249,6 +5249,36 @@ def alert_colour(kind, text_value):
     return ALERT_COLOURS.get(kind, "")
 
 
+def is_ip(text_value):
+    """2.113: True for a complete IPv4 or IPv6 address."""
+    try:
+        ipaddress.ip_address(text_value)
+        return True
+    except ValueError:
+        return False
+
+
+def event_addresses(subject, detail):
+    """2.113: (addresses, subject, detail) of an event of the alert history, for the IP column: the address is taken out of the text when it is
+    the subject (ban, lift, refusal), the first word of the detail (attack) or the list "IP : a, b" at its end (alert). The client of an nginx
+    message and the first word of an access line stay in the text too. No address found: the text is unchanged."""
+    if is_ip(subject):
+        return [subject], "", detail
+    first, _, rest = detail.partition(" ")
+    if is_ip(first):
+        return [first], subject, detail if rest.startswith("- ") else rest
+    m = re.search(r"(?:^| \| )IP : ([0-9A-Fa-f:., ]+)$", detail)
+    if m:
+        listed = [x.strip() for x in m.group(1).split(",") if x.strip()]
+        cut = [listed.pop()] if listed and (len(detail) >= 300 or not is_ip(listed[-1])) else []        # list cut at 300 characters
+        if listed and all(is_ip(x) for x in listed):
+            return listed, subject, detail[:m.start()] + (f" | IP : {cut[0]}..." if cut else "")
+    m = re.search(r"\bclient: ([0-9A-Fa-f:.]+)", detail)
+    if m and is_ip(m.group(1)):
+        return [m.group(1)], subject, detail
+    return [], subject, detail
+
+
 def show_alert_history(days):
     """2.94: --alert-history: alerts of web-monitor.py, bans and lifts (manual and automatic by fail2ban through the gate), automatic
     bans refused by the gate; oldest first, with a count per kind."""
@@ -5258,7 +5288,8 @@ def show_alert_history(days):
               "odoo": "ODOO", "nginx": "NGINX", "postgresql": "POSTGRES", "problem": TR("PROBLEM"), "health": TR("HEALTH")}
     period = TR("the last day") if days == 1 else TR("the last {days} days").format(days=days)      # 2.97: "1 day", not "1 days"
     print(TR("Alert history of {host}: {period} (alerts: {alerts}; bans and lifts: {bans})").format(
-        host=socket.gethostname(), period=period, alerts=os.path.join(STATE_DIR, ALERT_HISTORY_GLOB), bans=os.path.join(CHK_STATE, "bans.tsv")))
+        host=socket.gethostname(), period=period, alerts=literal(os.path.join(STATE_DIR, ALERT_HISTORY_GLOB)),
+        bans=literal(os.path.join(CHK_STATE, "bans.tsv"))))        # 2.113: literal: ".local/state" was shown ".local/état"
     start = now - datetime.timedelta(days=days)         # 2.97: the exact window, so that the number of days shown can be checked
     print("  " + TR("Period: from {start} to {end}").format(start=f"{start:%Y-%m-%d %H:%M}", end=f"{now:%Y-%m-%d %H:%M}"))
     if not events:
@@ -5267,13 +5298,22 @@ def show_alert_history(days):
     counts = collections.Counter(k for _, k, _, _ in events)
     if colors_on():                                     # 2.98: the colours explained (terminal only)
         print("  " + TR("Colours: red = attack, ban, stopped service, health drop; yellow = alert, problem, refusal, nginx message; green = lift"))
-    for when, kind, subject, detail in events:
+    # 2.113: one column for the addresses, so that they can be compared from line to line; other addresses of the same event: one line each
+    rows = [(when, kind, subject, detail, event_addresses(subject, detail)) for when, kind, subject, detail in events]
+    width = max([15] + [len(ip) for row in rows for ip in row[4][0]])
+    tag_width = max(8, max(len(labels.get(kind, kind)) for _, kind, _, _ in events))
+    print("  " + f"{TR('Date, time'):<16}  {TR('Alert type'):<{tag_width}}  {'IP':<{width}}  {TR('What happened')}")
+    for when, kind, subject, detail, (addresses, shown_subject, shown_detail) in rows:
         tag = labels.get(kind, kind)
         code = alert_colour(kind, f"{subject} {detail}")                       # 2.98: coloured by kind (red, yellow, green)
         # 2.100: the detail is shown AS IS (literal): it is a line of a journal or of a tool, already in its own language; the
         # translator changed words inside it ("No such file or directory" -> "No such fichier or directory", "limiting requests" ->
         # "limiting requêtes", "HTTP 5xx errors" -> "HTTP erreurs 5xx"). The subject (title of an alert of this program) is still translated.
-        print(f"  {when}  {color_code(code, f'{tag:<8}') if code else f'{tag:<8}'}  {subject}" + (f"  - {literal(detail)}" if detail else ""))
+        tag = f"{tag:<{tag_width}}"
+        parts = [x for x in (shown_subject, literal(shown_detail) if shown_detail else "") if x]
+        print(f"  {when}  {color_code(code, tag) if code else tag}  {(addresses or [''])[0]:<{width}}  {'  - '.join(parts)}".rstrip())
+        for ip in addresses[1:]:
+            print(" " * (22 + tag_width) + ip)
     print()
     print(TR("Total: {alerts} alert(s), {bans} ban(s) ({auto} automatic by fail2ban), {lifts} lift(s), {refused} automatic ban(s) refused by the gate").format(
         alerts=counts["alert"], bans=counts["ban"], lifts=counts["lift"], refused=counts["refused"],

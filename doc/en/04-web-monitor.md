@@ -24,6 +24,8 @@ web-monitor.py --unban-check                        # re-evaluate manual bans
   `nginx-log-audit.sh --ban-history`); an automatic ban has the reason "fail2ban `<jail>`";
 - the **automatic bans refused** by the gate of `nginx-log-audit.sh` (score under 3, protected address): `gate-refusals.tsv`.
 
+Since 2.113, the IP addresses are aligned in their own column: date, type, IP, event. When an alert is about several addresses, each one has its line.
+
 Since 2026-12-01, the automatic bans no longer wait for the e-mail notifications: every decision is kept in this history.
 
 ## What a pass does
