@@ -4443,6 +4443,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.338.20261231.173741 - Menu key $ toggles --bbb-events
+
+- Title: Menu key $ toggles --bbb-events on and off while the program runs.
+- Reason for the request: the user asked how to switch between the new BigBlueButton view and the standard view from the menu; no key existed.
+- Changes: app-log-live.py: menu entry "$" (--bbb-events), key table (b"$" -> bbbevents), handler "bbbevents" that flips options["bbb_events"] and prints the new state for the following lines. lang/app-log-live.fr.po: one new message.
+- Bugs fixed: none.
+- Safeguards and edge cases: the key was chosen among the keys not yet bound in the keyboard table. Only the lines after the change are affected, as for the other toggles. The toggle has no effect on the saved configuration.
+- Checks performed: see the pull request.
+- Action required: none. Press ? or h to see the menu, then $ to switch.
+
 ### 1.337.20261231.164005 - --bbb-events in the configuration templates
 
 - Title: --bbb-events in the configuration templates.

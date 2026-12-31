@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.337.20261231.164005"
+__version__ = "1.338.20261231.173741"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -9887,7 +9887,7 @@ MENU_KEYS = {b"?": "legend", b"h": "help", b"i": "i", b"m": "m", b"n": "n", b"r"
                 b"S": "S", b"I": "I", b"b": "b", b"a": "accent", b"c": "chime", b"e": "exclude", b"T": "report", b"E": "E", b"w": "watch", b"D": "D", b"l": "highlight", b"M": "modules", b"W": "save", b"L": "recent",
                 b"G": "G", b"Y": "latency", b"P": "print", b"f": "refresh", b"A": "anonymize", b"R": "record", b"N": "step", b"F": "steps_line", b"q": "addons", b"U": "underline", b"x": "lognginx", b"u": "hideua", b"j": "reqlen", b"k": "hostshow", b"X": "errors", b"z": "advise",
              b"J": "logmerge", b"B": "statusheader", b"C": "truncate", b"O": "utc", b"Q": "slow", b"Z": "statusevery", b"K": "banprompt", b"y": "sitemap",
-             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory", b"&": "showroutine"}      # 1.191      # 1.170
+             b"p": "hidebots", b"g": "accountsonly", b"%": "visitors", b"!": "alerthistory", b"#": "showday", b"*": "healthhistory", b"&": "showroutine", b"$": "bbbevents"}      # 1.191      # 1.170
 MENU_KEYS.update({str(n).encode(): f"level{n}" for n in range(1, LEVEL_MAX + 1)})   # 1 to 9: dashboard at the chosen level
 KEYS.update(MENU_KEYS)
 
@@ -11260,6 +11260,7 @@ def follow(cmd, people, resolver, options, output):
                                       ("s", "--suspect", f"only the suspicious requests [{yes_no(options['suspect'])}]"),
                                       ("p", "--hide-bots", TR("hide the lines of the robots, still counted in the reports") + f" [{yes_no(options.get('hide_bots'))}]"),
                                       ("&", "--show-routine", TR("BigBlueButton: show the routine lines (network check, learning dashboard), otherwise only counted") + f" [{yes_no(options.get('show_routine'))}]"),
+                                      ("$", "--bbb-events", TR("BigBlueButton: only the events of the people and of the meetings, one short line each") + f" [{yes_no(options.get('bbb_events'))}]"),
                                       ("g", "--accounts-only", TR("only the lines of the addresses of Odoo accounts (logins seen), still counted") + f" [{yes_no(options.get('accounts_only'))}]"),
                                       ("%", "--visitor-report MIN", TR("visitors since the last report now: addresses, people with pages and requests, robots") + f" [{options.get('visitor_min', 0):g} min]"),
                                       ("X", "--errors-only", TR("only the errors and the suspicious requests, no normal transaction (the last 100 errors are shown)") + f" [{yes_no(options.get('errors_only'))}]"),
@@ -12226,6 +12227,9 @@ def follow(cmd, people, resolver, options, output):
         elif key_value == "showroutine":                                # 1.292 &: routine lines of BigBlueButton hidden or shown
             options["show_routine"] = not options.get("show_routine")
             write_out([f"  --show-routine : {yes_no(options['show_routine'])}" + TR(" (the following lines)")])
+        elif key_value == "bbbevents":                                  # 1.338 $: BigBlueButton events only, or every line
+            options["bbb_events"] = not options.get("bbb_events")
+            write_out([f"  --bbb-events : {yes_no(options['bbb_events'])}" + TR(" (the following lines)")])
         elif key_value == "accountsonly":                               # 1.191 g: only the addresses of Odoo accounts (still counted)
             options["accounts_only"] = not options.get("accounts_only")
             write_out([f"  --accounts-only : {yes_no(options['accounts_only'])}" + TR(" (the following lines)")])
