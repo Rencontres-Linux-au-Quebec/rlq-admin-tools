@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.213.20261230.132811"
+readonly SCRIPT_VERSION="2.214.20261230.183256"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -370,6 +370,16 @@ MENU_ENTREES=(
 )
 declare -F menu_si_demande >/dev/null && menu_si_demande "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
 
+# An option without its value is refused here, with a message (apps/_options.sh).
+if [[ -r "$SCRIPT_DIR/apps/_options.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_options.sh"
+    options_values_check --account-form-posts --app --ban --ban-days --ban-days-hosting --ban-days-isp --ban-days-other --ban-days-vpn --ban-threshold \
+        --ban-until --bloc-env-min --bot-exempt --bot-exempt-days -c --cache-heures --cache-hours --color --config --coordination-ips \
+        --coordination-window --evidence --f2b-repeat-bans --facet-sweep --format --import-bans --investigate --ip --lang --last \
+        --min-score --page-burst --parallel-threshold --reason --script-sweep --shared-evidence --sort --theme --ua-rotation-threshold \
+        --unban --verdict :: "$@"
+fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
         dev|lab|prod) ENV="$1"; shift ;;

@@ -10734,6 +10734,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## odoo-backup.sh
 
+### 1.46.20261230.183256 - An option without its value is refused with a message
+
+- Title: An option without its value is refused with a message.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: the options that need a value are checked before they are read (apps/_options.sh).
+- Bugs fixed: symptom: "odoo-backup.sh --db" without a name shows the version and stops (code 1) without a reason; one can believe that the backup is done. Diagnosis: "shift 2" fails and "set -e" stops the program. Fix: message and code 2.
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py (new): each option of each Bash program, without its value; complete run of run-all.sh (3304 tests, no failure). Not run on a real server.
+- Action required: none.
+
 ### 1.45.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
@@ -11029,6 +11039,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.19.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## odoo-update-module.sh
+
+### 2.30.20261230.183256 - An option without its value is refused with a message
+
+- Title: An option without its value is refused with a message.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: the options that need a value are checked before they are read (apps/_options.sh).
+- Bugs fixed: symptom: an option without its value stops the program (code 1) without a reason. Diagnosis: "shift 2" fails and "set -e" stops the program. Fix: message and code 2.
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py (new): each option of each Bash program, without its value; complete run of run-all.sh (3304 tests, no failure). Not run on a real server.
+- Action required: none.
 
 ### 2.29.20261230.132811 - Option --color and key COLOR
 
@@ -12036,6 +12056,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.190.20261230.183256 - An option without its value is refused with a message
+
+- Title: An option without its value is refused with a message.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: the options that need a value are checked before they are read (apps/_options.sh).
+- Bugs fixed: symptom: an option without its value gives "Commande fautive : shift 2". Diagnosis: "shift 2" fails and the ERR trap speaks. Fix: message and code 2.
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py (new): each option of each Bash program, without its value; complete run of run-all.sh (3304 tests, no failure). Not run on a real server.
+- Action required: none.
 
 ### 2.189.20261230.132811 - Option --color and key COLOR
 
@@ -14049,6 +14079,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-link-page.sh
 
+### 1.78.20261230.183256 - An option without its value is refused with a message
+
+- Title: An option without its value is refused with a message.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: the options that need a value are checked before they are read (apps/_options.sh).
+- Bugs fixed: symptom: "nginx-link-page.sh --lang", -c or --config without a value runs without end and uses a whole processor. Diagnosis: "shift 2" with one argument left removes nothing, and the program has no "set -e". Fix: check before the loop; "shift 2" that fails also stops the program (code 2).
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py (new): each option of each Bash program, without its value; complete run of run-all.sh (3304 tests, no failure). Not run on a real server.
+- Action required: none.
+
 ### 1.77.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
@@ -14955,6 +14995,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.214.20261230.183256 - An option without its value is refused with a message
+
+- Title: An option without its value is refused with a message.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: the options that need a value are checked before they are read (apps/_options.sh).
+- Bugs fixed: symptom: an option without its value gives "ARRÊT INATTENDU DU SCRIPT" and a misleading advice about the report. Diagnosis: "shift 2" fails and the ERR trap speaks. Fix: message and code 2.
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py (new): each option of each Bash program, without its value; complete run of run-all.sh (3304 tests, no failure). Not run on a real server.
+- Action required: none.
 
 ### 2.213.20261230.132811 - Option --color and key COLOR
 
@@ -17167,6 +17217,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.50.20261230.183256 - An option without its value is refused with a message
+
+- Title: An option without its value is refused with a message.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: the options that need a value are checked before they are read (apps/_options.sh).
+- Bugs fixed: symptom: an option without its value gives "Commande fautive : shift 2". Diagnosis: "shift 2" fails and the ERR trap speaks. Fix: message and code 2.
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py (new): each option of each Bash program, without its value; complete run of run-all.sh (3304 tests, no failure). Not run on a real server.
+- Action required: none.
+
 ### 1.49.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
@@ -17979,6 +18039,18 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Bugs fixed: none.
 - Safeguards and edge cases: COLOR=always never writes codes in a file, in cron, in a service, in an e-mail, nor in an output that another program of the repository reads; NO_COLOR wins over COLOR, --color always wins over NO_COLOR; a wrong --color stops the program (code 2), a wrong COLOR is reported and ignored; default unchanged (auto). NGINX_TOOLS_COLOR_OUT gives the device and inode of the output: a program recognizes an output read by its parent. A report kept in memory never gets a code.
 - Checks: test_color.py (new, 10 tests), the same cases for Python and Bash.
+- Action required: none.
+
+## apps/_options.sh
+
+### 1.0.20261230.183256 - New component: an option without its value
+
+- Title: New component: an option without its value.
+- Reason for the request: request of 2026-12-30: "yunohost-check.sh --list" without a file never ended; look for the same problem in the other programs, and correct it.
+- Changes: new function options_values_check, used by nginx-hardening.sh, nginx-link-page.sh, nginx-log-audit.sh, odoo-backup.sh, odoo-update-module.sh and sync-crowdsec-blocklist.sh; new test_options.py.
+- Bugs fixed: see these programs.
+- Safeguards and edge cases: an empty value ("") is still accepted; a value that starts with -- is refused, so "--db --dry-run" no longer takes --dry-run for the name; -c and --theme without a value may be refused before, by their own reader.
+- Checks: test_options.py finds the options in the code: a new option without the check makes it fail.
 - Action required: none.
 
 ## apps/_theme.py
