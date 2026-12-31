@@ -13,7 +13,8 @@
 #
 # The originals are never changed nor deleted (--rename changes their name only). The EXIF data, the ICC color profile and the date of the file are kept.
 # Conversion: ImageMagick (6 or 7), then GraphicsMagick when it fails (very large images), or the order of --engine; with the HEVC
-# decoder of libheif. They are checked at startup (apps/_requis.sh).
+# decoder of libheif. They are checked at startup (apps/_requis.sh), with the package manager of the system: apt-get (Debian, Ubuntu),
+# dnf (Fedora, RHEL), zypper (openSUSE) or pacman (Arch).
 #
 # Configuration (/etc/default/convert-img.conf, then ~/.convert-img.conf if it exists; the last one wins, the command line has priority):
 #   BG_METHOD=auto     --remove-background: ai (rembg), color (plain background) or auto
@@ -34,7 +35,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.9.20261230.201735"
+readonly SCRIPT_VERSION="1.10.20261230.212623"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -255,6 +256,55 @@ show_configuration() {
 # Software
 # ------------------------------------------------------------------------------------------------------------------------
 
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+else
+    requis_verifier() { return 0; }
+    requis_gestionnaire() { return 0; }
+    requis_commande() { return 0; }
+fi
+
+# install_hint PACKAGE NAME: the command that installs a Debian package on this system; package manager not known: the name of the software.
+install_hint() {
+    local command
+    command="$(requis_commande "$1")"
+    if [[ -n "$command" ]]; then echo "sudo $command"; else t "installer $2 avec les outils de la distribution" "install $2 with the tools of the distribution"; fi
+}
+
+# hevc_hint: how to get the HEVC decoder. Fedora and openSUSE do not ship it (patents): it comes from another repository, which the user
+# chooses to add; this program never does it.
+hevc_hint() {
+    case "$(requis_gestionnaire)" in
+        dnf) t "activer le dépôt RPM Fusion Free (https://rpmfusion.org/Configuration), puis : sudo dnf install libheif-freeworld" \
+                "enable the RPM Fusion Free repository (https://rpmfusion.org/Configuration), then: sudo dnf install libheif-freeworld" ;;
+        zypper) t "sudo zypper install libheif-ffmpeg, avec les bibliothèques FFmpeg d'un dépôt qui a HEVC (VideoLAN ou Packman)" \
+                "sudo zypper install libheif-ffmpeg, with the FFmpeg libraries of a repository that has HEVC (VideoLAN or Packman)" ;;
+        *) install_hint libheif-plugin-libde265 "libde265" ;;
+    esac
+}
+
+# policy_file: the limits of ImageMagick on this system (version 7, then 6).
+policy_file() {
+    local file
+    for file in /etc/ImageMagick-7/policy.xml /etc/ImageMagick-6/policy.xml; do
+        if [[ -e "$file" ]]; then echo "$file"; return 0; fi
+    done
+    echo "policy.xml"
+}
+
+# formats_missing: true (0) when ImageMagick 7 is there without the packages that read HEIC, JPEG or WebP (separate on Fedora and on Arch).
+formats_missing() {
+    local formats name
+    case "$(requis_gestionnaire)" in dnf|pacman) ;; *) return 1 ;; esac
+    formats="$(magick -list format 2>/dev/null)"
+    [[ -n "$formats" ]] || return 1
+    for name in HEIC JPEG WEBP; do
+        if ! grep -qE "^ *$name\*? .* r" <<< "$formats"; then return 0; fi
+    done
+    return 1
+}
+
 # hevc_decoder_missing: true (0) when libheif is here without a HEVC decoder. libheif loads it from a folder of plugins (Ubuntu 24.04,
 # Debian 13), or is linked with it (older versions). Library not found: false, the message of the conversion will tell.
 hevc_decoder_missing() {
@@ -284,32 +334,25 @@ choose_engines() {
         fi
     done
     if (( ${#ENGINE_LIST[@]} == 0 )); then
-        if [[ "$ENGINE" == graphicsmagick ]]; then stop "$(t "GraphicsMagick est absent : sudo apt-get install graphicsmagick" "GraphicsMagick is missing: sudo apt-get install graphicsmagick")"; fi
-        stop "$(t "ImageMagick est absent : sudo apt-get install imagemagick" "ImageMagick is missing: sudo apt-get install imagemagick")"
+        if [[ "$ENGINE" == graphicsmagick ]]; then stop "$(t "GraphicsMagick est absent : $(install_hint graphicsmagick GraphicsMagick)" "GraphicsMagick is missing: $(install_hint graphicsmagick GraphicsMagick)")"; fi
+        stop "$(t "ImageMagick est absent : $(install_hint imagemagick ImageMagick)" "ImageMagick is missing: $(install_hint imagemagick ImageMagick)")"
     fi
 }
 
 # check_software: one question installs what is missing (root, terminal); otherwise one line with the command (apps/_requis.sh).
-# "libheif-hevc-decoder" is not a command: it is never found in the PATH, so its package is asked for.
+# "libheif-hevc-decoder" and "imagemagick-formats" are not commands: never found in the PATH, so their package is asked for.
 check_software() {
-    local magick=0 decoder=0
-    if command -v magick >/dev/null 2>&1; then magick=1; fi                   # ImageMagick 7; "convert": ImageMagick 6
-    if hevc_decoder_missing; then decoder=1
-    elif (( ! magick )) && ! command -v convert >/dev/null 2>&1 && apt-cache show libheif-plugin-libde265 >/dev/null 2>&1; then decoder=1      # nothing installed yet
+    local -a needs=()
+    if command -v magick >/dev/null 2>&1; then                                # ImageMagick 7; "convert": ImageMagick 6
+        if formats_missing; then needs+=("imagemagick-formats:imagemagick:formats HEIC, JPEG et WebP|HEIC, JPEG and WebP formats"); fi
+    elif ! command -v convert >/dev/null 2>&1; then
+        needs+=("magick:imagemagick:conversion des images|conversion of the images")
     fi
-    if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
-        # shellcheck source=/dev/null  # library shipped next to the program
-        . "$SCRIPT_DIR/apps/_requis.sh"
-        if (( magick && decoder )); then
-            requis_verifier "$SCRIPT_FILE" "libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures" "gm:graphicsmagick:très grandes images|very large images"
-        elif (( magick )); then
-            requis_verifier "$SCRIPT_FILE" "gm:graphicsmagick:très grandes images|very large images"
-        elif (( decoder )); then
-            requis_verifier "$SCRIPT_FILE" "convert:imagemagick:conversion des images|conversion of the images" "libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures" "gm:graphicsmagick:très grandes images|very large images"
-        else
-            requis_verifier "$SCRIPT_FILE" "convert:imagemagick:conversion des images|conversion of the images" "gm:graphicsmagick:très grandes images|very large images"
-        fi
+    if hevc_decoder_missing || { (( ${#needs[@]} )) && apt-cache show libheif-plugin-libde265 >/dev/null 2>&1; }; then       # or: nothing installed yet
+        needs+=("libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures")
     fi
+    requis_verifier "$SCRIPT_FILE" "gm:graphicsmagick:très grandes images|very large images" \
+        "python3:python3:dates des photos|dates of the pictures" ${needs[@]+"${needs[@]}"}
     if command -v magick >/dev/null 2>&1; then IM="magick"
     elif command -v convert >/dev/null 2>&1; then IM="convert"
     fi
@@ -319,7 +362,7 @@ check_software() {
     local formats
     formats="$("$IM" -list format 2>/dev/null)"
     if ! grep -qE '^ *HEIC\*? .* r' <<< "$formats"; then
-        echo "[ATTN] $(t "cette version d'ImageMagick ne lit pas les fichiers HEIC." "this version of ImageMagick cannot read HEIC files.")" >&2
+        echo "[ATTN] $(t "cette version d'ImageMagick ne lit pas les fichiers HEIC : $(install_hint imagemagick ImageMagick)" "this version of ImageMagick cannot read HEIC files: $(install_hint imagemagick ImageMagick)")" >&2
     fi
     if [[ "$FORMAT" == webp || "$ONLY_TARGET$COMBINE" == *.webp ]] && ! grep -qE '^ *WEBP\*? .* rw' <<< "$formats"; then
         stop "$(t "cette version d'ImageMagick n'écrit pas le format WebP." "this version of ImageMagick cannot write WebP files.")"
@@ -490,9 +533,13 @@ run_engines() {
 
 # engine_failure: the reason of a failure (ENGINE_ERROR), for the user; a word in $RESULTS for the advice of the summary.
 engine_failure() {
-    if [[ "$ENGINE_ERROR" == *"Unsupported codec"* ]]; then
+    # libheif: first text before version 1.18, second one after. "no decode delegate": ImageMagick; GraphicsMagick writes "No", and never reads HEIC.
+    if [[ "$ENGINE_ERROR" == *"Unsupported codec"* || "$ENGINE_ERROR" == *"No decoding plugin installed"* ]]; then
         echo codec >> "$RESULTS"
         t "décodeur HEVC absent" "HEVC decoder missing"
+    elif [[ "$ENGINE_ERROR" == *"no decode delegate"* ]]; then
+        echo delegate >> "$RESULTS"
+        t "format non lu par cette installation d'ImageMagick" "format not read by this installation of ImageMagick"
     elif [[ "$ENGINE_ERROR" =~ (resources\ exhausted|exceeds\ limit|limit\ exceeded|emory\ allocation|nsufficient\ memory|killed\ by\ signal\ 9) ]]; then
         echo too_large >> "$RESULTS"
         t "image trop grande pour la mémoire permise (détail : --verbose)" "image too large for the memory allowed (details: --verbose)"
@@ -556,15 +603,11 @@ find_rembg() {
     [[ -n "$REMBG" ]]
 }
 
-# check_rembg: rembg is not a package of Debian: in a terminal, one question installs it with pipx; otherwise the command is shown.
+# check_rembg: rembg is not a package of the distributions: in a terminal, one question installs it with pipx; otherwise the command is shown.
 check_rembg() {
     local answer=""
     if [[ "$BG_METHOD" == color ]] || find_rembg; then return 0; fi
-    if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
-        # shellcheck source=/dev/null  # library shipped next to the program
-        . "$SCRIPT_DIR/apps/_requis.sh"
-        requis_verifier "$SCRIPT_FILE" "pipx:pipx:installation de rembg (fond des photos)|installation of rembg (background of the photos)"
-    fi
+    requis_verifier "$SCRIPT_FILE" "pipx:pipx:installation de rembg (fond des photos)|installation of rembg (background of the photos)"
     if [[ -t 0 && -t 2 && "${NGINX_TOOLS_INSTALL:-}" != no ]] && (( ! DRY_RUN )) && command -v pipx >/dev/null 2>&1; then
         printf '%s' "$(t "rembg est absent : il trouve le sujet d'une vraie photo. L'installer avec pipx (gros téléchargement) ? [o/N] " \
             "rembg is missing: it finds the subject of a real photo. Install it with pipx (large download)? [y/N] ")" >&2
@@ -1052,15 +1095,18 @@ run() {
     if (( DRY_RUN )); then planned="$(count planned)"; printf '%s, ' "$(t "$planned à traiter" "$planned to do")"; fi
     printf '%s, %s, %s\n' "$(count ok) $done_word" "$(count skipped) $(t "ignorées" "skipped")" "$(count error) $(t "erreurs" "errors")"
     if (( $(count codec) > 0 )); then
-        printf '[ATTN] %s\n' "$(t "le décodeur HEVC de libheif manque : sudo apt-get install libheif-plugin-libde265" \
-            "the HEVC decoder of libheif is missing: sudo apt-get install libheif-plugin-libde265")" >&2
+        printf '[ATTN] %s\n' "$(t "le décodeur HEVC de libheif manque : $(hevc_hint)" "the HEVC decoder of libheif is missing: $(hevc_hint)")" >&2
+    fi
+    if (( $(count delegate) > 0 )); then
+        printf '[ATTN] %s\n' "$(t "il manque des formats à ImageMagick : $(install_hint imagemagick ImageMagick)" \
+            "ImageMagick lacks some formats: $(install_hint imagemagick ImageMagick)")" >&2
     fi
     if (( $(count too_large) > 0 )); then
         if [[ " ${ENGINE_LIST[*]} " == *" gm "* ]]; then
             printf '[ATTN] %s\n' "$(t "image trop grande : essayer --jobs 1 (une seule image à la fois en mémoire)" "image too large: try --jobs 1 (a single image at a time in memory)")" >&2
         else
-            printf '[ATTN] %s\n' "$(t "limites d'ImageMagick (/etc/ImageMagick-6/policy.xml) : sudo apt-get install graphicsmagick, essayé ensuite automatiquement" \
-                "limits of ImageMagick (/etc/ImageMagick-6/policy.xml): sudo apt-get install graphicsmagick, then tried automatically")" >&2
+            printf '[ATTN] %s\n' "$(t "limites d'ImageMagick ($(policy_file)) : $(install_hint graphicsmagick GraphicsMagick) ; il est ensuite essayé automatiquement" \
+                "limits of ImageMagick ($(policy_file)): $(install_hint graphicsmagick GraphicsMagick); it is then tried automatically")" >&2
         fi
     fi
     if (( $(count rembg) > 0 )); then

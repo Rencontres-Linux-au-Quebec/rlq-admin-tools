@@ -67,7 +67,7 @@ convert-img.sh --engine graphicsmagick --jobs 1 ~/Photos       # GraphicsMagick 
 ```
 
 - `auto` (défaut) : ImageMagick, puis GraphicsMagick si le premier échoue. Le programme qui a servi est indiqué quand ce n'est pas le premier.
-- **Très grandes images (200 Mpixels)** : sur Debian et Ubuntu, `/etc/ImageMagick-6/policy.xml` limite la mémoire, le disque et la largeur (16 000 pixels), et ImageMagick refuse l'image. GraphicsMagick ne lit pas ce fichier.
+- **Très grandes images (200 Mpixels)** : `policy.xml` d'ImageMagick (`/etc/ImageMagick-6/` sur Debian et Ubuntu, `/etc/ImageMagick-7/` ailleurs) peut limiter la mémoire, le disque et la largeur (16 000 pixels), et ImageMagick refuse l'image. GraphicsMagick ne lit pas ce fichier.
 - Une image de 200 Mpixels demande plus d'un Go de mémoire, et `--jobs` multiplie ce besoin. En cas d'échec : `--jobs 1`.
 - `--combine` et ses effets fonctionnent avec les deux ; l'ombre peut varier légèrement d'un programme à l'autre. Pour de très grandes photos, donner la taille finale : `--resize 3840x2160`.
 - Seul ImageMagick a `-auto-level`, `-brightness-contrast`, `-splice`, `-transpose` et `-transverse`.
@@ -114,7 +114,20 @@ convert-img.sh --date-name ~/Photos                  # garde IMG_2111.JPG et cr�
 
 ## Logiciels nécessaires
 
-ImageMagick (`imagemagick`), GraphicsMagick (`graphicsmagick`, facultatif, pour les très grandes images) et le décodeur HEVC de libheif (`libheif-plugin-libde265` sur Ubuntu 24.04 et Debian 13, inclus dans libheif sur les versions plus anciennes). Le programme les vérifie au démarrage : en root dans un terminal, il propose de les installer ; sinon, il affiche la commande.
+Le programme reconnaît le gestionnaire de paquets du système : `apt-get`, `dnf`, `zypper` ou `pacman`, dérivés compris (Mint, Rocky, Manjaro...). Il vérifie les logiciels au démarrage : en root dans un terminal, il propose de les installer ; sinon, il affiche la commande.
+
+| | Debian, Ubuntu | Fedora, RHEL | openSUSE | Arch |
+|---|---|---|---|---|
+| ImageMagick | `imagemagick` | `ImageMagick ImageMagick-heic` | `ImageMagick` | `imagemagick libheif libjpeg-turbo libwebp` |
+| GraphicsMagick (facultatif, très grandes images) | `graphicsmagick` | `GraphicsMagick` | `GraphicsMagick` | `graphicsmagick` |
+| Décodeur HEVC (photos d'iPhone) | `libheif-plugin-libde265` | `libheif-freeworld` (RPM Fusion) | `libheif-ffmpeg` (+ FFmpeg, VideoLAN) | `libheif` |
+| pipx (`rembg`) | `pipx` | `pipx` | `python3-pipx` | `python-pipx` |
+
+- **Fedora et openSUSE** ne fournissent pas le décodeur HEVC (brevets). Le programme n'ajoute jamais un dépôt : il indique lequel activer. Sans lui, les photos d'iPhone échouent ; les autres images sont converties.
+- **RHEL, Rocky, AlmaLinux** : ces paquets viennent d'EPEL, à activer d'abord.
+- **Arch** : si l'installation échoue, mettre d'abord le système à jour (`pacman -Syu`).
+- **Systèmes en lecture seule** (Fedora Silverblue) : le programme nomme les logiciels manquants, sans les installer.
+- `python3` lit la date des photos.
 
 ## Configuration
 

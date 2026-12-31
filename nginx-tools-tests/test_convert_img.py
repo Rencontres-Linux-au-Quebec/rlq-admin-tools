@@ -354,6 +354,56 @@ cat > /dev/null; echo "gm $*" """)
             self.assertIn("apt-get install graphicsmagick", self.run_program(code=1))
             self.assertIn("GraphicsMagick is missing", self.run_program("--engine", "gm", code=2))
 
+    def distribution(self, name, manager):
+        """Another Linux: its os-release and its package manager. Returns the environment."""
+        path = os.path.join(self.d, "os-release")
+        self.write(path, f"ID={name}\n".encode())
+        tool = os.path.join(self.d, "bin", manager)
+        self.write(tool, b"#!/bin/sh\nexit 1\n")
+        os.chmod(tool, 0o755)
+        return {"NGINX_TOOLS_OS_RELEASE": path}
+
+    def test_advice_on_every_distribution(self):
+        """The command shown is the one of the system, with its package names."""
+        self.photo("a.heic", b"codec")
+        self.photo("b.heic", b"huge")
+        for name, manager, decoder, graphics in (
+                ("debian", "apt-get", "sudo apt-get install libheif-plugin-libde265", "sudo apt-get install graphicsmagick"),
+                ("fedora", "dnf", "rpmfusion.org/Configuration), then: sudo dnf install libheif-freeworld", "sudo dnf install GraphicsMagick"),
+                ("opensuse-tumbleweed", "zypper", "sudo zypper install libheif-ffmpeg", "sudo zypper install GraphicsMagick"),
+                ("arch", "pacman", "sudo pacman -S --needed libheif", "sudo pacman -S --needed graphicsmagick")):
+            with self.subTest(system=name):
+                system = self.distribution(name, manager)
+                out = self.run_program("--engine", "imagemagick", code=1, **system)
+                self.assertIn(decoder, out)
+                self.assertIn(graphics, out)
+                if name != "debian":
+                    self.assertNotIn("apt-get", out)
+
+    def test_new_messages_of_libheif_and_missing_format(self):
+        fake = os.path.join(self.d, "bin", "magick")
+        for error, expected in (("No decoding plugin installed for this compression format", "HEVC decoder missing"),
+                                ("magick: no decode delegate for this image format `HEIC'", "format not read by this installation of ImageMagick")):
+            with self.subTest(error=error):
+                self.write(fake, b'#!/bin/bash\n[ "$1" = -list ] && exit 0\necho "' + error.replace("`", "\\`").encode() + b'" >&2\nexit 1\n')
+                self.photo("a.heic")
+                self.assertIn(expected, self.run_program(code=1, **self.distribution("fedora", "dnf")))
+        self.assertIn("sudo dnf install ImageMagick ImageMagick-heic", self.run_program(code=1, **self.distribution("fedora", "dnf")))
+
+    def test_formats_asked_for_on_arch_and_fedora(self):
+        """ImageMagick there, but not the packages that read HEIC or WebP: they are asked for at startup."""
+        self.write(os.path.join(self.d, "bin", "magick"), FAKE.replace('echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; ', "").encode())
+        self.photo("a.jpg", JFIF)
+        for name, manager, packages in (("arch", "pacman", "imagemagick libheif libjpeg-turbo libwebp"), ("fedora", "dnf", "ImageMagick ImageMagick-heic")):
+            with self.subTest(system=name):
+                env = dict(self.env, NGINX_TOOLS_REQUIS_DIR=os.path.join(self.d, "state-" + name), **self.distribution(name, manager))
+                for key in ("NGINX_TOOLS_INSTALL", "NGINX_TOOLS_TESTS"):
+                    env.pop(key, None)
+                r = subprocess.run(["bash", script_path("convert-img.sh"), "--format", "png"], capture_output=True, text=True, env=env, cwd=self.photos, timeout=60,
+                                   stdin=subprocess.DEVNULL, check=False)
+                self.assertIn(packages, r.stderr)
+                self.assertNotIn("apt-get", r.stderr)
+
     def test_orientation_reset_after_graphicsmagick(self):
         block = b"MM\0*" + struct.pack(">IHHHIHHI", 8, 1, 0x0112, 3, 1, 6, 0, 0)
         right = block.replace(struct.pack(">HHIH", 0x0112, 3, 1, 6), struct.pack(">HHIH", 0x0112, 3, 1, 1))
