@@ -94,8 +94,8 @@ class PremiereInstallation(unittest.TestCase):
             self.poser(f)
         self.poser("etc/default/nginx-tools-white-list.conf", "198.51.100.7  # Maison\n")
         open(self.env["RLQ_PROFILE_FILE"], "w", encoding="utf-8").close()
-        os.makedirs(self.env["RLQ_BASH_COMPLETION_DIR"])
-        open(os.path.join(self.env["RLQ_BASH_COMPLETION_DIR"], "rlq.sh"), "w", encoding="utf-8").close()
+        for shell in ("bash", "zsh"):
+            shutil.copytree(os.path.join(self.repo, "completions", shell), self.env[f"RLQ_{shell.upper()}_COMPLETION_DIR"])
         for nom in ("system-hardening", "nginx-hardening"):
             subprocess.run(["python3", "-I", os.path.join(self.repo, "apps", "_updates.py"), "end", nom, "1.5.20261229.100000", self.maj, self.env["NGINX_TOOLS_ETC_DEFAULT"]], check=True, env=self.env)
 
@@ -232,13 +232,13 @@ class PremiereInstallation(unittest.TestCase):
                      "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer")
         rc, out = self.terminal([])                                  # no backup job: by hand only, no question
         self.assertEqual(rc, 1, out)
-        self.assertEqual((out.count("1. PATH et alias"), out.count("aucune tâche")), (1, 1), out)
+        self.assertEqual((out.count("2. PATH et alias"), out.count("aucune tâche")), (1, 1), out)
         self.assertNotIn("Bilan :", out)
         self.assertIn("Aucune étape à lancer", out)
         self.assertIn("À faire ensuite, à la main", out)
         os.unlink(os.path.join(self.racine, "etc/systemd/system/pve-ban-sync.timer"))
         rc, out = self.terminal([(FACULTATIF, "")])                  # the only question refused
-        self.assertEqual((rc, out.count("1. PATH et alias")), (1, 1), out)
+        self.assertEqual((rc, out.count("2. PATH et alias")), (1, 1), out)
         self.assertNotIn("Aucune étape à lancer", out)
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
@@ -314,13 +314,77 @@ class PremiereInstallation(unittest.TestCase):
         rc, out = self.sans_terminal("--check")
         self.assertEqual(rc, 0, out)
 
-    def test_fetch_annonce_les_services_a_reecrire(self):
-        self.serveur("etc/pve")
+    def git(self, *commande):
+        return subprocess.run(["git", *commande], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def depot(self):
+        """The repository of the test becomes a git clone; origin.git, beside it, stands for GitHub."""
         shutil.copy(RLQ, os.path.join(self.repo, "rlq.sh"))
-        env = dict(self.env, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org", GIT_CONFIG_GLOBAL="/dev/null")
+        self.env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org", GIT_CONFIG_GLOBAL="/dev/null")
         for commande in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "x"], ["clone", "-q", "--bare", ".", "../origin.git"],
                          ["remote", "add", "origin", os.path.join(self.d, "origin.git")]):
-            subprocess.run(["git", *commande], cwd=self.repo, env=env, check=True, capture_output=True)
+            self.git(*commande)
+
+    def publier(self):
+        """A new version on GitHub only: another completion file for rlq.sh."""
+        other = os.path.join(self.d, "other")
+        self.git("clone", "-q", os.path.join(self.d, "origin.git"), other)
+        with open(os.path.join(other, "completions", "bash", "rlq.sh"), "a", encoding="utf-8") as f:
+            f.write("# new version\n")
+        self.git("-C", other, "commit", "-q", "-a", "-m", "new version")
+        self.git("-C", other, "push", "-q", "origin", "main")
+
+    def test_depot_en_retard_sur_github(self):
+        self.serveur("etc/pve")
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[\?\] +1\. .*n'est pas un dépôt git")
+        self.depot()
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\. Programmes de la suite à jour")
+        self.publier()
+        avant = self.git("rev-parse", "HEAD")
+        out = self.sans_terminal("--check")[1]
+        self.assertRegex(out, r"\[ATTN\] +1\. Programmes de la suite.*\n +ici : \w{7} ; sur GitHub : \w{7}\n +sudo .*/rlq\.sh --fetch\n")
+        self.assertEqual((self.git("rev-parse", "HEAD"), self.git("for-each-ref", "refs/remotes")), (avant, ""), "--check downloads nothing")
+        with open(os.path.join(self.repo, "nginx-hardening.sh"), "a", encoding="utf-8") as f:
+            f.write("# local\n")
+        out = self.sans_terminal("--check")[1]
+        self.assertIn("modifications locales", out)
+        self.assertNotRegex(out, r"sudo .*/rlq\.sh --fetch\n")
+        self.git("commit", "-q", "-a", "-m", "local")                            # a commit of its own, without the one of GitHub: still late
+        self.assertIn("[ATTN]  1.", self.sans_terminal("--check")[1])
+        self.git("pull", "-q", "--rebase", "origin", "main")                     # a commit of its own on top of GitHub: up to date
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\.")
+        os.rename(os.path.join(self.d, "origin.git"), os.path.join(self.d, "gone.git"))
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[\?\] +1\. .*GitHub ne répond pas")
+
+    @unittest.skipUnless(os.geteuid() == 0, "root required")
+    def test_mise_a_jour_puis_reprise(self):
+        """After --fetch, the program starts again: the steps are those of the new version. The installed completion files follow."""
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer",
+                     "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer")
+        self.depot()
+        self.publier()
+        rc, out = self.terminal([(QUESTION, "")])
+        self.assertEqual(out.count("Reprise avec les programmes mis à jour"), 1, out)
+        self.assertRegex(out.split("Reprise")[1], r"\[OK\] +1\. Programmes de la suite à jour")
+        self.assertRegex(out.split("Reprise")[1], r"\[OK\] +3\. Complétion")
+        with open(os.path.join(self.env["RLQ_BASH_COMPLETION_DIR"], "rlq.sh"), encoding="utf-8") as f:
+            self.assertIn("# new version", f.read())
+
+    def test_completion_d_une_autre_version(self):
+        """2026-12-31: --check and --color missing with the Tab key: files installed before these options, said to be [OK]."""
+        self.serveur("etc/pve")
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +3\. Complétion")
+        fichier = os.path.join(self.env["RLQ_ZSH_COMPLETION_DIR"], "_rlq.sh")
+        with open(fichier, "a", encoding="utf-8") as f:
+            f.write("# old\n")
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[ATTN\] +3\. Complétion.*\n.*autre version.*\n +sudo .*--install-completions")
+        os.unlink(fichier)                                                       # a new program: its file is not installed yet
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[ATTN\] +3\. Complétion")
+
+    def test_fetch_annonce_les_services_a_reecrire(self):
+        self.serveur("etc/pve")
+        self.depot()
+        env = self.env
 
         def fetch():
             r = subprocess.run(["bash", RLQ, "--lang", "fr", "--fetch"], env=env, capture_output=True, text=True, timeout=60)

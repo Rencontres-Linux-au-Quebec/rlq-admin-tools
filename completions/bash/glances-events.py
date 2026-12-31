@@ -11,7 +11,7 @@ _rlq_glances_events_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --days --install-service --interval --json --keep-days --lang --menu --record --report-err --theme --uninstall-service --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --days --help --install-service --interval --json --keep-days --lang --menu --record --report-err --theme --uninstall-service --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

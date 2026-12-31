@@ -9,6 +9,7 @@ _arguments -s \
   '--config-merge[rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit]' \
   '--cron-hours[with --install-cron - interval in hours]:N:' \
   '--dry-run[download and analyse the list, change nothing]' \
+  '(-h --help)'{-h,--help}'[show this help and exit]' \
   '--install-cron[automatic synchronisation (cron file)]' \
   '--lang[display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--max-drop[refuse a list smaller by more than PCT % than the last accepted one (default 50; 0 = no check)]:PCT:' \

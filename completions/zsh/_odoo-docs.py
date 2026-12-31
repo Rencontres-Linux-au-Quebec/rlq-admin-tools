@@ -11,6 +11,7 @@ _arguments -s \
   '--db[Odoo database]:NAME:' \
   '--docs-dir[Folder of the documentation sources (default - the doc folder of the repository)]:DIR:' \
   '--dry-run[Validate and show what would be created or updated, writing nothing (no write test)]' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--login[Odoo account owning the API key]:USER:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \

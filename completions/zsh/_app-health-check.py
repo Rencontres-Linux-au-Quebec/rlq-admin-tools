@@ -11,6 +11,7 @@ _arguments -s \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--create-config[Create the configuration file by detecting the values on this server (default - /etc/default/app-health-check.conf)]:file:_files' \
   '--force[With --create-config - replace an existing file (backup copy made)]' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--json[Print the results as JSON on standard output (the readable text goes to standard error)]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \

@@ -16,6 +16,7 @@ _arguments -s \
   '--dry-run[With --create - shows what would be created, without writing anything]' \
   '--event[Event whose threads are created (e.g. JPOL26 - JPOL26-Inscriptions, JPOL26-Sondages); repeatable; EVENTS key; default - JPOL26]:NAME:' \
   '--group[Group that sees the channels and becomes a member (default - base.group_user, the internal users)]:XMLID:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--list[Lists the catalog channels and threads (present or absent), then exits]' \
   '--login[Odoo account that owns the API key]:USER:' \

@@ -7,6 +7,7 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (remplace les fichiers standard)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte]' \
   '--external[mode externe  - joint les applications par leur nom public (avec --targets)]' \
+  '(-h --help)'{-h,--help}'[affiche cette aide]' \
   '--internal[mode interne  - joint les applications sur 127.0.0.1 avec leur nom de domaine (défaut)]' \
   '--lang[langue des messages  - fr ou en (clé LANGUAGE)]:LANG:' \
   '--list[écrit la liste des applications (TSV  - nom, id, domaine, chemin) puis quitte]:file:_files' \

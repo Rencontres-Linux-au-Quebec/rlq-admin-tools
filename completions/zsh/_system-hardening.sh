@@ -5,10 +5,13 @@ _arguments -s \
   '--changelog[journal des modifications de ce programme]' \
   '--check[vérification seulement (par défaut)]' \
   '--clean-ssh-keys[liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, sil faut la retirer (root, dans un terminal)]' \
+  '--collect-account[compte de collecte (collect-all-advise.sh) sur une VM  - clé seulement, sudo sans mot de passe ; avec --collect-key]:NAME:' \
   '--collect-key[fichier de la clé publique de ce compte (une ligne  - ssh-ed25519 AAAA... commentaire)]:file:_files' \
   '--color[couleurs  - auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (défaut  - /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte]' \
+  '--disable-services[avec --update  - arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive]:NAMES:' \
+  '(-h --help)'{-h,--help}'[affiche cette aide et quitte]' \
   '--integrity-refresh[après le contrôle quotidien dAIDE (utilisé par sa minuterie)  - garde le rapport, puis nouvelle référence si des paquets ont été mis à jour]' \
   '--integrity-report[ce qui est nouveau depuis le contrôle précédent dAIDE, et les changements quaucune mise à jour de paquet nexplique]' \
   '--ipv6-accept[ouvre le trafic IPv6 entrant (politique INPUT ACCEPT) et retire les règles de --ipv6-drop]' \

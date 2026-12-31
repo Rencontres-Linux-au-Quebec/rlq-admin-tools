@@ -11,7 +11,7 @@ _rlq_pve_dashboard_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --exclude --guests --interval --json --lang --menu --once --report-err --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --exclude --guests --help --interval --json --lang --menu --once --report-err --theme --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

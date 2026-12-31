@@ -18,7 +18,7 @@
 #   (the copy to the system folders is done by: rlq.sh --install-completions)
 """Genere les fichiers de complétion bash et zsh des programmes du dépôt, à partir de leur aide (--help)."""
 
-__version__ = "1.3.20261223.151234"
+__version__ = "1.4.20261231.105610"
 
 import argparse
 import os
@@ -35,8 +35,10 @@ ZSH_TARGET = "/usr/local/share/zsh/site-functions"
 ENV_KEEP = ("PATH", "HOME")
 FILE_METAVARS = ("FILE", "FICHIER", "PATH", "CHEMIN", "FILES")
 
-# "  -c, --config FILE      description", "  --anonymize    description", "  --sitemap URL"
-OPTION_RE = re.compile(r"^\s{1,8}(?:(-[A-Za-z])(?: [A-Z][A-Z0-9_]*,)?,?\s+)?(--[A-Za-z][\w-]*)(?:(?:=|\s+)(\[?[^\s]+?\]?))?(?=\s{2,}|\s*$)(.*)$")
+# "  -c, --config FILE      description", "  --anonymize    description", "  --lang, --language LANG"
+OPTION_RE = re.compile(r"^\s{1,8}(?:(-[A-Za-z])(?: [A-Z][A-Z0-9_]*,)?,?\s+)?(--[A-Za-z][\w-]*(?:, --[A-Za-z][\w-]*)*)(?=[\s=\[]|$)(.*)$")
+# 1.4: the values after the option: "FILE", "=FILE", "[DAYS]", "GROUP USER", "IP [IP...]", "NAME[,NAME...]", '"HH:MM ..."'. One space is enough before the description.
+VALUE_RE = re.compile(r'^(?:=|\s)?("[^"]*"|\[?[A-Z<][A-Z0-9_.,/<>:\[\]|-]*\]?)(?=\s|$)')
 
 
 def programs():
@@ -72,21 +74,30 @@ def parse_options(text):
             else:
                 last = None
             continue
-        short, long_name, metavar, rest = match.groups()
-        if long_name in ("--help", "-h"):
-            last = None
-            continue
-        if metavar and not re.match(r"^\[?[A-Z<][A-Z0-9_.,/<>:\[\]-]*\]?$", metavar):
-            metavar, rest = "", " " + (metavar or "") + rest
-        entry = found.setdefault(long_name, {"short": "", "arg": "", "desc": ""})
+        short, names, rest = match.groups()
+        metavar = ""
+        while rest and not rest.startswith("  "):            # two spaces: the description begins
+            value = VALUE_RE.match(rest)
+            if not value:
+                break
+            metavar = (metavar + " " + value.group(1)).strip()
+            rest = rest[value.end():]
+        description = propre(rest.strip())
+        names = names.split(", ")
+        entry = found.setdefault(names[0], {"short": "", "arg": "", "desc": ""})
+        for other in names[1:]:                                # "--lang, --language LANG": two names of one option
+            found.setdefault(other, entry)
         if short:
             entry["short"] = short
         if metavar:
-            entry["arg"] = metavar.strip("[]<>")
-        description = propre(rest.strip())
+            entry["arg"] = re.sub(r'[\[\]<>"]', "", metavar)
         if description and not entry["desc"]:
             entry["desc"] = description
         last = entry
+    # 1.4: --help too: the generator has just run it, so every program has it
+    entry = found.setdefault("--help", {"short": "", "arg": "", "desc": "show the help"})
+    if re.search(r"(?<![\w-])-h\b", text):
+        entry["short"] = "-h"
     return found
 
 

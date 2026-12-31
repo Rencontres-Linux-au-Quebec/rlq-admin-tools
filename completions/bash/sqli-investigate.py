@@ -11,7 +11,7 @@ _rlq_sqli_investigate_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--access-log --anonymize --changelog --color --config --config-merge --fail2ban-log --jail --lang --menu --no-lookup --odoo-log --output --report-err --theme --top --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--access-log --anonymize --changelog --color --config --config-merge --fail2ban-log --help --jail --lang --menu --no-lookup --odoo-log --output --report-err --theme --top --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

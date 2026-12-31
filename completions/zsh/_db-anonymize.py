@@ -14,6 +14,7 @@ _arguments -s \
   '--email-domain[Domain of the false addresses (default - example.com, which receives no mail)]:DOMAIN:' \
   '--filestore[safe|all  Files - safe (default) keeps the images of the website and replaces photos of people and uploaded documents; all keeps every file as is]' \
   '--filestore-dir[Folder that contains the filestores (default - found by itself)]:DIR:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--input[Existing archive to anonymize instead of a database - .zip or .tar.xz of odoo-backup.sh or Odoo, .sql, .dump]:file:_files' \
   '--keep-addresses[Keep the streets of the contacts (removed by default; city, postal code and country are always kept)]' \
   '--keep-users[Users kept as they are (name, address, password), separated by commas - your own account, to log in on the other server]:LOGINS:' \

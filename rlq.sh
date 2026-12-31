@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.41.20261230.231413"
+SCRIPT_VERSION="1.42.20261231.105610"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -63,10 +63,11 @@ Options:
                       has it (root for /etc/default; each program keeps a copy in /etc/default/old-cfg before it
                       writes, and writes nothing when it refuses). No file is created for a
                       program that cannot run here (--applicable). --config-merge-all is accepted too.
-  --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
+  --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py), and
+                      the completion files already installed (root)
   --first-setup       a new server, after the git clone, or the check of a server already set up. Any Linux; detects
                       BigBlueButton, Odoo, Proxmox and YunoHost, which have more steps. Shows the state of
-                      each step (configuration, hardening, bans, timers, backups), then runs those that
+                      each step (update from GitHub, configuration, hardening, bans, timers, backups), then runs those that
                       remain, one question for each (root, on a terminal; otherwise the
                       state and the commands only). Exit code 1 when something remains.
   --force             with --fetch: also when the repository holds local changes (they are lost)
@@ -154,6 +155,7 @@ cmd_fetch() {
     if ! { git checkout main && git fetch origin && git reset --hard origin/main; }; then die "git update failed"; fi
     chmod a+rx ./*.py 2>/dev/null
     echo "OK: $REPO_DIR at $(git rev-parse --short HEAD)"
+    completions_refresh
     units_notice
 }
 
@@ -175,6 +177,32 @@ units_notice() {
         echo "  $unit   ($diff)"
         echo "      sudo $REPO_DIR/$command"
     done <<< "$rows"
+}
+
+# completions_installed, completions_stale (1.42): the files of --install-completions are there; one of them is missing or is not the one of the repository.
+completions_installed() { [ -e "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/rlq.sh" ]; }
+
+completions_stale() {
+    local f zsh_dir="${RLQ_ZSH_COMPLETION_DIR:-/usr/local/share/zsh/site-functions}"
+    for f in "$REPO_DIR"/completions/bash/*; do
+        [ ! -f "$f" ] || cmp -s "$f" "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/${f##*/}" || return 0
+    done
+    for f in "$REPO_DIR"/completions/zsh/_*; do
+        [ ! -f "$f" ] || cmp -s "$f" "$zsh_dir/${f##*/}" || return 0
+    done
+    return 1
+}
+
+# completions_refresh (1.42): after --fetch, the installed files follow the programs. Never installed: nothing is written, --first-setup offers it.
+completions_refresh() {
+    completions_installed && completions_stale || return 0
+    if [ "$(id -u)" -eq 0 ]; then
+        (cmd_install_completions) || true
+        tl "Complétion (touche Tab) : ouvrir une nouvelle session pour les nouvelles options." "Completion (Tab key): open a new session for the new options."
+    else
+        tl "[ATTN] Complétion (touche Tab) d'une autre version. À lancer : sudo $REPO_DIR/$SCRIPT_NAME --install-completions" \
+           "[ATTN] Completion (Tab key) of another version. To run: sudo $REPO_DIR/$SCRIPT_NAME --install-completions"
+    fi
 }
 
 # install-completions: the completion files of completions/bash and completions/zsh, copied to the system folders (root only).
@@ -502,7 +530,9 @@ cmd_config_merge_all() {
 # Each step: ID|PLATFORMS|KIND|FRENCH|ENGLISH. PLATFORMS: those of platform_present that need it, separated by commas. KIND: need, or option (asked with
 # "no" as the default answer, never counted as missing). 1.37: linux = every machine, plain = a Linux without any of the four applications. The order matters: the trusted address first, so that no ban reaches the administrator; the ufw
 # hook after the first download of the list it restores. A step already done is skipped, so the option can be run again at any time.
+# 1.42: update first: the other steps are then those of the programs of today.
 FIRST_SETUP_STEPS=(
+    "update|linux|need|Programmes de la suite à jour (GitHub)|Programs of the suite up to date (GitHub)"
     "path|linux|need|PATH et alias pour tous les comptes|PATH and aliases for every account"
     "completions|linux|need|Complétion des commandes (touche Tab)|Completion of the commands (Tab key)"
     "config|linux|need|Fichiers de configuration de /etc/default|Configuration files of /etc/default"
@@ -528,6 +558,7 @@ FIRST_SETUP_STEPS=(
 # first_setup_commands ID: the commands of a step, one per line (program of the repository, then its options). Nothing typed gets here.
 first_setup_commands() {
     case "$1" in
+        update) echo "rlq.sh --fetch" ;;
         path) echo "rlq.sh --install" ;;
         completions) echo "rlq.sh --install-completions" ;;
         config) echo "rlq.sh --config-merge" ;;
@@ -551,18 +582,23 @@ first_setup_commands() {
 # first_setup_state ID: sets FS_STATE and FS_REASON. The machine is read, never the exit code of a program; nothing is changed.
 #   ok       in place                          todo     missing: the commands of the step
 #   again    in place, but to run again        look     in place, but something to read or to do by hand (FS_REASON says what)
-#   root     cannot be read by this account
+#   root     cannot be read by this account     unknown  cannot be checked now (FS_REASON says why): never asked, never counted
 #   na       the program of the step does not support this Linux (FS_REASON says why): never asked, never counted
 first_setup_state() {
     local r="${RLQ_PLATFORM_ROOT:-}" f
     FS_STATE=todo; FS_REASON=""
     case "$1" in
+        update) first_setup_repository ;;
         path)
             if [ -f "$PROFILE_FILE" ]; then
                 FS_STATE=ok
                 if zsh_missing; then FS_STATE=again; FS_REASON="$(t "zsh est installé, mais $ZSHRC_FILE ne lit pas $PROFILE_FILE" "zsh is installed, but $ZSHRC_FILE does not read $PROFILE_FILE")"; fi
             fi ;;
-        completions) [ -e "${RLQ_BASH_COMPLETION_DIR:-/etc/bash_completion.d}/rlq.sh" ] && FS_STATE=ok ;;
+        completions)
+            if completions_installed; then
+                FS_STATE=ok
+                if completions_stale; then FS_STATE=again; FS_REASON="$(t "fichiers installés d'une autre version : des options manquent à la touche Tab" "installed files of another version: options are missing with the Tab key")"; fi
+            fi ;;
         config) [ -f "$r/etc/default/system-hardening.conf" ] && FS_STATE=ok ;;      # --config-merge creates it on every Linux server
         white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null && FS_STATE=ok ;;
         system)
@@ -610,6 +646,33 @@ first_setup_state() {
         ban-sync) first_setup_unit pve-ban-sync.timer ;;
     esac
     return 0
+}
+
+# first_setup_repository (1.42): is the last commit of main on GitHub in this repository? git ls-remote only: nothing is downloaded nor written. GitHub is
+# asked once (FS_REMOTE), the state is read again after --fetch. A repository with commits of its own on top of main is up to date.
+FS_REMOTE=""
+first_setup_repository() {
+    local git=(git -c "safe.directory=$REPO_DIR" -c core.fileMode=false -C "$REPO_DIR") head
+    head="$("${git[@]}" rev-parse HEAD 2>/dev/null)"
+    if [ ! -e "$REPO_DIR/.git" ] || [ -z "$head" ]; then
+        FS_STATE=unknown; FS_REASON="$(t "$REPO_DIR n'est pas un dépôt git lisible" "$REPO_DIR is not a readable git repository")"
+        return 0
+    fi
+    if [ -z "$FS_REMOTE" ]; then
+        FS_REMOTE="$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}" \
+            timeout 20 "${git[@]}" ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)"
+        [ -n "$FS_REMOTE" ] || FS_REMOTE=none
+    fi
+    if [ "$FS_REMOTE" = none ]; then
+        FS_STATE=unknown; FS_REASON="$(t "GitHub ne répond pas (réseau ou droits) : git -C $REPO_DIR ls-remote origin main" "no answer from GitHub (network or rights): git -C $REPO_DIR ls-remote origin main")"
+    elif "${git[@]}" merge-base --is-ancestor "$FS_REMOTE" "$head" 2>/dev/null; then
+        FS_STATE=ok
+    else
+        FS_STATE=again; FS_REASON="$(t "ici : ${head:0:7} ; sur GitHub : ${FS_REMOTE:0:7}" "here: ${head:0:7}; on GitHub: ${FS_REMOTE:0:7}")"
+        if [ -n "$(GIT_OPTIONAL_LOCKS=0 "${git[@]}" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+            FS_STATE=look; FS_REASON+="$(t " ; modifications locales à enregistrer ou à copier avant rlq.sh --fetch (rlq.sh --status les montre)" "; local changes to commit or copy before rlq.sh --fetch (rlq.sh --status shows them)")"
+        fi
+    fi
 }
 
 # hardening_supported (1.37): 0 when system-hardening.sh --update accepts this system (same rule as its SUPPORTED). Without os-release: 0, the program decides.
@@ -781,6 +844,7 @@ first_setup_show() {
     case "$FS_STATE" in
         ok) echo "  ${vert}[OK]${fin}    $2. $label"; return 0 ;;
         na) echo "  [--]    $2. $label $(t "(non offert sur ce système)" "(not available on this system)")"; echo "              $FS_REASON"; return 0 ;;
+        unknown) echo "  [?]     $2. $label : $FS_REASON"; return 0 ;;
         root) echo "  [?]     $2. $label : $(t "root requis pour vérifier" "root required to check")"; return 0 ;;
         todo) echo "  ${rouge}[TODO]${fin}  $2. $label" ;;
         *) echo "  ${jaune}[ATTN]${fin}  $2. $label"; [ -z "$FS_REASON" ] || echo "              $FS_REASON" ;;
@@ -869,6 +933,11 @@ cmd_first_setup() {
                    echo "${rouge}[FAIL]${fin} $(first_setup_label "$entry") : $(t "résultat absent (code $rc, lire les messages ci-dessus)" "result missing (code $rc, read the messages above)")"
                fi ;;
         esac
+        if [ "$id" = update ] && [ "$FS_STATE" = ok ]; then      # 1.42: this process still holds the steps of the old version
+            echo
+            tl "Reprise avec les programmes mis à jour." "Going on with the updated programs."
+            exec bash "$REPO_DIR/$SCRIPT_NAME" --first-setup --lang "$LANGUE" ${couleur_option:+--color "$couleur_option"}
+        fi
     done
     # 1.41: the list again only when a step was run; otherwise it is the one shown above
     if [ "$ran" -gt 0 ]; then
@@ -946,14 +1015,15 @@ command_name=""
 check_only="no"
 force="no"
 langue_option=""
+couleur_option=""
 while [ $# -gt 0 ]; do
     arg="$1"; shift
     case "$arg" in
         --applicable) command_name="applicable" ;;
         --changelog) command_name="changelog" ;;
         --check) check_only="yes" ;;
-        --color) shift ;;                          # read before (apps/_color.sh)
-        --color=*) ;;
+        --color) couleur_option="${1:-}"; shift ;;      # read before (apps/_color.sh); 1.42: kept for --first-setup, which starts again after --fetch
+        --color=*) couleur_option="${arg#--color=}" ;;
         --config-merge|--config-merge-all) command_name="config-merge-all" ;;
         --fetch) command_name="fetch" ;;
         --first-setup) command_name="first-setup" ;;

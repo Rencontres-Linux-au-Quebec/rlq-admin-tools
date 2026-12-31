@@ -32,9 +32,11 @@ _arguments -s \
   '--facet-sweep[combinations of the filters of a listing (/event?tags=(..), /blog/tag/a,b) from one address from which the clue is retained (default - 60)]:N:' \
   '--fail2ban[state of the jails and fail2ban ban history]' \
   '--format[table format for --table - text (default) or csv]' \
+  '(-h --help)'{-h,--help}'[show this help and exit]' \
   '--history-active[analyse the whole active file (not only what is new since the last run)]' \
   '--history-all[analyse the whole history, rotations included]' \
-  '--import-bans[FILE|-         import bans (-  - standard input); preview, then confirmation]' \
+  '--import-bans[import bans (-  - standard input); preview, then confirmation]:file:_files' \
+  '--investigate[full investigation (whole history, block owner, VPN or Tor), then verdict and recommendation; several IPs - summary and the active Odoo accounts during its requests (PostgreSQL database, read-only)]:IP IP...:' \
   '--ip[limit the report to one address]:ADDRESS:' \
   '--lang[display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--last[limit all sections to the last HOURS hours]:HOURS:' \

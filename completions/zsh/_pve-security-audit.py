@@ -14,9 +14,12 @@ _arguments -s \
   '--docker-update[Met à jour les conteneurs Docker Compose des cibles (pull puis up -d) après une sauvegarde de leurs bases de données (PostgreSQL, MariaDB, MySQL), de leurs fichiers compose et des images en place ; re]' \
   '--format[{text,json}  Format de la sortie sur stdout / Output format on stdout]' \
   '--full-upgrade[Mise à jour complète (apt-get full-upgrade, puis autoremove) des conteneurs LXC et VM nommés avec --only VMID, puis redémarrage de chacun depuis lhôte (pct reboot ou qm reboot) et attente de son retou]' \
+  '(-h --help)'{-h,--help}'[Affiche cette aide / Show this help]' \
   '--html-odoo[Écrit aussi le résultat en page HTML dans le conteneur LXC dOdoo (--html-odoo-lxc N), dossier /var/lib/pve-security-audit-report  - menu RLQ > Mise à jour dOdoo, module rlq_update_report (clé HTML_ODO]' \
   '--html-odoo-lxc[Numéro (VMID) du conteneur LXC dOdoo qui reçoit la page ; active --html-odoo (clé HTML_ODOO_LXC) / Number (VMID) of the LXC container of Odoo that receives the page; turns --html-odoo on (key HTML_ODO]:N:' \
   '--html-odoo-password[Crée ou change le mot de passe demandé pour ouvrir les pages HTML (--html-odoo), puis quitte ; terminal requis (clé ODOO_HTML_PASSWORD_FILE) / Set or change the password asked to open the HTML pages (]' \
+  '--lang[Langue des messages  - fr, en ou both (--language  - ancien nom, toujours accepté) / Message language - fr, en or both (--language - former name, still accepted)]:LANG:' \
+  '--language[Langue des messages  - fr, en ou both (--language  - ancien nom, toujours accepté) / Message language - fr, en or both (--language - former name, still accepted)]:LANG:' \
   '--menu[Menu interactif des opérations courantes (dialog si installé ; terminal requis) / Interactive menu of the common operations (dialog if installed; terminal required)]' \
   '--no-apt-refresh[Ne pas exécuter apt-get update (clé APT_REFRESH) / Do not run apt-get update (key APT_REFRESH)]' \
   '--no-email[Ne pas envoyer de courriel / Do not send email]' \

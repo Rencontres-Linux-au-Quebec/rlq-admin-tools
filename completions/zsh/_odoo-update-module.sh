@@ -15,6 +15,7 @@ _arguments -s \
   '--dry-run[show what would be done (service, database, modules, commands), without stopping or writing anything]' \
   '--fix-order[fix the stop order (odoo-wait-low-activity.service unit and the Odoo drop-in), then check it again; asks for confirmation (--yes - no question)]' \
   '--force[carry on despite an Odoo started by hand (it is then ignored, not stopped)]' \
+  '(-h --help)'{-h,--help}'[show this help and quit]' \
   '--i18n-overwrite[replace the translations already loaded in the database with those of the .po files of the modules (Odoo option --i18n-overwrite);]' \
   '--install-service[install the clean-stop systemd service (odoo-wait-low-activity.service) - waits for a quiet site, then stops Odoo, PostgreSQL and nginx, in that order; --dry-run shows the unit without writing it; ask]' \
   '--lang[display language - en or fr (default - LANGUAGE of the configuration file, else LC_ALL / LC_MESSAGES / LANG)]:LANG:' \

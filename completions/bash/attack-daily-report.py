@@ -11,7 +11,7 @@ _rlq_attack_daily_report_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--advise --app --changelog --color --config --config-merge --days --details --disable-daily --disable-hourly --enable-daily --enable-hourly --format --hourly --html-odoo --html-odoo-password --lang --menu --no-advise-run --output --report-err --report-relative --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--advise --app --changelog --color --config --config-merge --days --details --disable-daily --disable-hourly --enable-daily --enable-hourly --format --help --hourly --html-odoo --html-odoo-password --lang --menu --no-advise-run --output --report-err --report-relative --theme --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

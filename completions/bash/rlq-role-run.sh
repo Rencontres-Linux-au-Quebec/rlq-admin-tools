@@ -6,7 +6,7 @@ _rlq_rlq_role_run_sh() {
     case "$prev" in
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--help" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

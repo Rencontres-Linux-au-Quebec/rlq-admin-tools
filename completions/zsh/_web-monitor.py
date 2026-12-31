@@ -16,6 +16,7 @@ _arguments -s \
   '--details[With --list-users - add each accounts traffic (slower to compute)]' \
   '--dry-run[Run the tools and show the decision, without e-mail or changing the log reading positions]' \
   '--group[With --list-users - only the members of this Odoo group (exact name, otherwise part of the name; accents and case ignored)]:NAME:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--hourly[Visitors, page views and requests per hour of the day - average of the past days (--days N, 30 by default) and today; busiest and calmest hours]' \
   '--install-timer[Install and enable the systemd timer]' \
   '--internet[With --suspect-users, --investigate-user, --ban-odoo-user - search the e-mail and the IP addresses on the Internet (StopForumSpam, Gravatar, DuckDuckGo) without asking - they are sent to these service]' \

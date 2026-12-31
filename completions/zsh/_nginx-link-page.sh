@@ -9,8 +9,11 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[read ONLY this file]:file:_files' \
   '--config-merge[check the configuration (refused when there is a problem), rewrite it from the new template keeping its values (copy FILE.bak-...), then exit]' \
   '--create-config[create the configuration from the template (old name - --init, still accepted)]' \
+  '(-h --help)'{-h,--help}'[show this help]' \
   '--lang[message language - fr or en]:LANG:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
+  '--password[add or change the password of USER in the access group GROUP (LINK_n_ACCESS); hidden input, twice, 12 characters at least (root)]:GROUP USER:' \
+  '--password-delete[remove USER from the access group GROUP (root)]:GROUP USER:' \
   '--password-list[access groups and their accounts (never the passwords)]' \
   '--report-err[error report to copy and paste at the end]' \
   '--rollback[put back the pages and the nginx snippet of before the last --update]' \

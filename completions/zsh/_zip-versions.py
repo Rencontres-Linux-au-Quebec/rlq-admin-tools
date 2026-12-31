@@ -6,6 +6,7 @@ _arguments -s \
   '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/zip-versions.conf, then the personal file .zip-versions.conf; options in UPPERCASE - INSTALLED, LANGUAGE, NGINX_DIR)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--installed[Also compare with the installation - programs of DIR (default - /root/scripts), configuration of --nginx-dir]:DIR:' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \

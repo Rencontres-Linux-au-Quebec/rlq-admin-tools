@@ -10,6 +10,7 @@ _arguments -s \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--exclude[Guests never read nor changed, by number - 120,430; key EXCLUDE]:IDS:' \
   '--guests[The containers and VMs, by number (101,105,433) or « all » (default - every running guest); key GUESTS]:IDS:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--history[Show the bans and lifts sent and the refusals of the last DAYS days (default - 30), then exit]:DAYS:' \
   '--install-timer[Install a systemd timer that runs every 15 minutes (report only until APPLY=yes is in the configuration), then exit (root)]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \

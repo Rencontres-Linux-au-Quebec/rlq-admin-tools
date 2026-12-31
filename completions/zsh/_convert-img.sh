@@ -15,6 +15,7 @@ _arguments -s \
   '--force[replace the images that already exist (key FORCE)]' \
   '--format[jpg, png, webp, heic or auto = .heic and RAW to jpg, the others keep their format (current - auto; key FORMAT)]:FORMAT:' \
   '--from[types read in a folder - heic, jpg, png, webp, raw (or a single one - cr3, rw2, cr2, nef, arw, dng...), separated by commas, or all; auto = heic and raw, or every type with --date-name, --max-mb, --re]:TYPES:' \
+  '(-h --help)'{-h,--help}'[show this help and exit]' \
   '--jobs[pictures converted at the same time, 0 = one per processor (current - 0; key JOBS)]:N:' \
   '--lang[language of the messages - fr or en (key LANGUAGE)]:LANG:' \
   '--max-mb[largest weight of each image in MB, e.g. 100 or 0.5 - another image is made, photo.100mb.jpg, with a lower quality, then a smaller size; 0 = no limit (current - 0; key MAX_MB)]:N:' \

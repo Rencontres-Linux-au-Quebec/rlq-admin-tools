@@ -20,7 +20,7 @@ Une étape déjà faite est sautée : la commande peut être relancée après un
 
 ## Un Linux ordinaire
 
-Sans BigBlueButton, Odoo, YunoHost ni Proxmox, seules les étapes communes sont montrées : PATH et alias, complétion, configuration, liste blanche, système et services installés. La liste de CrowdSec et le rapport d'attaques sont facultatifs. Si l'un des quatre logiciels est installé plus tard, relancer la commande : ses étapes s'ajoutent.
+Sans BigBlueButton, Odoo, YunoHost ni Proxmox, seules les étapes communes sont montrées : mise à jour depuis GitHub, PATH et alias, complétion, configuration, liste blanche, système et services installés. La liste de CrowdSec et le rapport d'attaques sont facultatifs. Si l'un des quatre logiciels est installé plus tard, relancer la commande : ses étapes s'ajoutent.
 
 `system-hardening.sh --update` accepte seulement Debian 12 et plus, Ubuntu 20.04 et plus et Proxmox VE 9, et la liste de CrowdSec demande `apt-get`. Ailleurs (Fedora, Arch, etc.), ces deux étapes sont marquées « non offert sur ce système » : elles ne sont ni demandées ni comptées.
 
@@ -38,7 +38,7 @@ Rien n'est demandé, rien n'est modifié. Code de sortie : 0 quand tout est en p
 | `[TODO]` | absent : la commande est écrite dessous |
 | `[ATTN]` | en place, mais à refaire (programme plus récent que le dernier `--update`, réglages ou fichiers de nginx changés depuis, minuterie arrêtée) ou à lire (échec, alerte trouvée) |
 | `[--]` | étape facultative absente, ou non offerte sur ce système : ne compte pas |
-| `[?]` | illisible sans root |
+| `[?]` | illisible sans root, ou invérifiable maintenant (GitHub ne répond pas) : ne compte pas |
 
 Pour `system-hardening.sh` et `nginx-hardening.sh`, la preuve est la trace laissée par leur dernier `--update` (`/var/lib/nginx-tools/updates/`) : la même que les indicateurs MAJ-SYS et MAJ-NGX d'`app-log-live.py`.
 
@@ -48,8 +48,9 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 
 | Étape | Commande (root, dans `/opt/rlq-admin-tools`) | Serveurs | Ce qui reste en place |
 |---|---|---|---|
+| Mise à jour | `rlq.sh --fetch`, si GitHub a une version plus récente ; `--first-setup` reprend ensuite avec les programmes à jour | tous | le dernier commit de `main`. Avec des modifications locales, rien n'est lancé : les enregistrer ou les copier d'abord |
 | PATH et alias | `rlq.sh --install` | tous | `/etc/profile.d/rlq-admin-tools.sh`, et un bloc dans `/etc/zsh/zshrc` si zsh est installé (zsh ne lit pas `/etc/profile.d`) |
-| Complétion | `rlq.sh --install-completions` | tous | `/etc/bash_completion.d/` |
+| Complétion | `rlq.sh --install-completions` | tous | `/etc/bash_completion.d/` et `/usr/local/share/zsh/site-functions/` ; `rlq.sh --fetch` en root les garde à jour (ouvrir une nouvelle session) |
 | Configuration | `rlq.sh --config-merge` | tous | `/etc/default/*.conf` |
 | Liste blanche | à la main, ou demandée par `--first-setup`, qui propose l'adresse de votre session SSH ou, sans SSH ou depuis le réseau local, votre adresse publique (`ifconfig.me`) | tous | `/etc/default/nginx-tools-white-list.conf` |
 | Système | `system-hardening.sh --update` | tous | mises à jour de sécurité, auditd, AIDE, fail2ban, minuterie `system-hardening-notify` |

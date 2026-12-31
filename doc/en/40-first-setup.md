@@ -20,7 +20,7 @@ A step already done is skipped: the command can be run again after an interrupti
 
 ## A plain Linux
 
-Without BigBlueButton, Odoo, YunoHost or Proxmox, only the common steps are shown: PATH and aliases, completion, configuration, white list, system and installed services. The CrowdSec list and the attack report are optional. If one of the four programs is installed later, run the command again: its steps are added.
+Without BigBlueButton, Odoo, YunoHost or Proxmox, only the common steps are shown: update from GitHub, PATH and aliases, completion, configuration, white list, system and installed services. The CrowdSec list and the attack report are optional. If one of the four programs is installed later, run the command again: its steps are added.
 
 `system-hardening.sh --update` only accepts Debian 12 and later, Ubuntu 20.04 and later and Proxmox VE 9, and the CrowdSec list needs `apt-get`. Elsewhere (Fedora, Arch, etc.), these two steps are marked "not available on this system": they are neither asked nor counted.
 
@@ -38,7 +38,7 @@ Nothing is asked, nothing is changed. Exit code: 0 when everything is in place, 
 | `[TODO]` | missing: the command is written below |
 | `[ATTN]` | in place, but to run again (program newer than the last `--update`, settings or nginx files changed since, timer stopped) or to read (failure, alert found) |
 | `[--]` | optional step that is missing, or not available on this system: not counted |
-| `[?]` | cannot be read without root |
+| `[?]` | cannot be read without root, or cannot be checked now (no answer from GitHub): not counted |
 
 For `system-hardening.sh` and `nginx-hardening.sh`, the proof is the trace left by their last `--update` (`/var/lib/nginx-tools/updates/`): the same as the UPD-SYS and UPD-NGX indicators of `app-log-live.py`.
 
@@ -48,8 +48,9 @@ The same commands, to run by hand in this order if you prefer:
 
 | Step | Command (root, in `/opt/rlq-admin-tools`) | Servers | What stays in place |
 |---|---|---|---|
+| Update | `rlq.sh --fetch`, when GitHub has a newer version; `--first-setup` then goes on with the updated programs | all | the last commit of `main`. With local changes, nothing is run: commit or copy them first |
 | PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh`, and a block in `/etc/zsh/zshrc` when zsh is installed (zsh does not read `/etc/profile.d`) |
-| Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` |
+| Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` and `/usr/local/share/zsh/site-functions/`; `rlq.sh --fetch` run by root keeps them up to date (open a new session) |
 | Configuration | `rlq.sh --config-merge` | all | `/etc/default/*.conf` |
 | White list | by hand, or asked by `--first-setup`, which proposes the address of your SSH session or, without SSH or from the local network, your public address (`ifconfig.me`) | all | `/etc/default/nginx-tools-white-list.conf` |
 | System | `system-hardening.sh --update` | all | security updates, auditd, AIDE, fail2ban, timer `system-hardening-notify` |

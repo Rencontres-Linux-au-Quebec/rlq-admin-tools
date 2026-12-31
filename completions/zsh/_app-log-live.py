@@ -38,6 +38,7 @@ _arguments -s \
   '(-f --follow)'{-f,--follow}'[Accepted for journalctl compatibility - the live stream is the default (use --no-follow to stop after the history)]' \
   '(-g --grep)'{-g,--grep}'[Show only the lines whose message matches this regular expression. Case-insensitive unless REGEX has an uppercase letter (as journalctl)]:REGEX:' \
   '--health[Every MIN minutes, IF something is wrong (5xx or Odoo errors, failed e-mails, slow requests, greedy program), show the health and details in the stream (default - 10; 0 = never)]:MIN:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--hide-addons[Hide the INFO lines of the Odoo modules (odoo.addons.*, odoo.models.unlink, odoo.modules.registry), except errors (WARNING, ERROR, traces), e-mails sent and generated files (PDF reports...); q key on ]' \
   '--hide-bots[1.191 - hide the lines of the robots (robots.txt or sitemap requested, robot name or User-Agent); they stay counted; p key to switch; HIDE_BOTS]' \
   '--hide-ip[Do not show the IP address in brackets after the name (default)]' \

@@ -8,6 +8,7 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[This configuration file ONLY (default - /nonexistent-completions/sqli-investigate.conf, then ~/.sqli-investigate.conf)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration, keeping the values already set; the old file is first copied to FILE.bak-YYYYMMDD-HHMMSS (with -c - that file only). Then exit]' \
   '--fail2ban-log[fail2ban log, glob (default - /var/log/fail2ban.log*)]:GLOB:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--jail[fail2ban jail to examine (default - nginx-sqli)]:NAME:' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \

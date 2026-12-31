@@ -11,7 +11,7 @@ _rlq_yunohost_check_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --color --compare --config --config-merge --external --internal --lang --list --menu --report-err --save --targets --theme --timeout --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --compare --config --config-merge --external --help --internal --lang --list --menu --report-err --save --targets --theme --timeout --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

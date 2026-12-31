@@ -7,6 +7,7 @@ _arguments -s \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte]' \
   '--days[période des rapports en jours, de 1 à 366 (défaut 2 ; clé DAYS)]:N:' \
   '--dest[dossier du fichier à envoyer (défaut  - ~/audit/collect-daily-to-send ; clé DEST)]:DIR:' \
+  '(-h --help)'{-h,--help}'[affiche cette aide et quitte]' \
   '--install-timer[installe un minuteur systemd quotidien à TIMER_TIME (root)]' \
   '--keep[nombre de fichiers gardés, de 1 à 366 (défaut 7 ; clé KEEP)]:N:' \
   '--lang[fr|en                 langue des messages et des rapports (clé LANGUAGE)]' \
