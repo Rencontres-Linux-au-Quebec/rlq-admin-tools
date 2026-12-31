@@ -1055,6 +1055,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.69.20261230.224318 - Old packages of a previous Debian release reported apart
+
+- Title: Old packages of a previous Debian release reported apart, removed packages no longer counted.
+- Reason: request of 2026-12-30: how to get a better score on a Proxmox host upgraded from Debian 12 to 13. The report listed 17 "published fixes not offered by APT yet (no action)", all on Debian 12 versions, for which an action is needed.
+- Changes: PKG_QUERY reads the state of each package (REMOVED_STATES); APT_LIST_OBSOLETE, parse_apt_obsolete(), leftover_binaries(), Target.obsolete, Target.leftovers(); installed_sources() groups by source and version; new section "Vulnerabilities of old packages, to remove" with the simulated purge command; criterion score_leftover; field leftover of the findings in --format json. Documentation 24 (fr, en). No new option nor key.
+- Bugs fixed: (1) symptom: vulnerabilities reported for removed packages (libqt5core5a, libgtk2.0-0). Diagnosis: dpkg-query -W also lists the packages in the state config-files. Fix: they are left out. (2) symptom: the old version of a library could be missed when the new one is installed too. Diagnosis: one version only was kept per source package, the first one read. Fix: each installed version is compared. (3) symptom: "no action" for fixes that APT will never offer. Diagnosis: a package that no source provides any more was not told apart. Fix: "apt list ?obsolete".
+- Safeguards and edge cases: nothing is removed by the program; when more than half of the packages are listed as obsolete (APT lists missing), or when APT does not know the pattern, the report is as before; the two criteria share the limit of 15 points; the verdict and the exit code do not change.
+- Checks: class OldPackages in test_pve_security_audit.py (real dpkg-query on a test database, two versions of a source, score, report). Not run on a real Proxmox host.
+- Action required: update the suite on the Proxmox host. The number of packages and the score can change: removed packages are no longer counted, and an old version hidden until now can appear.
+
 ### 1.68.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
