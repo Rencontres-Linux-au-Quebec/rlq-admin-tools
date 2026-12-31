@@ -210,6 +210,7 @@
 #   --ack-note TEXT          With --ack: why it is fine
 #   --alert-history          Alert history of the last --days days (7 by default): attacks, stops of Odoo, nginx, PostgreSQL, problems
 #                            seen live (key !), alerts of web-monitor.py, bans and lifts, refusals of the gate; then exit
+#   --bbb-events             BigBlueButton: only the events of the people and of the meetings (joins, leaves, raised hands, documents), one short line each
 #   --daemon                 Service mode (systemd service app-log-live): no screen nor keyboard, everything written to the daily log and the alert history
 #   --install-service        Install and start the systemd service app-log-live (started with the server), then exit; root
 #   --live                   Live follow on screen (the default); while the service runs, this session only shows
