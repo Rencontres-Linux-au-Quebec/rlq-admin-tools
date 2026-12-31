@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.189.20261230.132811"
+readonly SCRIPT_VERSION="2.190.20261230.183256"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -274,6 +274,14 @@ fi
 [[ -r "$SCRIPT_DIR/apps/_correctifs.sh" ]] && . "$SCRIPT_DIR/apps/_correctifs.sh"
 
 ARGS_INITIAUX=("$@")   # options recues (2.61) : le menu (--menu) relance ce programme avec les memes options
+# An option without its value is refused here, with a message (apps/_options.sh).
+if [[ -r "$SCRIPT_DIR/apps/_options.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_options.sh"
+    options_values_check --app --backup -c --cdn --color --config --cron-threads --disable-uri --enable-uri --lang --log-retention-months --mail-from \
+        --mail-host --mail-port --mail-security --mail-to --mail-user --odoo-conf --odoo-conf-paths --odoo-gevent-port --odoo-http-port \
+        --odoo-service --rename-from --rename-to --theme --timezone --workers :: "$@"
+fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -v|--verbose) VERBOSE=1; shift ;;

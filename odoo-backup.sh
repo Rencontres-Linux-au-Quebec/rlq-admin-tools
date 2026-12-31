@@ -76,7 +76,7 @@ export PATH
 # 1.44: a systemd service (timer) starts without HOME; under "set -u" the first use of $HOME stopped the program or one of its functions.
 if [[ -z "${HOME:-}" ]]; then HOME=$(getent passwd "$EUID" 2>/dev/null | cut -d: -f6) || true; export HOME="${HOME:-/root}"; fi
 
-readonly SCRIPT_VERSION="1.45.20261230.132811"
+readonly SCRIPT_VERSION="1.46.20261230.183256"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -150,6 +150,12 @@ MENU_ENTREES=(
 MENU_FICHIERS_CONFIG=("$CONFIG_DEFAUT" "$CONFIG_PERSO")
 declare -F menu_si_demande >/dev/null && menu_si_demande "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
 
+# An option without its value is refused here, with a message (apps/_options.sh).
+if [[ -r "$SCRIPT_DIR/apps/_options.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_options.sh"
+    options_values_check -c --color --config --db --dest --format --identity --lang --restore --theme --times :: "$@"
+fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -c|--config) CONFIG_FILE="${2:-}"; CONFIG_EXPLICITE=1; shift 2 ;;

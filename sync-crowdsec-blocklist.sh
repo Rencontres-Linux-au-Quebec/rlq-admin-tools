@@ -83,7 +83,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2' ERR
 
-readonly SCRIPT_VERSION="1.49.20261230.132811"
+readonly SCRIPT_VERSION="1.50.20261230.183256"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Changelog dans le sous-repertoire doc/ ; repli sur l'ancien emplacement (a cote du programme) tant que
@@ -210,6 +210,12 @@ MENU_ENTREES=(
 )
 declare -F menu_si_demande >/dev/null && menu_si_demande "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
 
+# An option without its value is refused here, with a message (apps/_options.sh).
+if [[ -r "$SCRIPT_DIR/apps/_options.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_options.sh"
+    options_values_check -c --color --config --cron-hours --lang --max-drop --max-rise --min-ips --source --stale-days --theme --top :: "$@"
+fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run) DO_DRY_RUN=1; shift ;;

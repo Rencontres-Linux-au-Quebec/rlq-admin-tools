@@ -127,7 +127,7 @@ set -euo pipefail
 for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] && break; case ":$PATH:" in *":$_d:"*) ;; *) PATH="$PATH:$_d" ;; esac; done
 export PATH
 
-readonly SCRIPT_VERSION="2.29.20261230.132811"
+readonly SCRIPT_VERSION="2.30.20261230.183256"
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"; readonly SCRIPT_PATH
@@ -245,6 +245,13 @@ MENU_ENTREES=(
 )
 declare -F menu_si_demande >/dev/null && menu_si_demande "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
 
+# An option without its value is refused here, with a message (apps/_options.sh).
+if [[ -r "$SCRIPT_DIR/apps/_options.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_options.sh"
+    options_values_check --addons-dir --busy-visitors -c --color --config --db --lang --module --odoo-conf --service --theme --timeout --user \
+        --visitor-window --wait-sec --zip :: "$@"
+fi
 # shellcheck disable=SC2034  # FORCE_BUSY: kept for compatibility, no effect (see CHANGELOG 1.17)
 while [[ $# -gt 0 ]]; do
     case "$1" in

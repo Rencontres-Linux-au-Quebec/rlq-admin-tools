@@ -29,7 +29,7 @@
 set -u
 LANG_C="${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
-readonly SCRIPT_VERSION="1.77.20261230.132811"
+readonly SCRIPT_VERSION="1.78.20261230.183256"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -307,9 +307,16 @@ if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
 fi
 
 # ---- command line (after the configuration: it wins) ----
+# An option without its value is refused here, with a message (apps/_options.sh).
+if [[ -r "$SCRIPT_DIR/apps/_options.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_options.sh"
+    if (( MSG_EN )); then NGINX_TOOLS_I18N_LANGUE=en options_values_check -c --color --config --lang --theme :: "$@"
+    else NGINX_TOOLS_I18N_LANGUE=fr options_values_check -c --color --config --lang --theme :: "$@"; fi
+fi
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -c|--config|--lang) shift 2 ;;
+        -c|--config|--lang) shift 2 || exit 2 ;;
         --config=*|--lang=*) shift ;;
         --changelog)
             if [[ ! -r "$CHANGELOG_FILE" ]]; then echo "Changelog introuvable : $CHANGELOG_FILE" >&2; exit 1; fi
@@ -332,9 +339,9 @@ while [[ $# -gt 0 ]]; do
         --report-err) shift ;;                      # read before (apps/_rapport.sh, below)
         --menu) shift ;;                            # read before (apps/_menu.sh, below)
         -v|--verbose) VERBOSE=1; shift ;;
-        --color) shift 2 ;;                         # read before (apps/_color.sh)
+        --color) shift 2 || exit 2 ;;                         # read before (apps/_color.sh)
         --color=*) shift ;;
-        --theme) shift 2 ;;                         # read before (apps/_theme.sh)
+        --theme) shift 2 || exit 2 ;;                         # read before (apps/_theme.sh)
         --theme=*) shift ;;
         --password|--password-delete)                       # 1.50: accounts of an access group (LINK_n_ACCESS)
             MODE="${1#--}"; ACC_GROUPE="${2:-}"; ACC_COMPTE="${3:-}"
