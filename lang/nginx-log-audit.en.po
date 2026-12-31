@@ -1839,8 +1839,8 @@ msgstr " in the available history of the site ("
 msgid ") : les requêtes refusées par nginx et"
 msgstr "): requests refused by nginx and"
 
-msgid "celles du capteur catch-all n'y sont pas — voir « Bannissements » ci-dessus, ou : nginx-log-audit.sh --evidence "
-msgstr "those of the catch-all sensor are not there — see « Bans » above, or: nginx-log-audit.sh --evidence "
+msgid "celles du capteur catch-all n'y sont pas - voir « Bannissements » ci-dessus, ou : nginx-log-audit.sh --evidence "
+msgstr "those of the catch-all sensor are not there - see « Bans » above, or: nginx-log-audit.sh --evidence "
 
 msgid " JOURNAL DES BANNISSEMENTS MANUELS ("
 msgstr " JOURNAL OF MANUAL BANS ("
@@ -4512,3 +4512,33 @@ msgstr "    PTR: cannot be verified: no DNS tool (dig, host, getent); install: "
 
 msgid "Pour la rendre permanente : installer nftables, puis relancer ce bannissement."
 msgstr "To make it permanent: install nftables, then run this ban again."
+
+msgid "      Requêtes au capteur catch-all (adresse IP du serveur ou nom inconnu), du "
+msgstr "      Requests to the catch-all sensor (IP address of the server or unknown name), from "
+
+msgid " autres adresses demandées)"
+msgstr " other addresses asked for)"
+
+msgid "      User-Agents au capteur catch-all :"
+msgstr "      User-Agents at the catch-all sensor:"
+
+msgid "      Requêtes au capteur catch-all par heure (les 48 dernières heures actives) :"
+msgstr "      Requests to the catch-all sensor per hour (the last 48 active hours):"
+
+msgid "sondes persistantes : "
+msgstr "persistent probes: "
+
+msgid "Sondes persistantes : "
+msgstr "Persistent probes: "
+
+msgid " requêtes de fichiers sensibles refusées, sur "
+msgstr " refused requests for sensitive files, over "
+
+msgid " heures différentes"
+msgstr " different hours"
+
+msgid ") : elle a visé l'adresse IP du serveur ou un nom inconnu."
+msgstr "): it aimed at the IP address of the server or an unknown name."
+
+msgid " au site ("
+msgstr " to the site ("

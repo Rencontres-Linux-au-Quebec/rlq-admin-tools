@@ -15236,6 +15236,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-log-audit.sh
 
+### 2.216.20261231.091544 - Slow robots counted, and requests to the catch-all sensor shown by --investigate
+
+- Title: Slow robots counted, and requests to the catch-all sensor shown by --investigate.
+- Reason for the request: request of 2026-12-31: `--investigate 200.59.70.206` gave no detail about 43 requests received by odoo18, and the score stayed at 2/7 although this robot had come back for 14 hours on several servers.
+- Changes: new constants PERSIST_REQUESTS (20) and PERSIST_HOURS (6); new functions persistent_probes() and sensor_details(); investigate_and_propose(). A slow robot (at least 20 refused requests for sensitive files, over at least 6 different hours) adds 2 points. With --investigate, the requests to the catch-all sensor are listed: period, addresses asked with method and code, User-Agents, requests per hour for the last 48 active hours. lang/nginx-log-audit.en.po, doc/fr and doc/en/02-nginx-log-audit.md, test_gate_cdn_repeat.py (class SlowRobot).
+- Bugs fixed: symptom: "no request" and no detail for an address that the sensor had seen 43 times. Diagnosis: requests by the IP address of the server go to odoo-catchall-444.log, which --investigate only counted. A robot that repeats one file never reached the 50 different files of the sweep. Fix: this log is shown, and the duration counts.
+- Safeguards and edge cases: only refused requests (not 2xx) for sensitive files count, so an ordinary page, an icon or a wrong name adds nothing. The CDN, white list and Odoo account checks are unchanged and still come first. With the logs of the four servers of 2026-12-31, only this robot reaches the limits, apart from our own probes from 127.0.0.1.
+- Checks performed: test_gate_cdn_repeat (33 tests, 7 new); the real logs of odoo18 and yuno replayed for 200.59.70.206: 4/7 and 3/7, ban recommended; test_nginx_log_audit, test_nginx_log_audit_yunohost, test_ban_gate, test_cdn_investigation, test_fail2ban_porte, test_unban_check_cache, test_unban_check_lot, test_scan_coordination, test_i18n, test_docs, test_conventions and test_config_commune pass; bash -n, ShellCheck and ruff without a finding. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: rlq.sh --fetch on each server, odoo-dev first. An automatic ban of such a robot becomes possible; to see it first: nginx-log-audit.sh --investigate 200.59.70.206.
+
 ### 2.215.20261230.220434 - Manual bans kept at boot on Fedora, RHEL, openSUSE and Arch
 
 - Title: Manual bans kept at boot on Fedora, RHEL, openSUSE and Arch.
