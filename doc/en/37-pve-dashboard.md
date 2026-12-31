@@ -23,6 +23,7 @@ Where the data comes from:
 - **Memory of the host**: without the ZFS cache, shown apart, because it is given back when needed.
 - **When the guest agent of a VM does not answer**: ssh with the account of `collect-all-advise.sh` (`SSH_USER`, `VM_HOST_430=ADDRESS`, and `VM_PORT_430` when the port is not 22, in `/etc/default/collect-all-advise.conf`).
 - **Backups, certificates, updates**: the last run of `pve-watch.py`, every 15 minutes. It sends the alerts; the dashboard does not.
+- **Nightly updates**: the last run of `pve-nightly-update.py`: a service that did not come back, an update or a reboot put off, a run that was cut.
 
 A server whose data is more than 3 minutes old is marked **NO NEWS**, never OK. "no service": the service `app-log-live` never wrote in this server, only the figures of Proxmox are known. A narrow terminal loses the columns on the right.
 

@@ -57,7 +57,7 @@ class Units(unittest.TestCase):
                 mock.patch("subprocess.run", return_value=done), mock.patch("builtins.print"):
             load("_host_units", "host-perf-audit.py").install_health_timer()
             load("_monitor_units", "web-monitor.py").install_timer(6)
-            for name in ("pve-watch", "pve-ban-sync", "pve-config-sync"):
+            for name in ("pve-watch", "pve-ban-sync", "pve-config-sync", "pve-nightly-update"):
                 self.assertEqual(load("_" + name.replace("-", "_") + "_units", name + ".py").install_timer(), 0)
             watch = load("_cert_units", "pve-watch.py")
             watch.PVE.install_timer(watch.CERT_UNIT, "x", f"python3 {program}pve-watch.py --tailscale-renew", "*-*-* 04:20:00", "pve-watch.py")

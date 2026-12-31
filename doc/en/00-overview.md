@@ -25,6 +25,7 @@
 | `pve-ban-sync.py` | python | on a Proxmox host: the addresses banned on one server are banned on the others too, with their expiry (report only by default) | yes |
 | `pve-config-sync.py` | python | on a Proxmox host: the common files of /etc/default installed in every container and VM where they are missing, merged where they exist | yes |
 | `pve-dashboard.py` | python | on a Proxmox host: live dashboard of the host and of every container and VM, refreshed every minute (read-only) | yes |
+| `pve-nightly-update.py` | python | on a Proxmox host: updates the containers and VMs at night, one after the other, and checks that every service is back (report only without `--apply`) | yes |
 | `glances-events.py` | python | on a Proxmox host (or any Linux server): keeps the events of Glances on disk (disk waits, memory, processor...) and reports them | yes |
 | `pve-watch.py` | python | on a Proxmox host: overview of the host and every guest, problems worst first, alerts when something is new, metrics for Grafana | yes |
 | `pve-security-audit.py` | python | on a Proxmox host: security and update audit of the host, the running containers and the running VMs, with a verdict per machine (update recommended or systems up to date) | yes |

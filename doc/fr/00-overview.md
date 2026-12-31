@@ -50,6 +50,7 @@
 | [pve-ban-sync.py](36-pve-ban-sync.md) | bannissements partagés entre les invités Proxmox (rapport seulement par défaut) | root |
 | [pve-config-sync.py](22-pve-config-sync.md) | fichiers communs de `/etc/default` vers les invités Proxmox | root |
 | [pve-dashboard.py](37-pve-dashboard.md) | tableau de bord en direct de l'hôte Proxmox et de ses invités | root |
+| [pve-nightly-update.py](42-pve-nightly-update.md) | mises à jour de nuit des conteneurs et VM, l'un après l'autre, avec contrôle des services avant et après | root |
 | [glances-events.py](38-glances-events.md) | historique des événements de Glances (attente des disques, mémoire...), gardé sur disque | root |
 | [pve-watch.py](23-pve-watch.md) | vue d'ensemble d'un Proxmox et de ses invités | root |
 | [pve-security-audit.py](24-pve-security-audit.md) | audit de sécurité et de mises à jour de l'hôte Proxmox, des conteneurs et des VM en marche, avec un verdict par machine | root |
