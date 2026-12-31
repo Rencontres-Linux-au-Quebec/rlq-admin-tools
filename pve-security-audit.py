@@ -84,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.68.20261230.132811"
+__version__ = "1.69.20261230.224318"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -288,7 +288,12 @@ def mask_command(units):
     return ("rc=0; for u in %s; do systemctl mask \"$u\" >/dev/null 2>&1 || rc=$?; "
             "systemctl reset-failed \"$u\" >/dev/null 2>&1; done; echo MASK_RC=$rc" % names)
 PKG_QUERY = ("LC_ALL=C dpkg-query -W -f='${Package}\\t${Version}\\t${source:Package}\\t"
-             "${source:Version}\\n' 2>/dev/null")
+             "${source:Version}\\t${db:Status-Status}\\n' 2>/dev/null")
+# 1.69: a removed package whose configuration files are still there ("rc" of dpkg -l) is listed by dpkg-query too, with its
+# old version: nothing of it can run, so it is not an installed package.
+REMOVED_STATES = ("config-files", "not-installed")
+# 1.69: installed packages that no APT source provides any more (left by an upgrade of the distribution, or installed by hand).
+APT_LIST_OBSOLETE = "LC_ALL=C apt list '?obsolete' 2>/dev/null"
 APT_UPDATE = "LC_ALL=C apt-get -q update >/dev/null 2>&1; echo APT_UPDATE_RC=$?"
 APT_SIMULATE = "LC_ALL=C apt-get -s -q -o Debug::NoLocking=1 upgrade 2>&1"
 # 1.45: the list that "apt list --upgradable" prints; "apt-get upgrade" keeps back the packages needing new dependencies
@@ -986,6 +991,11 @@ MESSAGES = {
     "note_apt_ready": ("apt upgrade disponible", "available with apt upgrade"),
     "note_no_candidate": ("correctif publié, pas encore proposé par APT",
                           "fix published, not yet offered by APT"),
+    # 1.69
+    "note_leftover": ("ancien paquet, plus fourni par APT", "old package, no longer provided by APT"),
+    "label_leftover": ("Failles d'anciens paquets, à retirer", "Vulnerabilities of old packages, to remove"),
+    "leftover_check": ("Simuler le retrait, lire la liste, puis relancer sans -s si aucun programme utile n'est retiré :",
+                       "Simulate the removal, read the list, then run it without -s if no needed program is removed:"),
     "note_open": ("pas encore de correctif en amont", "no upstream fix yet"),
     "more_items": ("... %d autre(s) entrée(s), voir --format json", "... %d more item(s), see --format json"),
     "unsupported_os": ("OS non couvert par les bases Debian ou Ubuntu : audit des failles ignoré",
@@ -1021,6 +1031,7 @@ MESSAGES = {
     "score_security_pending": ("MAJ de sécurité en attente", "pending security updates"),
     "score_regular_pending": ("autres MAJ en attente", "other pending updates"),
     "score_fixable": ("failles corrigeables par APT", "vulnerabilities fixable by APT"),
+    "score_leftover": ("failles d'anciens paquets, plus fournis par APT", "vulnerabilities of old packages, no longer in APT"),   # 1.69
     "score_waiting": ("correctifs publiés, non proposés par APT", "published fixes not offered by APT"),
     "score_open_high": ("failles haute ou critique sans correctif", "high or critical vulnerabilities without fix"),
     "score_apps": ("application en retard", "outdated application"),
@@ -1436,6 +1447,14 @@ def is_security_update(name, repo):
     return "security" in repo.lower() or is_kernel_package(name)
 
 
+def parse_apt_obsolete(text, packages):
+    """1.69: names of the installed packages listed by APT_LIST_OBSOLETE ("libicu72/now 72.1-3 amd64 [installed,local]").
+    Empty when more than half of the packages are listed: the APT lists are missing, so nothing can be concluded."""
+    names = {line.split("/", 1)[0] for line in text.splitlines() if "/" in line and "[" in line}
+    names &= set(packages)
+    return names if 2 * len(names) <= len(packages) else set()
+
+
 def parse_apt_list(text):
     """1.45: pending upgrades from "apt list --upgradable" output (the same list the administrator checks by hand)."""
     pending = []
@@ -1633,12 +1652,19 @@ def reboot_reasons(zfs_reboot, zfs_running, zfs_installed, kernel_status, restar
 
 
 def installed_sources(packages):
-    """Installed binary packages grouped by source package."""
+    """Installed binary packages grouped by source package and version: [(source, {"version", "binaries"})]. 1.69: two
+    versions of a source can be installed together (libicu72 and libicu76); only the first one was compared before."""
     sources = {}
     for name, info in packages.items():
-        record = sources.setdefault(info["source"], {"version": info["source_version"], "binaries": []})
+        record = sources.setdefault((info["source"], info["source_version"]),
+                                    {"version": info["source_version"], "binaries": []})
         record["binaries"].append(name)
-    return sources
+    return [(source, record) for (source, _), record in sources.items()]
+
+
+def leftover_binaries(binaries, obsolete):
+    """1.69: the binaries when no APT source provides any of them any more, [] otherwise."""
+    return sorted(binaries) if binaries and all(name in obsolete for name in binaries) else []
 
 
 def apt_ready(binaries, fixed, pending_map):
@@ -1851,6 +1877,7 @@ class Target:
         self.uptime_s = None                          # 1.31: uptime in seconds, None when unknown
         self.udev_state = None                        # 1.55: owned, orphan, absent, None when not checked
         self.failed_units = None                      # 1.32: units in the failed state, None when systemd does not answer
+        self.obsolete = set()                         # 1.69: installed packages that no APT source provides any more
         self.debsecan = None                          # 1.35: {"suite", "all", "fixed"} of debsecan, None when not known
         self.updates = {"uu": "absent", "reboot": "", "reboot_time": "", "history": [], "reboot_pkgs": []}
         self.applied = None
@@ -1940,9 +1967,9 @@ class Target:
         _, out, _ = self.run(PKG_QUERY, 300)
         for line in out.splitlines():
             parts = line.split("\t")
-            if len(parts) != 4 or not parts[0]:
+            if len(parts) != 5 or not parts[0] or parts[4] in REMOVED_STATES:   # 1.69: removed packages left out
                 continue
-            name, version, source, source_version = parts
+            name, version, source, source_version = parts[:4]
             self.packages[name] = {"version": version, "source": source or name,
                                    "source_version": source_version or version}
         if not self.packages:
@@ -1957,6 +1984,8 @@ class Target:
         listed = parse_apt_list(out)
         _, out, _ = self.run(APT_SIMULATE, 900)
         self.pending = merge_pending(listed, parse_apt_simulation(out))   # 1.45
+        _, out, _ = self.run(APT_LIST_OBSOLETE, 900)
+        self.obsolete = parse_apt_obsolete(out, self.packages)            # 1.69
         self.kernel_cves = self.collect_kernel_cves(settings)            # 1.59
         if settings.needrestart_install and not settings.offline and self.os_id in ("debian", "ubuntu"):
             self.setup_needrestart()
@@ -2416,7 +2445,13 @@ class Target:
 
     def published_not_offered(self):
         """Fixes published upstream that APT does not offer yet: information only."""
-        return [finding for finding in self.findings if finding["fixable"] and not finding["apt_ready"]]
+        return [finding for finding in self.findings
+                if finding["fixable"] and not finding["apt_ready"] and not finding.get("leftover")]
+
+    def leftovers(self):
+        """1.69: vulnerabilities of old packages that no APT source provides any more: APT will never offer their fix."""
+        return [finding for finding in self.findings
+                if finding["fixable"] and not finding["apt_ready"] and finding.get("leftover")]
 
     def open_items(self):
         return [finding for finding in self.findings if not finding["fixable"]]
@@ -2428,12 +2463,14 @@ class Target:
         """Score from 0 to 100 (100 = nothing to do) and the deductions; (None, []) when not audited."""
         if self.skipped or not self.reachable:
             return None, []
+        leftover_points = min(3 * len(self.leftovers()), 15)          # 1.69: the two lines share the limit of 15 points
         open_high = [f for f in self.open_items() if urgency_rank(f["urgency"]) >= URGENCY_RANK["high"]]
         rules = [
             ("score_security_pending", self.security_pending(), 5, 30),
             ("score_regular_pending", len(self.pending) - self.security_pending(), 1, 10),
             ("score_fixable", len(self.fixable()), 10, 40),
-            ("score_waiting", len(self.published_not_offered()), 3, 15),
+            ("score_leftover", len(self.leftovers()), 3, 15),
+            ("score_waiting", len(self.published_not_offered()), 3, 15 - leftover_points),
             ("score_open_high", len(open_high), 3, 15),
             ("score_apps", len(self.outdated_apps()), 15, 15),
             ("score_docker", sum(1 for image in self.docker["images"] if image.get("fixable_serious")), 5, 20),
@@ -2446,7 +2483,7 @@ class Target:
         ]
         deductions = []
         for key, count, points, cap in rules:
-            if count:
+            if count and cap:
                 deductions.append((key, count, points, min(count * points, cap)))
         return max(0, 100 - sum(item[3] for item in deductions)), deductions
 
@@ -3464,7 +3501,7 @@ def load_database(name, url, settings, warnings):
 def match_debian(target, database, min_rank, pending_map):
     """Installed source packages against the Debian Security Tracker."""
     findings = []
-    for source, record in installed_sources(target.packages).items():
+    for source, record in installed_sources(target.packages):
         entries = database.get(source)
         if not entries:
             continue
@@ -3501,6 +3538,7 @@ def match_debian(target, database, min_rank, pending_map):
                     "package": source, "installed": record["version"], "fixed": fixed,
                     "ids": [], "urgency": urgency, "fixable": key[0] == "fix",
                     "apt_ready": key[0] == "fix" and apt_ready(record["binaries"], fixed, pending_map),
+                    "leftover": leftover_binaries(record["binaries"], target.obsolete),   # 1.69
                 }
             finding["ids"].append(cve_id)
             if urgency_rank(urgency) > urgency_rank(finding["urgency"]):
@@ -3528,6 +3566,7 @@ def match_usn(target, database, pending_map):
                 finding = grouped[(name, fixed)] = {
                     "package": name, "installed": current, "fixed": fixed, "ids": [],
                     "urgency": "usn", "fixable": True, "apt_ready": apt_ready([name], fixed, pending_map),
+                    "leftover": leftover_binaries([name], target.obsolete),               # 1.69
                 }
             finding["ids"].append(usn_id)
     return list(grouped.values())
@@ -3615,7 +3654,7 @@ def installed_products(targets):
         label = "%s %s" % (target.vmid, target.name)
         if target.kernel:
             products.setdefault("linux_kernel", []).append((label, target.kernel))
-        for source, record in installed_sources(target.packages).items():
+        for source, record in installed_sources(target.packages):
             if source.startswith("linux"):
                 continue                                  # the running kernel is listed above
             products.setdefault(nvd_product(source), []).append((label, record["version"]))
@@ -3728,7 +3767,7 @@ def displayed_cve_ids(targets):
             continue
         for kernel_ids in target.kernel_cves.values():   # 1.59: the CVE of a pending kernel are looked up too
             ids.extend(kernel_ids)
-        for findings in (target.fixable(), target.published_not_offered(), target.open_items()):
+        for findings in (target.fixable(), target.leftovers(), target.published_not_offered(), target.open_items()):
             for finding in findings[:MAX_FINDINGS]:
                 ids.extend(finding["ids"][:4])
         for image in target.docker["images"]:
@@ -3932,7 +3971,7 @@ def identifier_cell(identifier):
 def describe_finding(finding):
     if finding["fixable"]:
         target = "%s -> %s" % (finding["installed"], finding["fixed"])
-        note = tr("note_apt_ready") if finding["apt_ready"] else tr("note_no_candidate")
+        note = tr("note_apt_ready" if finding["apt_ready"] else "note_leftover" if finding.get("leftover") else "note_no_candidate")
     else:
         target = finding["installed"]
         note = tr("note_open")
@@ -4070,6 +4109,16 @@ def render_target(target):
         lines.extend(finding_lines(finding))
     if len(fixable) > MAX_FINDINGS:
         lines.append("    " + tr("more_items", len(fixable) - MAX_FINDINGS))
+    leftovers = target.leftovers()
+    if leftovers:                                    # 1.69: old packages: removing them is the only correction
+        lines.append(row(tr("label_leftover"), str(len(leftovers))))
+        for finding in leftovers[:MAX_FINDINGS]:
+            lines.extend(finding_lines(finding))
+        if len(leftovers) > MAX_FINDINGS:
+            lines.append("    " + tr("more_items", len(leftovers) - MAX_FINDINGS))
+        names = sorted({name for finding in leftovers for name in finding["leftover"]})
+        lines.append("    * " + tr("leftover_check"))
+        lines.append("      apt-get -s purge " + " ".join(names))
     waiting = target.published_not_offered()
     if waiting:
         lines.append(row(tr("label_published"), str(len(waiting))))

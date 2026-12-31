@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 import unittest.mock
@@ -771,6 +772,73 @@ class AptListeMiseAJour(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(self.p.__version__, out.getvalue())
         self.assertNotIn(self.p.__version__, err.getvalue())
+
+
+class OldPackages(unittest.TestCase):
+    """1.69: packages left by an upgrade of the distribution, removed packages and two versions of the same source."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = load_program()
+
+    def target(self, packages, obsolete=()):
+        target = types.SimpleNamespace(codename="trixie", kernel="7.0.14-37-pve", obsolete=set(obsolete), packages={
+            name: {"version": version, "source": source, "source_version": version} for name, version, source in packages})
+        return target
+
+    def match(self, target, pending=None):
+        database = {"icu": {"CVE-2025-5222": {"releases": {"trixie": {
+            "status": "resolved", "fixed_version": "76.1-4", "urgency": "not yet assigned"}}}}}
+        return self.p.match_debian(target, database, 1, pending or {})
+
+    def test_query_gives_the_state_of_removed_packages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("info", "updates"):
+                os.mkdir(os.path.join(folder, name))
+            with open(os.path.join(folder, "status"), "w", encoding="utf-8") as handle:
+                for name, state in (("libold1", "deinstall ok config-files"), ("libnew1", "install ok installed")):
+                    handle.write("Package: %s\nStatus: %s\nMaintainer: x <x@example.org>\nArchitecture: amd64\n"
+                                 "Source: src\nVersion: 1.0-1\nDescription: x\n\n" % (name, state))
+            out = subprocess.run(["sh", "-c", self.p.PKG_QUERY], capture_output=True, text=True, check=False,
+                                 env=dict(os.environ, DPKG_ADMINDIR=folder)).stdout
+        states = {line.split("\t")[0]: line.split("\t")[4] for line in out.splitlines()}
+        self.assertEqual(states, {"libold1": "config-files", "libnew1": "installed"})
+        self.assertIn(states["libold1"], self.p.REMOVED_STATES)
+        self.assertNotIn(states["libnew1"], self.p.REMOVED_STATES)
+
+    def test_old_version_found_whatever_the_order(self):
+        packages = [("libicu76", "76.1-4", "icu"), ("libicu72", "72.1-3+deb12u1", "icu")]
+        for order in (packages, packages[::-1]):
+            findings = self.match(self.target(order, ["libicu72"]))
+            self.assertEqual([(f["installed"], f["leftover"]) for f in findings], [("72.1-3+deb12u1", ["libicu72"])])
+
+    def test_package_still_provided_is_not_a_leftover(self):
+        findings = self.match(self.target([("libicu72", "72.1-3+deb12u1", "icu")]))
+        self.assertEqual(findings[0]["leftover"], [])
+
+    def test_parse_obsolete(self):
+        packages = dict.fromkeys(["libicu72", "a", "b", "c"])
+        text = "Listing...\nlibicu72/now 72.1-3+deb12u1 amd64 [installed,local]\n"
+        self.assertEqual(self.p.parse_apt_obsolete(text, packages), {"libicu72"})
+        everything = "".join("%s/now 1 amd64 [installed,local]\n" % name for name in packages)
+        self.assertEqual(self.p.parse_apt_obsolete(everything, packages), set())      # APT lists missing
+        self.assertEqual(self.p.parse_apt_obsolete("", packages), set())
+
+    def test_score_and_report(self):
+        target = self.p.Target("host", "0", "pve", "local")
+        target.reachable = True
+
+        def finding(leftover):
+            return {"package": "icu", "installed": "72.1-3", "fixed": "76.1-4", "ids": [], "urgency": "", "fixable": True,
+                    "apt_ready": False, "leftover": leftover}
+        target.findings = [finding(["libicu72"])] * 4 + [finding([])] * 4
+        points = {item[0]: item[3] for item in target.security_score()[1]}
+        self.assertEqual((points["score_leftover"], points["score_waiting"]), (12, 3))
+        target.findings = [finding(["libicu72"])] * 6 + [finding([])]
+        points = {item[0]: item[3] for item in target.security_score()[1]}
+        self.assertEqual(points["score_leftover"], 15)
+        self.assertNotIn("score_waiting", points)
+        self.assertIn("apt-get -s purge libicu72", "\n".join(self.p.render_target(target)))
 
 
 class DeltaPointages(unittest.TestCase):
