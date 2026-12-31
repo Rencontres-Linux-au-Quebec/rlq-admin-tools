@@ -34,7 +34,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.8.20261230.201636"
+readonly SCRIPT_VERSION="1.9.20261230.201735"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -458,10 +458,11 @@ engine_command() {
         jpg)    # JPEG has no transparency
             if [[ "$engine" == im ]]; then ENGINE_CMD+=(-background "$(background_color)" -alpha remove -alpha off -quality "$quality" -sampling-factor 4:4:4 jpeg:-)
             else
-                if [[ "$kind" == png || "$kind" == webp ]]; then ENGINE_CMD+=(-background "$(background_color)" -flatten); fi
+                if [[ "$kind" =~ ^(png|webp|miff)$ ]]; then ENGINE_CMD+=(-background "$(background_color)" -flatten); fi
                 ENGINE_CMD+=(-quality "$quality" -sampling-factor 1x1 jpeg:-)
             fi ;;
         webp) ENGINE_CMD+=(-quality "$quality" webp:-) ;;
+        miff) ENGINE_CMD+=(miff:-) ;;       # between two steps: unlike PNG, ImageMagick 6 reads the EXIF data back from it
         *) ENGINE_CMD+=(png:-) ;;
     esac
 }
@@ -580,7 +581,7 @@ check_rembg() {
 border_color() {
     local -a tool=("$IM")
     if [[ "$2" == gm ]]; then tool=(gm convert); fi
-    "${tool[@]}" png:- -resize '64x64!' -depth 8 rgb:- < "$1" 2>/dev/null | python3 -I -c '
+    "${tool[@]}" miff:- -resize '64x64!' -depth 8 rgb:- < "$1" 2>/dev/null | python3 -I -c '
 import statistics
 import sys
 
@@ -593,28 +594,28 @@ near = sum(all(abs(p[i] - usual[i]) <= 20 for i in range(3)) for p in side)
 print("plain" if near >= 0.95 * len(side) else "photo", "#%02x%02x%02x" % tuple(usual))'
 }
 
-# cut_out SOURCE KIND: $CUT/cut.png, the picture at its full size with a transparent background. CUT_METHOD: what was used; CUT_ERROR: the
+# cut_out SOURCE KIND: $CUT/cut.miff, the picture at its full size with a transparent background. CUT_METHOD: what was used; CUT_ERROR: the
 # reason when the code is 1. The subject is looked for in a small copy (rembg refuses the very large images), then the mask is enlarged.
 cut_out() {
     local RESIZE="" engine border color size matte="matte"
     local -a IM_ARGS=() cmd=()
-    if ! run_engines "$1" "$CUT/base.png" "$2" png "$QUALITY" 100; then CUT_ERROR="$(engine_failure)"; return 1; fi
+    if ! run_engines "$1" "$CUT/base.miff" "$2" miff "$QUALITY" 100; then CUT_ERROR="$(engine_failure)"; return 1; fi
     engine="$USED_ENGINE"
-    read -r border color <<< "$(border_color "$CUT/base.png" "$engine")"
+    read -r border color <<< "$(border_color "$CUT/base.miff" "$engine")"
     CUT_METHOD="$BG_METHOD"
     if [[ "$CUT_METHOD" == auto ]]; then if [[ "$border" == plain ]]; then CUT_METHOD="color"; else CUT_METHOD="ai"; fi; fi
     : > "$CUT/log"
 
     if [[ "$CUT_METHOD" == color ]]; then
         # From the sides only: the same color inside the subject is kept.
-        if [[ "$engine" == gm ]]; then cmd=(gm convert "$CUT/base.png" -matte)
+        if [[ "$engine" == gm ]]; then cmd=(gm convert "$CUT/base.miff" -matte)
         else
-            cmd=("$IM" "$CUT/base.png" -alpha set -compose Copy)
+            cmd=("$IM" "$CUT/base.miff" -alpha set -compose Copy)
             if [[ "$IM" == magick ]]; then matte="alpha"; fi            # name of the operation in ImageMagick 7
         fi
         cmd+=(-bordercolor "${color:-white}" -border 1x1 -fuzz '10%' -fill none -draw "$matte 0,0 floodfill" -shave 1x1)
         if [[ "$engine" == im ]]; then cmd+=(+repage); fi
-        if cut_step "${cmd[@]}" "$CUT/cut.png" && [[ -s "$CUT/cut.png" ]]; then return 0; fi
+        if cut_step "${cmd[@]}" "$CUT/cut.miff" && [[ -s "$CUT/cut.miff" ]]; then return 0; fi
         CUT_ERROR="$(t "impossible d'enlever le fond (détail : --verbose)" "cannot remove the background (details: --verbose)")"
         return 1
     fi
@@ -625,20 +626,20 @@ cut_out() {
         return 1
     fi
     IM_ARGS=(-resize '2048x2048>')
-    if ! run_engines "$CUT/base.png" "$CUT/small.png" png png "$QUALITY" 100; then CUT_ERROR="$(engine_failure)"; return 1; fi
+    if ! run_engines "$CUT/base.miff" "$CUT/small.png" miff png "$QUALITY" 100; then CUT_ERROR="$(engine_failure)"; return 1; fi
     # One at a time: rembg uses all the processors by itself, and downloads its model at the first run.
     if ! cut_step env -u OMP_NUM_THREADS flock "$RESULTS" "$REMBG" i -m "$BG_MODEL" -om "$CUT/small.png" "$CUT/mask.png" || [[ ! -s "$CUT/mask.png" ]]; then
         CUT_ERROR="$(t "rembg a échoué (détail : --verbose)" "rembg failed (details: --verbose)")"
         return 1
     fi
-    size="$(picture_size "$CUT/base.png" png)"; size="${size/ /x}!"
+    size="$(picture_size "$CUT/base.miff" miff)"; size="${size/ /x}!"
     if [[ "$engine" == gm ]]; then
         cut_step gm convert "$CUT/mask.png" -resize "$size" "$CUT/large.png" \
-            && cut_step gm composite -compose CopyOpacity "$CUT/large.png" "$CUT/base.png" "$CUT/cut.png"
+            && cut_step gm composite -compose CopyOpacity "$CUT/large.png" "$CUT/base.miff" "$CUT/cut.miff"
     else
-        cut_step "$IM" "$CUT/base.png" '(' "$CUT/mask.png" -resize "$size" ')' -alpha off -compose CopyOpacity -composite "$CUT/cut.png"
+        cut_step "$IM" "$CUT/base.miff" '(' "$CUT/mask.png" -resize "$size" ')' -alpha off -compose CopyOpacity -composite "$CUT/cut.miff"
     fi
-    if [[ ! -s "$CUT/cut.png" ]]; then
+    if [[ ! -s "$CUT/cut.miff" ]]; then
         CUT_ERROR="$(t "impossible d'enlever le fond (détail : --verbose)" "cannot remove the background (details: --verbose)")"
         return 1
     fi
@@ -673,7 +674,7 @@ convert_one() {
         CUT="$(mktemp -d)" || failed "$(t "impossible d'écrire dans le dossier temporaire" "cannot write in the temporary folder")"
         CUT_ERROR=""
         cut_out "$source" "$kind" || failed "$CUT_ERROR"
-        picture="$CUT/cut.png"; kind="png"
+        picture="$CUT/cut.miff"; kind="miff"
         note+="${note:+, }$(t "fond enlevé : $CUT_METHOD" "background removed: $CUT_METHOD")"
     fi
 

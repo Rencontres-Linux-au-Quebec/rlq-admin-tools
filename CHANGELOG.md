@@ -8386,6 +8386,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.9.20261230.201735 - Date and GPS position kept by --remove-background
+
+- Title: Date and GPS position kept by --remove-background.
+- Reason for the request: check of version 1.8 (request of 2026-12-30: an option to remove the background).
+- Changes: the steps of cut_out use MIFF files instead of PNG; engine_command writes MIFF. test_convert_img.py: a dated picture in RealPrograms.
+- Bugs fixed: symptom: photo.nobg.png had no EXIF data. Diagnosis: ImageMagick 6.9.12 writes the EXIF data in a PNG, but does not read them back, and the steps went through PNG. Fix: MIFF, which keeps them.
+- Safeguards and edge cases: the EXIF data of a source that is itself a PNG are still lost with this version of ImageMagick.
+- Checks performed: ShellCheck and ruff without a finding; test_convert_img (37 tests), test_conventions, test_docs, test_i18n and test_completions pass, except the four sub-tests about the nix PATH of the session. The date was read in the image made from a JPEG, by the two methods. rembg and GraphicsMagick: stand-ins, as for 1.8.
+- Action required: none.
+
 ### 1.8.20261230.201636 - Option --remove-background
 
 - Title: Option --remove-background.

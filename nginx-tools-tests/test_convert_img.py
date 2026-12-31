@@ -26,7 +26,7 @@ if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency
 if [ "$1" = -ping ]; then echo "640x480"; exit 0; fi
 case "$*" in *"%w %h"*) echo "640 480"; exit 0 ;; esac
 case "$*" in *rgb:-) if [ "$FAKE_SIDES" = plain ]; then head -c 12288 /dev/zero; else seq 1 9999 | head -c 12288; fi; exit 0 ;; esac
-case "$*" in */tile?.png|*/cut.png) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
+case "$*" in */tile?.png|*/cut.miff) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
 case "$*" in *-append*) for a in "$@"; do last="$a"; done; { echo "$*"; cat "$2" "$3" "$7" "$8"; } > "$last"; exit 0 ;; esac
 content="$(tr -d '\\0')"
 case "$content" in
@@ -502,6 +502,13 @@ class RealPrograms(unittest.TestCase):
         self.assertIn("a.square.webp (90x90)", out)
         out = self.convert(engine, "--remove-background", "a.png")
         self.assertIn("a.nobg.png (background removed: color)", out)
+        # The date of the shot goes through every step.
+        dated = b"Exif\0\0MM\0*" + struct.pack(">IHHHIII", 8, 1, 0x8769, 4, 1, 26, 0) + struct.pack(">HHHIII", 1, 0x9003, 2, 20, 44, 0) + b"2026:06:02 19:27:28\0"
+        with open(os.path.join(self.d, "dated.jpg"), "wb") as f:
+            f.write(jpeg[:2] + b"\xff\xe1" + struct.pack(">H", len(dated) + 2) + dated + jpeg[2:])
+        self.convert(engine, "--remove-background", "dated.jpg")
+        with open(os.path.join(self.d, "dated.nobg.png"), "rb") as f:
+            self.assertRegex(f.read(), rb"(?s)eXIf.*2026:06:02 19:27:28\0|Raw profile type exif")
         with open(os.path.join(self.d, "a.nobg.png"), "rb") as f:
             png = f.read()
         self.assertTrue(png[25] in (4, 6) or b"tRNS" in png, "no transparency")
