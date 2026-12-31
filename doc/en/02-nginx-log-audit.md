@@ -30,6 +30,9 @@ Since 2.208, a **sweep by the IP address of the server** counts: the catch-all s
 third one from 50 different sensitive files. Such a sweep reaches the threshold, even without any request to the site. An address that uses a wrong name or
 asks for an icon stays below.
 
+Since 2.216, a **slow robot** counts: at least 20 refused requests for sensitive files, over at least 6 different hours, give two points, even when it always
+asks for the same file. `--investigate IP` also shows its requests to the catch-all sensor: period, addresses asked, codes, User-Agents and requests per hour.
+
 Since 2.204, an address refused less than 10 minutes ago is not investigated again while its requests have not doubled and no SQL injection appeared.
 This refusal is recorded too, and the address leaves the jail after 2 minutes instead of 5 seconds (`nginx-hardening.sh` 2.185, run it with `--update`).
 

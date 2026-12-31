@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.215.20261230.220434"
+readonly SCRIPT_VERSION="2.216.20261231.091544"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -3834,6 +3834,62 @@ compter_catchall() {
 # CATCHALL_SWEEP_MIN different files (four scanners: 98 to 640 files; every other address of the sensor: 5 at most).
 readonly CATCHALL_SENS_MIN=3 CATCHALL_SWEEP_MIN=50
 
+# 2.216: a slow robot. 200.59.70.206 asked the four servers for the same page of a router (/boaform/...) from 2 to 5 times an hour, 14 hours in a row
+# (2026-12-30): one file only, never a burst, so 1/7 or 2/7, and the gate lifted the ban of fail2ban. From PERSIST_REQUESTS refused requests for
+# sensitive files, spread over PERSIST_HOURS different hours of the clock: two points. Nobody does this by mistake; a sweep of a few minutes, or a
+# broken link followed a few times, does not count here. In the logs of the four servers of 2026-12-29 to 31, this address was the only one.
+readonly PERSIST_REQUESTS=20 PERSIST_HOURS=6
+# persistent_probes IP: "requests hours" of the refused requests (any status but 2xx) for sensitive files: site, refusals of nginx, catch-all sensor
+persistent_probes() {
+    local -a files=()
+    if [[ -r "${INV_SRC:-}" ]]; then files+=("$INV_SRC"); elif [[ -r "${ACCESS_LOG:-}" ]]; then files+=("$ACCESS_LOG"); fi
+    if [[ -r "${CATCHALL_MERGED:-}" ]]; then files+=("$CATCHALL_MERGED"); fi
+    if (( ${#files[@]} == 0 )) || [[ -z "${SENSITIVE_RE:-}" ]]; then echo "0 0"; return 0; fi
+    SENSITIVE_RE="$SENSITIVE_RE" awk -v ip="$1" 'BEGIN { sens = ENVIRON["SENSITIVE_RE"] }
+    $1 == ip && split($0, q, "\"") >= 3 {
+        split(q[2], rq, " "); split(q[3], st, " ")
+        if (rq[2] !~ sens || st[1] ~ /^2/ || !match($0, /\[[0-9]+\/[A-Za-z]+\/[0-9]+:[0-9][0-9]/)) next
+        n++; h = substr($0, RSTART, RLENGTH); if (!(h in seen)) { seen[h] = 1; d++ }
+    } END { print n + 0, d + 0 }' "${files[@]}" 2>/dev/null || echo "0 0"
+}
+# sensor_details IP (2.216): what the address asked the catch-all sensor for. --investigate gave only a number ("43 attempts"): the lines are not in
+# the log of the site. Prints nothing without a request.
+sensor_details() {
+    local facts kind a b
+    [[ -r "${CATCHALL_MERGED:-}" ]] || return 0
+    facts=$(awk -v ip="$1" '
+        BEGIN { split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", M, " "); for (i = 1; i <= 12; i++) month[M[i]] = sprintf("%02d", i) }
+        $1 == ip && match($0, /\[[0-9]+\/[A-Za-z]+\/[0-9]+:[0-9:]+/) {
+            s = substr($0, RSTART + 1, RLENGTH - 1)
+            t = substr(s, 8, 4) "-" month[substr(s, 4, 3)] "-" substr(s, 1, 2) " " substr(s, 13, 8)
+            n++; if (n == 1 || t < first) first = t; if (t > last) last = t
+            hour[substr(t, 1, 13)]++
+            split($0, q, "\""); split(q[3], st, " "); u = q[2]; sub(/ HTTP\/[0-9.]+$/, "", u); if (u == "") u = "-"
+            url[substr(u, 1, 160) " (" st[1] ")"]++
+            a = "-"; if (match($0, /ua="[^"]*"/)) a = substr($0, RSTART + 4, RLENGTH - 5); ua[substr(a, 1, 160)]++
+        }
+        END {
+            if (n == 0) exit
+            printf "P\t%s\t%s\n", first, last
+            for (k in url) printf "U\t%d\t%s\n", url[k], k
+            for (k in ua) printf "A\t%d\t%s\n", ua[k], k
+            for (k in hour) printf "H\t%s\t%d\n", k, hour[k]
+        }' "$CATCHALL_MERGED" 2>/dev/null) || facts=""
+    [[ -n "$facts" ]] || return 0
+    while IFS=$'\t' read -r kind a b; do
+        if [[ "$kind" == P ]]; then echo "      Requêtes au capteur catch-all (adresse IP du serveur ou nom inconnu), du $a au $b :"; fi
+    done <<< "$facts"
+    printf '%s\n' "$facts" | awk -F'\t' '$1 == "U"' | sort -t$'\t' -k2,2nr -k3,3 | awk -F'\t' 'NR <= 15 { print "        " $2 "x " $3 }' | surligner
+    a=$(printf '%s\n' "$facts" | grep -c '^U') || a=0
+    if (( a > 15 )); then echo "        (+$((a - 15)) autres adresses demandées)"; fi
+    echo "      User-Agents au capteur catch-all :"
+    printf '%s\n' "$facts" | awk -F'\t' '$1 == "A"' | sort -t$'\t' -k2,2nr -k3,3 | awk -F'\t' 'NR <= 5 { print "        " $2 "x " $3 }'
+    echo "      Requêtes au capteur catch-all par heure (les 48 dernières heures actives) :"
+    printf '%s\n' "$facts" | awk -F'\t' '$1 == "H"' | sort -t$'\t' -k2,2 | tail -n 48 | awk -F'\t' '
+        { d = substr($2, 1, 10); if (d != day) { if (day != "") print line; day = d; line = "        " d " :" } line = line " " substr($2, 12, 2) "h=" $3 }
+        END { if (day != "") print line }'
+}
+
 # 2.123: the other addresses of the same /24 block (x.y.z.0/24) that request .env files, over the whole history (site and catch-all
 # logs, rotations included). Used by --investigate only. 2.125: from BLOC_ENV_MIN such addresses the block is HOSTILE, which is a strong
 # sign for the investigated address (no lift, see recommander). Sets BLOC_ENV_N (addresses counted) and BLOC_ENV_PREFIXE; $2 and $3 are
@@ -4066,6 +4122,7 @@ investigate_and_propose() {
     { printf '%s\n' "$urls" | tr '\001' '\n' | sed '/^$/d' | sort -t x -k1,1nr | awk -v n="$ua_max" 'NR <= n' | sed 's/^/        /' | surligner; } || true
     n_url=$(printf '%s\n' "$urls" | tr '\001' '\n' | grep -c . || true)
     if (( n_url > ua_max )); then echo "        (+$((n_url - ua_max)) autres URL — toutes visibles avec : nginx-log-audit.sh --investigate $ip)"; fi
+    if [[ -n "$INVESTIGATE_IP" ]]; then sensor_details "$ip"; fi      # 2.216
 
     echo
     echo "      ${C_BOLD}Indices :${C_RESET}"
@@ -4261,6 +4318,12 @@ investigate_and_propose() {
             score=$((score+1)); hostile=$((hostile+1)); motifs+=("balayage du capteur catch-all ($n_ca_urls fichiers sensibles différents)")
             indice "$ok Balayage du capteur catch-all : $n_ca_urls fichiers sensibles différents (seuil : $CATCHALL_SWEEP_MIN)"
         fi
+    fi
+    local n_persist=0 h_persist=0      # 2.216: slow robot
+    read -r n_persist h_persist <<< "$(persistent_probes "$ip")"
+    if (( n_persist >= PERSIST_REQUESTS && h_persist >= PERSIST_HOURS )); then
+        score=$((score+2)); hostile=$((hostile+1)); SIGNE_FORT=1; motifs+=("sondes persistantes : $n_persist requêtes de fichiers sensibles refusées, sur $h_persist heures différentes")
+        indice "$ok Sondes persistantes : $n_persist requêtes de fichiers sensibles refusées, sur $h_persist heures différentes"
     fi
     echo
     # 2.115: an SQL injection (UNION SELECT, UPDATEXML...) in the logs is a strong sign of hostility, even alone. Before, it only
@@ -5943,10 +6006,16 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
     INV_REC=$(scan_ips "$INV_SRC" "$INVESTIGATE_IP") || true
     INV_PROPOSER=0
     if [[ -z "$INV_REC" ]]; then
-        echo "Aucune requête de $INVESTIGATE_IP dans l'historique disponible du site ($ENV) : les requêtes refusées par nginx et"
-        echo "celles du capteur catch-all n'y sont pas — voir « Bannissements » ci-dessus, ou : nginx-log-audit.sh --evidence $INVESTIGATE_IP"
         # 2.78: the advice still uses what is known - the bans, the catch-all sensor, the owner of the block.
         read -r INV_NCA _ INV_CA_SENS INV_CA_URLS <<< "$(compter_catchall "$INVESTIGATE_IP")"
+        if (( ${INV_NCA:-0} > 0 )); then      # 2.216: the requests are shown, not only counted
+            echo "Aucune requête de $INVESTIGATE_IP au site ($ENV) : elle a visé l'adresse IP du serveur ou un nom inconnu."
+            infos_reseau "$INVESTIGATE_IP"
+            sensor_details "$INVESTIGATE_IP"
+        else
+            echo "Aucune requête de $INVESTIGATE_IP dans l'historique disponible du site ($ENV) : les requêtes refusées par nginx et"
+            echo "celles du capteur catch-all n'y sont pas - voir « Bannissements » ci-dessus, ou : nginx-log-audit.sh --evidence $INVESTIGATE_IP"
+        fi
         INV_CA_SWEEP=0
         INV_IP="$INVESTIGATE_IP"; INV_TOTAL=0; INV_SCORE=0; INV_HOSTILE=0; INV_ENGINE=0; INV_LOGINS=""; INV_UAS=""; INV_URLS=""
         # shellcheck disable=SC2034  # investigation values: always defined here, read by no one in this version
@@ -5991,6 +6060,14 @@ if [[ -n "$INVESTIGATE_IP" ]]; then
         if (( ${INV_CA_URLS:-0} >= CATCHALL_SWEEP_MIN )); then
             INV_CA_SWEEP=1; INV_SCORE=$((INV_SCORE + 1)); INV_HOSTILE=$((INV_HOSTILE + 1))
             INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }balayage du capteur catch-all ($INV_CA_URLS fichiers sensibles différents)"
+        fi
+        # 2.216: a slow robot reaches the verdict of the gate like a sweep, with the same protections (INV_CA_SWEEP)
+        read -r INV_NPERSIST INV_HPERSIST <<< "$(persistent_probes "$INVESTIGATE_IP")"
+        if (( INV_NPERSIST >= PERSIST_REQUESTS && INV_HPERSIST >= PERSIST_HOURS )); then
+            INV_CA_SWEEP=1; SIGNE_FORT=1; INV_SCORE=$((INV_SCORE + 2)); INV_HOSTILE=$((INV_HOSTILE + 1))
+            INV_MOTIFS="${INV_MOTIFS:+$INV_MOTIFS ; }sondes persistantes : $INV_NPERSIST requêtes de fichiers sensibles refusées, sur $INV_HPERSIST heures différentes"
+        fi
+        if (( INV_CA_SWEEP )); then
             charger_logins
             INV_LOGINS=$(logins_odoo "$INVESTIGATE_IP")
         fi

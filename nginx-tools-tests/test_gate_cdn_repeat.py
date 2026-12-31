@@ -1,4 +1,4 @@
-"""nginx-log-audit.sh 2.203 and 2.204: the gate of fail2ban and the nodes of a CDN; the same refused address, again and again.
+"""nginx-log-audit.sh 2.203, 2.204, 2.208, 2.212 and 2.216: the gate of fail2ban and the nodes of a CDN; the same refused address, again and again.
 
 2.203: the gate refuses a CDN node whatever its score (rule of CLAUDE.md, section 10), and writes the refusal in gate-refusals.tsv.
 2.204: an address refused a moment ago is not investigated again while it shows nothing new (code 76, refusal still recorded).
@@ -277,6 +277,90 @@ class GateSweep(Gate):
         rc, out, err = self.ban(IP)
         self.assertEqual(rc, 0, out[-1500:] + err)
         self.assertTrue(self.banned(IP))
+
+
+class SlowRobot(Gate):
+    """2.216: the same secret file asked for again and again, hour after hour (200.59.70.206, 2026-12-30), and the requests shown by --investigate."""
+    SENSOR = "odoo-catchall-444.log"
+    PAGE = "/boaform/adminformLogout//boaform/admin/login.asp"
+
+    def slow(self, ip, count, hours, log=SENSOR, path=PAGE, code=444):
+        """count requests spread over the given number of different hours, the last one two hours ago."""
+        now = time.time() - 7200
+        with open(os.path.join(self.logs, log), "a") as f:
+            for i in range(count):
+                stamp = time.strftime("%d/%b/%Y:%H", time.localtime(now - 3600 * (hours - 1 - i * hours // count)))
+                if log == self.SENSOR:
+                    f.write(f'{ip} - [{stamp}:10:{i % 60:02d} -0500] "GET {path} HTTP/1.0" {code} host="192.0.2.12" ua="Mozilla/5.0"\n')
+                else:
+                    f.write(f'{ip} - - [{stamp}:10:{i % 60:02d} -0500] "GET {path} HTTP/1.0" {code} 138 "-" "Mozilla/5.0" host="192.0.2.6"\n')
+
+    def refused(self, ip=IP):
+        rc, out, err = self.ban(ip)
+        self.assertNotEqual(rc, 0, out[-1500:] + err)
+        self.assertFalse(self.banned(ip))
+
+    def accepted(self, ip=IP):
+        rc, out, err = self.ban(ip)
+        self.assertEqual(rc, 0, out[-1500:] + err)
+        self.assertTrue(self.banned(ip))
+
+    def investigate(self, *more):
+        rc, out, err = self.run_cmd(["bash", self.prog, "prod", "--investigate", IP, "--no-prompt", *more])
+        self.assertEqual(rc, 0, err)
+        return out
+
+    def test_slow_robot_at_the_sensor_is_banned(self):
+        self.slow(IP, 43, 14)
+        self.accepted()
+
+    def test_slow_robot_refused_by_nginx_is_banned(self):
+        """YunoHost and BigBlueButton have no sensor: the refusals are in blocked-probes.log."""
+        self.slow(IP, 43, 14, "blocked-probes.log", code=302)
+        self.accepted()
+
+    def test_below_the_limits(self):
+        for count, hours, why in ((19, 14, "requests"), (43, 5, "hours")):
+            with self.subTest(why=why):
+                open(os.path.join(self.logs, self.SENSOR), "w").close()
+                self.slow(IP, count, hours)
+                self.refused()
+
+    def test_ordinary_pages_and_served_pages_do_not_count(self):
+        self.slow(IP, 43, 14, path="/event")
+        self.refused()
+        self.slow(IP, 43, 14, "rencontres_linux_quebec_prod-access.log", "/files/export.sql", 200)
+        self.refused()
+
+    def test_cdn_white_list_and_member_are_never_banned(self):
+        self.slow(WARP, 43, 14)
+        self.refused(WARP)
+        self.slow(IP, 43, 14)
+        self.mock("journalctl", 'case "$*" in *"Login successful"*) echo "2026-12-20T09:00:00-0500 srv odoo[1]: 2026-12-20 14:00:00,1 1 INFO base '
+                                f'odoo.addons.base.models.res_users: Login successful for db:base login:volunteer@example.org from {IP}";; esac')
+        self.refused()
+        self.mock("journalctl", "exit 0")
+        self.liste_blanche(IP + "\n")
+        self.refused()
+
+    def test_investigation_shows_the_requests_of_the_sensor(self):
+        self.slow(IP, 43, 14)
+        out = self.investigate()
+        self.assertIn(f"43x GET {self.PAGE} (444)", out)
+        self.assertIn("43x Mozilla/5.0", out)
+        self.assertRegex(out, r"Requêtes au capteur catch-all \(adresse IP du serveur ou nom inconnu\), du \d{4}-\d\d-\d\d \d\d:10:\d\d au ")
+        self.assertRegex(out, r"\d{4}-\d\d-\d\d :( \d\dh=[34])+")
+        self.assertIn("sondes persistantes : 43 requêtes de fichiers sensibles refusées, sur 14 heures différentes", out)
+        self.assertRegex(out, r"Score [3-7]/7 : bannissement recommandé")
+        self.assertNotIn("celles du capteur catch-all n'y sont pas", out)
+        english = self.investigate("--lang", "en")
+        self.assertIn("persistent probes: 43 refused requests for sensitive files, over 14 different hours", english)
+        self.assertIn("it aimed at the IP address of the server or an unknown name", english)
+
+    def test_investigation_without_any_request(self):
+        out = self.investigate()
+        self.assertIn("celles du capteur catch-all n'y sont pas", out)
+        self.assertNotIn("Requêtes au capteur catch-all", out)
 
 
 if __name__ == "__main__":
