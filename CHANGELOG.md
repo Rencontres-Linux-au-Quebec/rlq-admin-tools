@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.216.20261230.220434 - The administration programs on Fedora, RHEL, openSUSE and Arch
+
+- Title: The administration programs on Fedora, RHEL, openSUSE and Arch.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: 11 programs changed (see their sections) and apps/_requis 1.3; pve-config-sync.py, sqli-investigate.py and zip-versions.py needed no change. doc/fr and doc/en 00-overview.md: what differs on these distributions.
+- Bugs fixed: see each program.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox; system-hardening.sh --update is still refused elsewhere.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
+
 ### 1.215.20261230.212623 - Missing software: dnf, zypper and pacman
 
 - Title: Missing software: dnf, zypper and pacman.
@@ -647,6 +657,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.39.20261230.220434 - CrowdSec step and zsh on the other distributions
+
+- Title: CrowdSec step and zsh on the other distributions.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: --first-setup offers the CrowdSec list with dnf, zypper and pacman; /etc/zshrc when /etc/zsh does not exist (Fedora, openSUSE); command to install dialog.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 1.38.20261230.204755 - --first-setup proposes the public address
 
@@ -1703,6 +1723,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## linux-scores.py
 
+### 0.12.20261230.220434 - Lynis installed on every distribution
+
+- Title: Lynis installed on every distribution.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: LYNIS_INSTALL: the package manager of the target (local, container or remote), read there.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
+
 ### 0.11.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
@@ -1812,6 +1842,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: run `linux-scores.py --lynis --install-lynis` on the Proxmox host once HOSTS is set in /etc/default/linux-scores.conf (see the example file); send the report.dat files if the parser fails. The first HTML report only covers the days still present in the rotated logs (nginx keeps about 18 days, fail2ban and syslog keep more).
 
 ## attack-daily-report.py
+
+### 0.35.20261230.220434 - Commands and PostgreSQL logs of the other distributions
+
+- Title: Commands and PostgreSQL logs of the other distributions.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: install_command, ssh_service, pg_hba_files; default of POSTGRES_LOG: /var/log/postgresql, else /var/lib/pgsql.
+- Bugs fixed: the advice named apt-get, the service ssh and /etc/postgresql everywhere.
+- Safeguards and edge cases: an install command is only shown, never run by the report.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 0.34.20261230.132811 - Option --color and key COLOR
 
@@ -2440,6 +2480,16 @@ shows the version from `__version__`.
 - Action required: none. Review the wording of the rules before merging.
 
 ## admin-menu.sh
+
+### 1.10.20261230.220434 - dialog installed with the package manager of the system
+
+- Title: dialog installed with the package manager of the system.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: installer_dialog: dnf, zypper and pacman.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 1.9.20261230.132811 - Option --color and key COLOR
 
@@ -8133,6 +8183,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## glances-events.py
 
+### 1.4.20261230.220434 - Install command of the distribution
+
+- Title: Install command of the distribution.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: install_command: the command shown when glances is missing.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
+
 ### 1.3.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
@@ -10265,6 +10325,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## web-monitor.py
 
+### 2.112.20261230.220434 - geoiplookup on the other distributions
+
+- Title: geoiplookup on the other distributions.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: geoip_command: command shown and run for the country of the addresses.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
+
 ### 2.111.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
@@ -12126,6 +12196,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: run --list on the server, then --external from a machine outside the tailnet with that file. Check the results before and after each change to nginx.
 
 ## nginx-hardening.sh
+
+### 2.191.20261230.220434 - Fedora, RHEL, openSUSE and Arch
+
+- Title: Fedora, RHEL, openSUSE and Arch.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: paquets_poser and paquets_commande (packages); nginx_compte and nginx_journal_proprio (nginx or http instead of www-data); ports of Odoo closed by a rich rule of firewalld when it is active; firewalld counts as an active firewall; cron daemon checked.
+- Bugs fixed: symptom: with firewalld active, "no active firewall". Diagnosis: its nftables chain has the policy accept and a final reject. Fix: firewall-cmd --state is asked.
+- Safeguards and edge cases: unchanged on Debian and Ubuntu; without firewalld, the iptables rules are reported as lost at the next reboot.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 2.190.20261230.183256 - An option without its value is refused with a message
 
@@ -14149,6 +14229,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## nginx-link-page.sh
 
+### 1.79.20261230.220434 - Packages and nginx group of the other distributions
+
+- Title: Packages and nginx group of the other distributions.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: installer_paquets; groupe_nginx: http (Arch); cron daemon checked for the dated links.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian, Ubuntu and Proxmox.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
+
 ### 1.78.20261230.183256 - An option without its value is refused with a message
 
 - Title: An option without its value is refused with a message.
@@ -15065,6 +15155,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: copy nginx-link-page.conf.example to /etc/default/nginx-link-page.conf, fill in the group's values, then run sudo nginx-link-page.sh --update. Note: HSTS (hsts.conf) is a server-level header; the /liens/ location declares its own headers, so HSTS is not repeated there.
 
 ## nginx-log-audit.sh
+
+### 2.215.20261230.220434 - Manual bans kept at boot on Fedora, RHEL, openSUSE and Arch
+
+- Title: Manual bans kept at boot on Fedora, RHEL, openSUSE and Arch.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: nft_bans_autre_systeme and nft_bans_unite: /etc/systemd/system/rlq-bans.service loads the file of the bans; cron daemon checked for the expiry of the bans.
+- Bugs fixed: a manual ban was lost at the next reboot on these distributions.
+- Safeguards and edge cases: a separate nftables table, loaded after firewalld; IPv4 only, as before; nothing is written on Debian and Ubuntu.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 2.214.20261230.183256 - An option without its value is refused with a message
 
@@ -17287,6 +17387,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## sync-crowdsec-blocklist.sh
 
+### 1.51.20261230.220434 - Fedora, RHEL, openSUSE and Arch
+
+- Title: Fedora, RHEL, openSUSE and Arch.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: autre_systeme; ensure_packages with the package manager of the system; the @reboot entry of the cron restores the sets and the rules; cron daemon installed when missing.
+- Bugs fixed: the program stopped with "apt-get not found".
+- Safeguards and edge cases: no iptables-persistent there: nothing is saved by the distribution. RHEL 10 deprecates ipset: the step may fail there, and says so.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: on these distributions, run --install-cron, so that the list comes back after a reboot.
+
 ### 1.50.20261230.183256 - An option without its value is refused with a message
 
 - Title: An option without its value is refused with a message.
@@ -17557,6 +17667,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.26.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## system-hardening.sh
+
+### 1.40.20261230.220434 - Correct checks on Fedora, RHEL, openSUSE and Arch
+
+- Title: Correct checks on Fedora, RHEL, openSUSE and Arch.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: auto_updates_other (dnf-automatic, zypper, pacman); firewalld counts as an active firewall; checks of auditd and AIDE; sans_update: the advice to run --update is not shown where it is refused.
+- Bugs fixed: the check announced a missing unattended-upgrades and no firewall, and advised --update, which refuses these systems.
+- Safeguards and edge cases: --update is still refused outside Debian, Ubuntu and Proxmox: firewall and SSH changes were never tried there.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 1.39.20261230.132811 - Option --color and key COLOR
 
@@ -18066,6 +18186,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
 
 ## apps/_requis.py
+
+### 1.3.20261230.220434 - Install command, cron, firewalld and SSH service of the other distributions
+
+- Title: Install command, cron, firewalld and SSH service of the other distributions.
+- Reason for the request: request of 2026-12-30: the administration programs must run on the popular Linux distributions.
+- Changes: commande() in Python; requis_argv, requis_cron, requis_firewalld and requis_service_ssh in Bash; 23 more packages in apps/_requis-packages.tsv; a package shared by two needs is named once.
+- Bugs fixed: none.
+- Safeguards and edge cases: cron is only installed and started on the distributions that may have none (never on Debian and Ubuntu); a name that is not in the table is never guessed.
+- Checks performed: test_every_linux.py (new): the program on simulated Fedora, Rocky, openSUSE and Arch. Not run on a real one.
+- Action required: none.
 
 ### 1.2.20261230.212623 - dnf, zypper and pacman, besides apt-get
 

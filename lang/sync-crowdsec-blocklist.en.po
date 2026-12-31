@@ -722,3 +722,15 @@ msgstr ") put back before the Proxmox firewall (PVEFW-INPUT)."
 
 msgid "Persistance : via l'entrée @reboot du cron (hôte Proxmox, netfilter-persistent volontairement absent)"
 msgstr "Persistence: via the cron @reboot entry (Proxmox host, netfilter-persistent deliberately absent)"
+
+msgid "      Au démarrage : l'entrée @reboot du cron (--install-cron) recrée ipsets et règles ~60 s après le démarrage."
+msgstr "      At boot: the @reboot entry of the cron (--install-cron) creates the ipsets and the rules again ~60 s after the start."
+
+msgid "échec de l'installation : lancez « "
+msgstr "installation failed: run « "
+
+msgid " » et lisez l'erreur"
+msgstr " » and read the error"
+
+msgid "Persistance : via l'entrée @reboot du cron (--install-cron)"
+msgstr "Persistence: by the @reboot entry of the cron (--install-cron)"

@@ -12,16 +12,24 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.38.20261230.204755"
+SCRIPT_VERSION="1.39.20261230.220434"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
 ZSHRC_FILE="${RLQ_ZSHRC_FILE:-/etc/zsh/zshrc}"          # 1.31: zsh never reads /etc/profile.d
+if [[ -z "${RLQ_ZSHRC_FILE:-}" && ! -d /etc/zsh && -f /etc/zshrc ]]; then ZSHRC_FILE=/etc/zshrc; fi      # 1.39: Fedora, RHEL, openSUSE
 if [[ -r "$REPO_DIR/apps/_i18n.sh" ]]; then
     # shellcheck source=/dev/null  # shared library shipped next to the program (tty_ligne: erase key of the questions)
     . "$REPO_DIR/apps/_i18n.sh"
 fi
 declare -F tty_ligne >/dev/null || tty_ligne() { :; }   # apps/_i18n.sh absent: no terminal preparation
+if [[ -r "$REPO_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program (package manager of the distribution)
+    . "$REPO_DIR/apps/_requis.sh"
+else
+    requis_gestionnaire() { command -v apt-get >/dev/null 2>&1 && echo apt-get; return 0; }
+    requis_commande() { echo "apt-get install $*"; }
+fi
 # Common option --color WHEN (apps/_color.sh): COLOR_ON=1 when the colors are written (--color, NO_COLOR, COLOR, then the terminal).
 COLOR_ON=0
 if [[ -r "$REPO_DIR/apps/_color.sh" ]]; then
@@ -568,8 +576,8 @@ first_setup_state() {
         nginx) first_setup_updates nginx-hardening ;;
         crowdsec)
             if [ -f "$r/etc/cron.d/sync-crowdsec-blocklist" ]; then FS_STATE=ok
-            elif ! command -v apt-get >/dev/null 2>&1; then
-                FS_STATE=na; FS_REASON="$(t "sync-crowdsec-blocklist.sh installe ses paquets avec apt-get, absent ici" "sync-crowdsec-blocklist.sh installs its packages with apt-get, missing here")"
+            elif [ -z "$(requis_gestionnaire)" ]; then
+                FS_STATE=na; FS_REASON="$(t "sync-crowdsec-blocklist.sh installe ses paquets avec apt-get, dnf, zypper ou pacman, absents ici" "sync-crowdsec-blocklist.sh installs its packages with apt-get, dnf, zypper or pacman, missing here")"
             fi ;;
         ufw-hook)
             f="$r/etc/ufw/after.init"
@@ -870,7 +878,7 @@ cmd_first_setup() {
 
 cmd_menu() {
     if ! command -v "$DIALOG_BIN" >/dev/null 2>&1; then
-        t "dialog est absent. L'installer en root : apt-get install -y dialog" "dialog is missing. Install it as root: apt-get install -y dialog" >&2; echo >&2
+        t "dialog est absent. L'installer en root : $(requis_commande dialog)" "dialog is missing. Install it as root: $(requis_commande dialog)" >&2; echo >&2
         exit 2
     fi
     [ -r /dev/tty ] && [ -w /dev/tty ] || { usage; exit 2; }

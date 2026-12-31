@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.34.20261230.132811"
+__version__ = "0.35.20261230.220434"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -228,6 +228,8 @@ def hourly_timer(enable, program, runner=run_systemctl, group=None):
     runner("daemon-reload")
     return True, tr(f"Rapport horaire desactive : {timer} arrete et supprime ; les rapports deja ecrits sont conserves dans {HOURLY_DIR}",
                     f"Hourly report disabled: {timer} stopped and removed; the reports already written are kept in {HOURLY_DIR}")
+# Debian and Ubuntu, then Fedora, RHEL and openSUSE (distribution package, then the packages of postgresql.org); the first one with files is the default.
+PG_LOG_GLOBS = ("/var/log/postgresql/*.log*", "/var/lib/pgsql/data/log/*.log*", "/var/lib/pgsql/*/data/log/*.log*")
 DEFAULTS = {
     "ACCESS_LOG": "/var/log/nginx/*access.log*",
     "ADVISE_RUN": "yes",
@@ -243,7 +245,7 @@ DEFAULTS = {
     "DAYS": str(DEFAULT_DAYS),
     "FAIL2BAN_LOG": "/var/log/fail2ban.log*",
     "FORMAT": "text",
-    "POSTGRES_LOG": "/var/log/postgresql/*.log*",
+    "POSTGRES_LOG": next((g for g in PG_LOG_GLOBS if glob.glob(g)), PG_LOG_GLOBS[0]),
     "REPORT_RELATIVE": "no",
     "WEB_MONITOR_STATE_DIR": "/var/lib/web-monitor",
     "NGINX_LOG_AUDIT_STATE_DIR": "~/.local/state/nginx-log-audit",
@@ -515,12 +517,30 @@ def detect_applications(forced, warnings):
     return found
 
 
+def pg_hba_files():
+    """Access file of PostgreSQL: /etc/postgresql on Debian and Ubuntu, the data folder elsewhere."""
+    places = ("/etc/postgresql/*/main/pg_hba.conf", "/var/lib/pgsql/data/pg_hba.conf", "/var/lib/pgsql/*/data/pg_hba.conf", "/var/lib/postgres/data/pg_hba.conf")
+    return next((p for p in places if glob.glob(p)), places[0])
+
+
+def install_command(package):
+    """Command of this distribution that installs a package (apps/_requis.py), or its name when it is not known."""
+    requis = load_shared("_requis")
+    return (requis.commande(package) if requis else "") or package
+
+
+def ssh_service():
+    """Name of the SSH service: ssh on Debian and Ubuntu, sshd elsewhere."""
+    requis = load_shared("_requis")
+    return "sshd" if requis and requis.gestionnaire() not in ("apt-get", None) else "ssh"
+
+
 def detect_components():
     """Services present on this server: nginx, postgresql, ssh, fail2ban."""
     components = []
     if shutil.which("nginx") or os.path.isdir("/etc/nginx"):
         components.append("nginx")
-    if glob.glob("/var/log/postgresql/*.log*") or os.path.isdir("/etc/postgresql") or shutil.which("psql"):
+    if glob.glob("/var/log/postgresql/*.log*") or os.path.isdir("/etc/postgresql") or os.path.isdir("/var/lib/pgsql") or shutil.which("psql"):
         components.append("postgresql")
     if os.path.exists("/etc/ssh/sshd_config") or os.path.exists("/usr/sbin/sshd"):
         components.append("ssh")
@@ -1188,7 +1208,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
         note("critical", tr("fail2ban absent", "fail2ban missing"),
              [tr("ce serveur est exposé (nginx ou SSH) sans fail2ban : aucune attaque n'est bannie automatiquement",
                  "this server is exposed (nginx or SSH) without fail2ban: no attack is banned automatically")],
-             ["apt-get install -y fail2ban", "nginx-hardening.sh --update"])
+             [install_command("fail2ban"), "nginx-hardening.sh --update"])
 
     # 2. SQL injections: waves, and the attempts that got a 2xx answer
     sqli_days = collections.defaultdict(int)
@@ -1260,7 +1280,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                  [tr(f"{sum(auth.values())} échec(s) : vérifier que PostgreSQL n'écoute que localement",
                      f"{sum(auth.values())} failure(s): check that PostgreSQL listens locally only")],
                  [f"zgrep -h 'authentication failed' {pg_logs} | tail -n 20",
-                  "ss -ltnp | grep 5432", "grep -v '^#' /etc/postgresql/*/main/pg_hba.conf | grep -v '^$'"])
+                  "ss -ltnp | grep 5432", f"grep -v '^#' {pg_hba_files()} | grep -v '^$'"])
 
     # 4. Alerts of web-monitor.py
     alerts = per_day("alerts")
@@ -1427,7 +1447,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
             note("warning", tr("Aucune donnée SSH", "No SSH data"),
                  [tr("ni fichier d'authentification recent ni journald lisible : les attaques SSH ne sont pas vues",
                      "neither a recent authentication file nor a readable journald: SSH attacks are not seen")],
-                 ["journalctl -u ssh --since '7 days ago' | grep -c 'Failed'"])
+                 ["journalctl -u ssh -u sshd --since '7 days ago' | grep -c 'Failed'"])
         elif failed:
             password = context.get("ssh_password", "yes")
             facts = [tr(f"{sum(failed.values())} échecs de connexion SSH de {len(failed)} adresse(s) : {top_text(failed)}",
@@ -1437,7 +1457,7 @@ def build_advice(agg, days, scopes, components, context, resolver=None):
                 facts.append(tr("connexion par mot de passe permise (PasswordAuthentication)",
                                 "password logins allowed (PasswordAuthentication)"))
                 commands += ["echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-no-password.conf",
-                             "sshd -t && systemctl reload ssh"]
+                             f"sshd -t && systemctl reload {ssh_service()}"]
             if "fail2ban" in components and "sshd" not in counter("fail2ban_jail"):
                 # 0.29: no ban is expected while no address reaches maxretry: the journald reminder and the check are
                 # given only when an address had at least maxretry failures in one day and the jail banned nobody

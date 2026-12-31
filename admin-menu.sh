@@ -38,7 +38,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.9.20261230.132811"
+readonly SCRIPT_VERSION="1.10.20261230.220434"
 readonly SCRIPT_NAME="admin-menu"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -166,15 +166,35 @@ config_resumer() {
     done
 }
 
+# shellcheck source=/dev/null  # library shipped next to the program
+. "$SCRIPT_DIR/apps/_requis.sh"
+
 # dialog_presente: true when the dialog command exists.
 dialog_presente() { command -v dialog >/dev/null 2>&1; }
 
-# installer_dialog: installs dialog with apt (root, or sudo): apt-get update, then install; each command is shown when --verbose.
+# installer_dialog: installs dialog with the package manager of the system (root, or sudo; apt-get update first on Debian); each command is shown when --verbose.
 installer_dialog() {
     local -a prefixe=() maj=() cmd=()
     if dialog_presente; then
         echo "${C_GREEN}[OK]${C_RESET} $(t "dialog est déjà installé." "dialog is already installed.")"
         return 0
+    fi
+    if [[ "$(requis_gestionnaire)" != apt-get ]]; then
+        if ! requis_argv dialog; then
+            echo "${C_RED}[ERR]${C_RESET} $(t "gestionnaire de paquets non reconnu : installer dialog avec les outils de la distribution." \
+                "package manager not known: install dialog with the tools of the distribution.")" >&2
+            return 1
+        fi
+        if (( EUID != 0 )); then prefixe=(sudo); fi
+        cmd=(${prefixe[@]+"${prefixe[@]}"} "${REQUIS_ARGV[@]}")
+        printf '%s\n' "$(t "Installation de dialog (${REQUIS_ARGV[0]}), patientez..." "Installing dialog (${REQUIS_ARGV[0]}), please wait...")"
+        if (( VERBOSE == 1 )); then echo "+ ${cmd[*]}"; fi
+        if "${cmd[@]}" && dialog_presente; then
+            echo "${C_GREEN}[OK]${C_RESET} $(t "dialog installé." "dialog installed.")"
+            return 0
+        fi
+        echo "${C_RED}[ERR]${C_RESET} $(t "échec de l'installation de dialog." "dialog installation failed.")" >&2
+        return 1
     fi
     if (( EUID == 0 )); then
         prefixe=(env DEBIAN_FRONTEND=noninteractive)

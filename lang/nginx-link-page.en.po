@@ -166,9 +166,6 @@ msgstr ": not in the group "
 msgid "retiré du groupe"
 msgstr "removed from the group"
 
-msgid "openssl absent (sudo apt install openssl)"
-msgstr "openssl not found (sudo apt install openssl)"
-
 msgid "Mot de passe de "
 msgstr "Password of "
 
@@ -216,9 +213,6 @@ msgstr " is an address of Odoo (e.g. /r: tracked links of the e-mails); choose a
 
 msgid "Installation des paquets : "
 msgstr "Installing packages: "
-
-msgid "installation en échec : lancer « sudo apt-get install "
-msgstr "installation failed: run \"sudo apt-get install "
 
 msgid " » et lire l'erreur"
 msgstr "\" and read the error"
@@ -471,9 +465,6 @@ msgstr "SCRIPT=yes (the page script asks Odoo who is logged in)"
 
 msgid "VCARD=yes : SITE_VCARD_EMAIL, SITE_VCARD_PHONE ou SITE_VCARD_URL à remplir"
 msgstr "VCARD=yes: SITE_VCARD_EMAIL, SITE_VCARD_PHONE or SITE_VCARD_URL to fill in"
-
-msgid "QR=yes : qrencode absent (sudo apt install qrencode, ou sudo nginx-link-page.sh --update l'installe)"
-msgstr "QR=yes: qrencode missing (sudo apt install qrencode, or sudo nginx-link-page.sh --update installs it)"
 
 msgid "QR=yes : adresse publique inconnue : SITE_BASE_URL (ou un seul certificat sur le serveur)"
 msgstr "QR=yes: public address unknown: SITE_BASE_URL (or a single certificate on the server)"
@@ -898,3 +889,21 @@ msgstr "openssl:openssl:mots de passe des pages protégées|passwords of the pro
 
 msgid "qrencode:qrencode:codes QR des pages|QR codes of the pages"
 msgstr "qrencode:qrencode:codes QR des pages|QR codes of the pages"
+
+msgid "openssl absent (sudo "
+msgstr "openssl not found (sudo "
+
+msgid "installation en échec : lancer « sudo "
+msgstr "installation failed: run « sudo "
+
+msgid "QR=yes : qrencode absent (sudo "
+msgstr "QR=yes: qrencode missing (sudo "
+
+msgid ", ou sudo nginx-link-page.sh --update l'installe)"
+msgstr ", or sudo nginx-link-page.sh --update installs it)"
+
+msgid " : installer nginx avec le gestionnaire de paquets"
+msgstr ": install nginx with the package manager"
+
+msgid "installation en échec : lancer « sudo apt-get install "
+msgstr "installation failed: run « sudo apt-get install "

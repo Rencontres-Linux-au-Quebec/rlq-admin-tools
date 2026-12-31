@@ -180,6 +180,10 @@ class ServiceEtProgrammes(PareFeuSelonLaConfiguration):
         script = open(self.prog, encoding="utf-8").read()
         debut = script.index("paquet_installer() {")
         fonction = script[debut:script.index("\n}\n", debut) + 2]
+        for nom in ("paquets_poser() {", "paquets_commande() {"):
+            i = script.index(nom)
+            fonction = script[i:script.index("\n", i) if script[i:script.index("\n", i)].endswith("}") else script.index("\n}\n", i) + 2] + "\n" + fonction
+        fonction = f'. "{os.path.join(SCRIPTS_DIR, "apps", "_requis.sh")}"\n' + fonction
         self.mock("apt-get", f'echo "$@" >> {self.d}/apt.log; printf "#!/bin/bash\\nexit 0\\n" > {self.bin}/outil-test-absent; chmod +x {self.bin}/outil-test-absent')
         base = ('pass() { echo "PASS $1"; }; warn() { echo "WARN $1"; }; fail() { echo "FAIL $1"; }; run() { "$@"; }; '
                 f'{fonction}; CHECK_ONLY=@C@; paquet_installer outil-test-absent paquet-test')

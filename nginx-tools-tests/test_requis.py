@@ -194,7 +194,7 @@ class Requis(unittest.TestCase):
                 g = self.r.gestionnaire()
                 r = subprocess.run(["bash", "-c", f'set -u; . "{REQUIS_SH}"; requis_gestionnaire; requis_commande graphicsmagick libheif-plugin-libde265 imagemagick'],
                                    capture_output=True, text=True, check=True)
-                paquets = [p for d in ("graphicsmagick", "libheif-plugin-libde265", "imagemagick") for p in self.r.paquets_de(d, g)]
+                paquets = list(dict.fromkeys(p for d in ("graphicsmagick", "libheif-plugin-libde265", "imagemagick") for p in self.r.paquets_de(d, g)))
                 lignes = r.stdout.splitlines()
                 self.assertEqual(lignes[0], g)
                 self.assertEqual([m for m in lignes[1].split() if m not in ("install", "-S", "--needed")], [g, *paquets])

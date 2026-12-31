@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.2.20261230.212623"
+__version__ = "1.3.20261230.220434"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REFUS_JOURS = 30                     # a "no" is remembered this many days per package
 RAPPEL_HEURES = 24                   # without a terminal: the line with the command at most once in this many hours, per program
@@ -126,6 +126,16 @@ def paquets_de(paquet, g):
     except OSError:
         pass
     return None
+
+
+def commande(*paquets):
+    """The command that installs these Debian packages here, for a message ("dnf install -y GeoIP"); "" when it is not known."""
+    g, noms = gestionnaire(), []
+    for p in paquets:
+        for nom in paquets_de(p, g) or []:
+            if nom not in noms:
+                noms.append(nom)
+    return " ".join(INSTALLER[g] + noms) if noms else ""
 
 
 def dossier_etat():

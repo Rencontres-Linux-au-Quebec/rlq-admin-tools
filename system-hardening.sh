@@ -85,7 +85,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.39.20261230.132811"
+readonly SCRIPT_VERSION="1.40.20261230.220434"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -193,9 +193,19 @@ choose_language() {
 
 # Counters and messages: one line per point, with the tag read by apps/_rapport.sh.
 N_OK=0; N_WARN=0; N_FAIL=0
+# sans_update TEXT (1.40): on a system where --update is refused, the advice to run it is taken out of the messages.
+sans_update() {
+    local texte="$1"
+    if (( SUPPORTED == 0 )); then
+        texte="${texte% : system-hardening.sh --update*}"; texte="${texte%: system-hardening.sh --update*}"
+        texte="${texte// (system-hardening.sh --update)/}"
+    fi
+    printf '%s' "$texte"
+}
+SUPPORTED=1                                                               # detect_system decides
 pass() { N_OK=$((N_OK + 1)); echo "  ${C_GREEN}[OK]${C_RESET} $*"; }
-warn() { N_WARN=$((N_WARN + 1)); echo "  ${C_YELLOW}[ATTN]${C_RESET} $*"; }
-fail() { N_FAIL=$((N_FAIL + 1)); echo "  ${C_RED}$(t "[ÉCHEC]" "[FAIL]")${C_RESET} $*"; }
+warn() { local texte; texte="$(sans_update "$1")"; set -- "$texte"; N_WARN=$((N_WARN + 1)); echo "  ${C_YELLOW}[ATTN]${C_RESET} $*"; }
+fail() { local texte; texte="$(sans_update "$1")"; set -- "$texte"; N_FAIL=$((N_FAIL + 1)); echo "  ${C_RED}$(t "[ÉCHEC]" "[FAIL]")${C_RESET} $*"; }
 info() { echo "  ${C_DIM}[INFO]${C_RESET} $*"; }
 skip() { echo "  ${C_DIM}[SKIP]${C_RESET} $*"; }
 title() { echo; echo "${C_CYAN}$*${C_RESET}"; }
@@ -440,7 +450,52 @@ describe_machine() {
 # the pattern is there: grep -q stops at the first match and closes the pipe, the writer still writing gets SIGPIPE, and
 # pipefail reports its failure (seen with "nft list ruleset" on YunoHost 12.1). grep without -q reads the whole input.
 grep_q() { grep "$@" >/dev/null; }
-pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep_q "install ok installed"; }
+if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+    # shellcheck source=/dev/null  # library shipped next to the program
+    . "$SCRIPT_DIR/apps/_requis.sh"
+else
+    requis_firewalld() { return 1; }
+    requis_commande() { return 0; }
+    requis_service_ssh() { echo ssh; }
+    requis_gestionnaire() { return 0; }
+fi
+# autre_systeme: Fedora, RHEL, openSUSE or Arch. install_hint PACKAGE: " : sudo dnf install PACKAGE" there, nothing when the name is not known.
+autre_systeme() { case "$(requis_gestionnaire)" in dnf|zypper|pacman) return 0 ;; *) return 1 ;; esac; }
+install_hint() { local c; c="$(requis_commande "$1")"; if [[ -n "$c" ]]; then echo " : sudo $c"; fi; }
+# auto_updates_other (1.40, check only): the automatic updates of the distributions other than Debian and Ubuntu.
+auto_updates_other() {
+    local timer manager
+    title "1. $(t "mises à jour automatiques" "automatic updates")"
+    if (( DO_UU == 0 )); then skip "$(t "désactivé (UNATTENDED_UPGRADES=no)" "disabled (UNATTENDED_UPGRADES=no)")"; return 0; fi
+    manager="$(requis_gestionnaire)"
+    case "$manager" in
+        dnf)
+            for timer in dnf5-automatic.timer dnf-automatic.timer dnf-automatic-install.timer; do
+                if systemctl is-enabled "$timer" >/dev/null 2>&1; then
+                    if [[ "$timer" == *-install.timer ]] || grep -Eq '^[[:space:]]*apply_updates[[:space:]]*=[[:space:]]*(yes|true|1)' "${SYSTEM_HARDENING_DNF_CONF:-/etc/dnf/automatic.conf}" 2>/dev/null; then
+                        pass "$(t "mises à jour installées automatiquement" "updates installed automatically") ($timer)"
+                    else
+                        warn "$timer : $(t "télécharge sans installer ; mettre apply_updates = yes dans /etc/dnf/automatic.conf" "downloads without installing; set apply_updates = yes in /etc/dnf/automatic.conf")"
+                    fi
+                    reboot_check; return 0
+                fi
+            done
+            fail "$(t "aucune mise à jour automatique : dnf install dnf-automatic, puis upgrade_type = security et apply_updates = yes dans /etc/dnf/automatic.conf, puis activer son minuteur (systemctl list-unit-files '*automatic.timer')" \
+                "no automatic update: dnf install dnf-automatic, then upgrade_type = security and apply_updates = yes in /etc/dnf/automatic.conf, then enable its timer (systemctl list-unit-files '*automatic.timer')")" ;;
+        zypper) info "$(t "correctifs de sécurité : zypper patch --category security (Leap) ou zypper dup (Tumbleweed), à lancer régulièrement" \
+            "security updates: zypper patch --category security (Leap) or zypper dup (Tumbleweed), to run regularly")" ;;
+        pacman) info "$(t "Arch n'a pas de correctifs de sécurité séparés : pacman -Syu, à lancer régulièrement et à surveiller" \
+            "Arch has no separate security updates: pacman -Syu, to run regularly and to watch")" ;;
+        *) info "$(t "gestionnaire de paquets non reconnu : mises à jour non contrôlées" "package manager not known: updates not checked")" ;;
+    esac
+    reboot_check
+}
+pkg_installed() {
+    case "$(requis_gestionnaire)" in           # 1.40: auditd is the package audit outside Debian (audit-libs alone is not enough: the command is looked for)
+        dnf|zypper|pacman) case "$1" in auditd) have auditd || [[ -x /usr/sbin/auditd ]] ;; *) have "$1" ;; esac; return ;;
+    esac
+    dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep_q "install ok installed"
+}
 
 APT_UPDATED=0
 pkg_install() {
@@ -491,6 +546,7 @@ nft_filters_input() {
 local_firewall_state() {
     local regles
     if have ufw && ufw status 2>/dev/null | grep_q '^Status: active'; then echo active; return 0; fi
+    if requis_firewalld; then echo active; return 0; fi
     if have iptables; then
         if ! regles="$(iptables -S INPUT 2>/dev/null)"; then
             is_root || { echo unknown; return 0; }
@@ -547,6 +603,7 @@ EOF
 }
 
 uu_check() {
+    if autre_systeme; then auto_updates_other; return 0; fi
     title "1. unattended-upgrades ($(t "correctifs de sécurité" "security updates"))"
     if (( DO_UU == 0 )); then skip "$(t "désactivé (UNATTENDED_UPGRADES=no)" "disabled (UNATTENDED_UPGRADES=no)")"; return 0; fi
     if pkg_installed unattended-upgrades; then
@@ -733,11 +790,13 @@ audit_check() {
         return 0
     fi
     if pkg_installed auditd; then pass "$(t "paquet auditd installé" "package auditd installed")"
+    elif autre_systeme; then fail "$(t "auditd absent" "auditd missing")$(install_hint auditd)"; return 0
     else fail "$(t "paquet auditd absent" "package auditd missing") : system-hardening.sh --update"; return 0; fi
     if have systemctl && systemd_running; then
         if systemctl is-active auditd >/dev/null 2>&1; then pass "$(t "service auditd actif" "service auditd active")"
         else fail "$(t "service auditd arrêté" "service auditd stopped") : systemctl enable --now auditd"; fi
     fi
+    if autre_systeme; then info "$(t "règles d'audit de la suite : Debian, Ubuntu et Proxmox seulement" "audit rules of the suite: Debian, Ubuntu and Proxmox only")"; return 0; fi
     if [[ -f "$AUDIT_FILE" ]] && [[ "$(cat -- "$AUDIT_FILE")" == "$(audit_content)" ]]; then
         pass "$(t "règles rlq-* à jour :" "rlq-* rules up to date:") $AUDIT_FILE ($(grep -c '^-' "$AUDIT_FILE" || true) $(t "règles" "rules"))"
     elif [[ -f "$AUDIT_FILE" ]]; then
@@ -1062,7 +1121,14 @@ aide_check() {
     title "3. AIDE ($(t "intégrité des fichiers" "file integrity"))"
     if (( DO_AIDE == 0 )); then skip "$(t "désactivé (AIDE=no)" "disabled (AIDE=no)")"; return 0; fi
     if pkg_installed aide; then pass "$(t "paquet aide installé" "package aide installed")"
+    elif autre_systeme; then fail "$(t "AIDE absent" "AIDE missing")$(install_hint aide)"; return 0
     else fail "$(t "paquet aide absent" "package aide missing") : system-hardening.sh --update"; return 0; fi
+    if autre_systeme; then
+        if compgen -G "$AIDE_DB_DIR/aide.db*" >/dev/null; then pass "$(t "base de référence présente" "baseline present") ($AIDE_DB_DIR)"
+        elif ! is_root; then warn "$(t "base de référence non vérifiée sans root" "baseline not checked without root") ($AIDE_DB_DIR)"
+        else fail "$(t "aucune base de référence : aide --init, puis renommer aide.db.new.gz en aide.db.gz dans" "no baseline: aide --init, then rename aide.db.new.gz to aide.db.gz in") $AIDE_DB_DIR"; fi
+        return 0
+    fi
     if [[ -f "$AIDE_FILE" ]] && [[ "$(cat -- "$AIDE_FILE")" == "$(aide_content)" ]]; then
         pass "$(t "exclusions à jour :" "exclusions up to date:") $AIDE_FILE"
     elif [[ -f "$AIDE_FILE" ]]; then
@@ -1209,6 +1275,7 @@ EOF
 notify_check() {
     title "4. $(t "Sommaire quotidien par courriel" "Daily summary by e-mail")"
     if (( DO_NOTIFY_TIMER == 0 )); then skip "$(t "désactivé (NOTIFY=no)" "disabled (NOTIFY=no)")"; return 0; fi
+    if autre_systeme; then skip "$(t "Debian, Ubuntu et Proxmox seulement" "Debian, Ubuntu and Proxmox only")"; return 0; fi
     if mail_ready; then pass "$(t "courriel de la suite configuré" "mail of the suite configured") ($MAIL_CONF)"
     else warn "$(t "courriel de la suite non configuré : nginx-hardening.sh --update --mail-setup (sinon le sommaire n'est qu'affiché)" "mail of the suite not configured: nginx-hardening.sh --update --mail-setup (otherwise the summary is only printed)")"; fi
     if [[ -f "$NOTIFY_TIMER" ]] && [[ "$(cat -- "$NOTIFY_TIMER")" == "$(notify_timer_content)" ]] && [[ -f "$NOTIFY_SERVICE" ]] && [[ "$(cat -- "$NOTIFY_SERVICE")" == "$(notify_service_content)" ]]; then
@@ -2047,7 +2114,7 @@ ssh_check() {
             echo "    1) $(t "installer votre clé publique dans ~/.ssh/authorized_keys du compte d'administration" "install your public key in ~/.ssh/authorized_keys of the administration account")"
             echo "    2) $(t "ouvrir une SECONDE session SSH par clé et la garder ouverte" "open a SECOND SSH session with your key and keep it open")"
             echo "    3) $(t "créer /etc/ssh/sshd_config.d/99-rlq-cles-seulement.conf contenant : PasswordAuthentication no"                 "create /etc/ssh/sshd_config.d/99-rlq-cles-seulement.conf containing: PasswordAuthentication no")"
-            echo "    4) $(t "tester : sshd -t puis systemctl reload ssh (ne fermez pas la session d'origine avant d'avoir réussi une connexion par clé)"                 "test: sshd -t then systemctl reload ssh (do not close the original session before a key login has worked)")"
+            echo "    4) $(t "tester : sshd -t puis systemctl reload $(requis_service_ssh) (ne fermez pas la session d'origine avant d'avoir réussi une connexion par clé)"                 "test: sshd -t then systemctl reload ssh (do not close the original session before a key login has worked)")"
             fail "$(t "mots de passe acceptés en SSH : à corriger maintenant (voir ci-dessus)" "passwords accepted by SSH: to fix now (see above)")" ;;
         *)
             warn "$(t "configuration SSH illisible ($SSHD_CONFIG) : vérifier PasswordAuthentication à la main" "SSH configuration unreadable ($SSHD_CONFIG): check PasswordAuthentication by hand")" ;;
@@ -2165,10 +2232,15 @@ firewall_check() {
         *)
             etat="$(local_firewall_state)"
             case "$etat" in
-                active) pass "$(t "pare-feu actif (ufw, iptables ou nftables filtre l'entrée)" "firewall active (ufw, iptables or nftables filters the input)")" ;;
+                active) pass "$(t "pare-feu actif (ufw, firewalld, iptables ou nftables filtre l'entrée)" "firewall active (ufw, firewalld, iptables or nftables filters the input)")" ;;
                 unknown) warn "$(t "pare-feu non vérifié sans root (iptables -S INPUT, nft list ruleset)" "firewall not checked without root (iptables -S INPUT, nft list ruleset)")" ;;
                 *)
                     firewall_banner "$(t "AUCUN PARE-FEU ACTIF : TOUS LES PORTS EN ÉCOUTE SONT JOIGNABLES" "NO ACTIVE FIREWALL: EVERY LISTENING PORT CAN BE REACHED")"
+                    case "$(requis_gestionnaire)" in dnf|zypper)
+                        fail "$(t "aucun pare-feu actif : avec une session SSH ouverte, systemctl enable --now firewalld ; firewall-cmd --permanent --add-service=ssh (http et https pour un site) ; firewall-cmd --reload" \
+                            "no active firewall: with an SSH session open, systemctl enable --now firewalld ; firewall-cmd --permanent --add-service=ssh (http and https for a site) ; firewall-cmd --reload")"
+                        return 0 ;;
+                    esac
                     echo "  $(t "À faire, avec une session SSH ouverte : ufw allow PORT_SSH/tcp ; ufw allow 80,443/tcp ; ufw enable ; puis ufw status (YunoHost : yunohost firewall reload)" \
                         "To do, with an SSH session open: ufw allow SSH_PORT/tcp ; ufw allow 80,443/tcp ; ufw enable ; then ufw status (YunoHost: yunohost firewall reload)")"
                     fail "$(t "aucun pare-feu actif sur cette machine" "no active firewall on this machine")" ;;
@@ -2390,6 +2462,7 @@ fail2ban_check() {
     local jails jail banned ip total=0 fw_text not_found="" refused="" levees=""
     if (( DO_FAIL2BAN == 1 )) && in_container; then :; else return 0; fi
     title "8. fail2ban"
+    if ! have fail2ban-client && autre_systeme; then fail "$(t "fail2ban absent" "fail2ban missing")$(install_hint fail2ban)"; return 0; fi
     if ! have fail2ban-client; then fail "$(t "fail2ban absent : system-hardening.sh --update" "fail2ban missing: system-hardening.sh --update")"; return 0; fi
     if ! fail2ban_running; then fail "$(t "fail2ban arrêté : les attaques ne sont pas bannies (system-hardening.sh --update)" "fail2ban stopped: attacks are not banned (system-hardening.sh --update)")"; return 0; fi
     if ! is_root; then warn "$(t "jails de fail2ban non vérifiées sans root (fail2ban-client status)" "fail2ban jails not checked without root (fail2ban-client status)")"; return 0; fi
@@ -3368,7 +3441,7 @@ esac
 
 echo
 if (( N_FAIL > 0 )); then
-    echo "$(t "Bilan :" "Result:") ${C_RED}$N_FAIL $(t "échec(s)" "failure(s)")${C_RESET}, $N_WARN $(t "à regarder" "to look at"), $N_OK OK$( [[ "$MODE" == check ]] && echo " : system-hardening.sh --update $(t "pour corriger" "to fix")")"
+    echo "$(t "Bilan :" "Result:") ${C_RED}$N_FAIL $(t "échec(s)" "failure(s)")${C_RESET}, $N_WARN $(t "à regarder" "to look at"), $N_OK OK$( [[ "$MODE" == check ]] && (( SUPPORTED == 1 )) && echo " : system-hardening.sh --update $(t "pour corriger" "to fix")")"
     exit 1
 fi
 echo "$(t "Bilan :" "Result:") ${C_GREEN}$(t "aucun échec" "no failure")${C_RESET}, $N_WARN $(t "à regarder" "to look at"), $N_OK OK"

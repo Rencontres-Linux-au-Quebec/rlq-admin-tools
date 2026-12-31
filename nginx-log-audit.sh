@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.214.20261230.183256"
+readonly SCRIPT_VERSION="2.215.20261230.220434"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -1012,11 +1012,37 @@ nft_bans_lire() {
     grep -E '^ *set bans ' "$NFT_BANS_FILE" 2>/dev/null | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' || true
 }
 
+# 2.215: Fedora, RHEL, openSUSE and Arch have no netfilter-persistent, and nftables.service conflicts with firewalld: a small unit loads the file of
+# the bans at boot, after the firewall of the distribution. Its table is separate: a reload of firewalld does not touch it.
+NFT_BANS_UNIT="${NGINX_LOG_AUDIT_NFT_UNIT:-/etc/systemd/system/rlq-bans.service}"
+nft_bans_autre_systeme() {
+    case "$(requis_gestionnaire)" in dnf|zypper|pacman) command -v nft >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1 && ! ufw_active ;; *) return 1 ;; esac
+}
+nft_bans_unite() {
+    local texte
+    texte="# Written by nginx-log-audit.sh: loads the manual bans at boot. To remove it: systemctl disable --now rlq-bans.service
+[Unit]
+Description=Manual bans of nginx-log-audit.sh
+After=firewalld.service nftables.service iptables.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$(command -v nft) -f $NFT_BANS_FILE
+[Install]
+WantedBy=multi-user.target"
+    if [[ "$(cat "$NFT_BANS_UNIT" 2>/dev/null)" != "$texte" ]]; then
+        printf '%s\n' "$texte" > "$NFT_BANS_UNIT" 2>/dev/null || return 0
+        run systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    run systemctl enable rlq-bans.service >/dev/null 2>&1 || true
+    return 0
+}
+
 # nft_bans_ecrire [IP] : writes the file and loads the table. IP (optional) is left out, as being lifted.
 nft_bans_ecrire() {
     local retirer="${1:-}" ips elems tmp
     command -v nft >/dev/null 2>&1 || return 0
-    if ! grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null; then
+    if ! grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null && ! nft_bans_autre_systeme; then
         # 2.199: said only when nothing else keeps the rules. On Odoo (iptables-persistent) and BigBlueButton (ufw), nftables is not used: the
         # warning was false, even at a lift ("ban not kept"), just before "rules saved".
         if command -v netfilter-persistent >/dev/null 2>&1 || ufw_active; then return 0; fi
@@ -1048,6 +1074,7 @@ nft_bans_ecrire() {
     rm -f "$tmp"
     run nft delete table inet rlq_bans >/dev/null 2>&1 || true
     if run nft -f "$NFT_BANS_FILE" >/dev/null 2>&1; then
+        if ! grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null; then nft_bans_unite; fi
         echo "${C_GREEN}Bannissements conservés par nftables : $NFT_BANS_FILE ($(grep -c . <<<"$ips") adresse(s)).${C_RESET}"
     else
         echo "${C_RED}nft -f $NFT_BANS_FILE a échoué : lancer « nft -c -f $NFT_BANS_FILE » pour voir l'erreur.${C_RESET}" >&2
@@ -1059,6 +1086,7 @@ nft_bans_ecrire() {
 # the file written by nft_bans_ecrire is then loaded by nftables itself, with no backup tool to install.
 nft_bans_persistant() {
     [[ -f "$NFT_BANS_FILE" ]] || return 1
+    if [[ -f "$NFT_BANS_UNIT" ]] && nft_bans_autre_systeme && systemctl is-enabled rlq-bans.service >/dev/null 2>&1; then return 0; fi
     grep -q 'nftables\.d' "$NFT_BANS_CONF" 2>/dev/null || return 1
     command -v systemctl >/dev/null 2>&1 && systemctl is-enabled nftables >/dev/null 2>&1
 }
@@ -1099,7 +1127,7 @@ persist_firewall() {
         echo "${C_YELLOW}Pour la rendre permanente : inclure /etc/nftables.d/*.conf dans $NFT_BANS_CONF et activer nftables (systemctl enable nftables).${C_RESET}"
         return 0
     fi
-    if { ! command -v ufw >/dev/null 2>&1 || [[ "${FIREWALL_TOOL:-}" == "iptables" ]]; } && command -v apt-get >/dev/null 2>&1 && [[ "$(id -u)" == "0" ]]; then
+    if { ! command -v ufw >/dev/null 2>&1 || [[ "${FIREWALL_TOOL:-}" == "iptables" ]]; } && [[ "$(requis_gestionnaire)" == apt-get ]] && command -v apt-get >/dev/null 2>&1 && [[ "$(id -u)" == "0" ]]; then
         # Neither ufw nor a backup tool: the firewall is iptables alone, whose rules disappear at reboot - we install what keeps them (iptables-persistent removes nothing
         # without ufw; with ufw installed, apt would remove it, hence the exclusion above). 2.188: a server whose profile says iptables (Odoo)
         # does not use ufw: ufw_active was false above, so removing it takes no protection away.
@@ -1111,7 +1139,9 @@ persist_firewall() {
         echo "${C_RED}Installation de iptables-persistent en échec : lancer « apt-get install iptables-persistent ipset-persistent » et lire l'erreur.${C_RESET}"
     fi
     echo "${C_YELLOW}Règle en mémoire seulement : aucun outil de sauvegarde installé (netfilter-persistent absent).${C_RESET}"
-    if command -v ufw >/dev/null 2>&1 && [[ "${FIREWALL_TOOL:-}" != "iptables" ]]; then
+    if [[ "$(requis_gestionnaire)" != apt-get ]]; then
+        echo "${C_YELLOW}Pour la rendre permanente : installer nftables, puis relancer ce bannissement.${C_RESET}"
+    elif command -v ufw >/dev/null 2>&1 && [[ "${FIREWALL_TOOL:-}" != "iptables" ]]; then
         echo "${C_YELLOW}ufw est installé (inactif) : NE PAS installer iptables-persistent, apt supprimerait ufw.${C_RESET}"
     else
         echo "${C_YELLOW}Pour la rendre permanente : apt install iptables-persistent ipset-persistent, puis relancer ce${C_RESET}"
@@ -1452,6 +1482,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     if [[ "$(sed 1d "$cron" 2>/dev/null)" != "$(printf '%s\n' "$contenu" | sed 1d)" ]]; then
         printf '%s\n' "$contenu" > "$cron" 2>/dev/null && chmod 644 "$cron" 2>/dev/null \
             && echo "Échéances : $cron écrit (levée des bannissements échus chaque jour à 04:23 ; journal /var/log/nginx-log-audit-expiry.log)."
+        requis_cron
     fi
     return 0
 }
@@ -1696,7 +1727,7 @@ preuves_ip() {
         echo "    PTR : non vérifiable — délai dépassé (5 s) : le serveur DNS ne répond pas. La décision repose sur les"
         echo "          autres preuves ci-dessous."
     elif [[ "$dns" == "outil" ]]; then
-        echo "    PTR : non vérifiable — aucun outil DNS (dig, host, getent) ; installer : apt install bind9-dnsutils"
+        echo "    PTR : non vérifiable : aucun outil DNS (dig, host, getent) ; installer : $(requis_commande bind9-dnsutils)"
     elif [[ -z "$ptr" ]]; then
         echo "    PTR : ${C_MAL}aucun${C_RESET} — pas de nom inverse déclaré : fréquent pour les serveurs loués et les machines"
         echo "          compromises ; rare pour un fournisseur d'accès grand public ou un moteur de recherche."

@@ -681,7 +681,7 @@ class SetupNginxOdoo(BaseNginxHardening):
         self.mock("apt-cache", 'echo "geoip-bin:"; echo "  Installed: (none)"; echo "  Candidate: 1.6.12-10"')
         out = re.sub(r"\x1b\[[0-9;]*m", "", self.setup("--check"))
         self.assertIn("--- 14) Pays des adresses IP : geoip-bin (base locale) ---", out)
-        self.assertIn("[ATTN] geoip-bin absent — RECOMMANDÉ (pas facultatif)", out)
+        self.assertIn("[ATTN] geoip-bin absent : RECOMMANDÉ (pas facultatif)", out)
         self.assertFalse(os.path.exists(appels), "--check ne doit rien installer")
         out = re.sub(r"\x1b\[[0-9;]*m", "", self.setup("--update"))
         self.assertIn("geoip-bin et geoip-database installés", out)

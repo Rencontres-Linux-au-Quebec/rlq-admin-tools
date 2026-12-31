@@ -55,7 +55,7 @@ import tarfile
 import time
 import urllib.parse
 
-__version__ = "0.11.20261230.132811"
+__version__ = "0.12.20261230.220434"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -626,6 +626,15 @@ def remote_command(target, command):
     return completed.returncode, completed.stdout
 
 
+# The target can be another distribution than this computer: its package manager is looked for there (same package name everywhere; EPEL on RHEL).
+LYNIS_INSTALL = ("export DEBIAN_FRONTEND=noninteractive; . /etc/os-release 2>/dev/null; case \" $ID $ID_LIKE \" in "
+                 "*\" debian \"*|*\" ubuntu \"*) apt-get install -y lynis ;; "
+                 "*\" fedora \"*|*\" rhel \"*) dnf install -y lynis ;; "
+                 "*suse*) zypper --non-interactive install lynis ;; "
+                 "*\" arch \"*) pacman -S --needed --noconfirm lynis ;; "
+                 "*) apt-get install -y lynis ;; esac >/dev/null 2>&1 && echo INSTALLED")
+
+
 def run_lynis(name, target, install, output_dir):
     """Lynis on one host: installed when missing (unless install is False); the report is stored in the output folder."""
     code, _out = remote_command(target, "command -v lynis >/dev/null 2>&1")
@@ -633,7 +642,7 @@ def run_lynis(name, target, install, output_dir):
         if not install:
             print(f"  {status_tag('fail')} {name}: " + say("lynis absent (--no-install l'interdit)", "lynis missing (--no-install forbids it)"))
             return None
-        code, out = remote_command(target, "DEBIAN_FRONTEND=noninteractive apt-get install -y lynis >/dev/null 2>&1 && echo INSTALLED")
+        code, out = remote_command(target, LYNIS_INSTALL)
         if "INSTALLED" not in out:
             print(f"  {status_tag('fail')} {name}: " + say("installation de lynis impossible", "lynis installation failed"))
             return None

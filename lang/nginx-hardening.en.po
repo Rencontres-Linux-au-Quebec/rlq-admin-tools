@@ -285,32 +285,14 @@ msgstr "no hardening configuration shipped for this application (ACME directory 
 msgid "--- 2) Journal catch-all (/var/log/nginx/odoo-catchall-444.log) ---"
 msgstr "--- 2) Catch-all log (/var/log/nginx/odoo-catchall-444.log) ---"
 
-msgid " existe déjà, propriétaire correct (www-data:adm)."
-msgstr " already exists, correct owner (www-data:adm)."
-
 msgid " existe mais son propriétaire est '"
 msgstr " exists but its owner is '"
-
-msgid "' (attendu www-data:adm)."
-msgstr "' (expected www-data:adm)."
-
-msgid " : propriétaire corrigé (www-data:adm)."
-msgstr " : owner corrected (www-data:adm)."
-
-msgid " : impossible de définir le propriétaire www-data:adm (utilisateur ou groupe absent sur ce système ?) — à corriger manuellement si nécessaire."
-msgstr " : cannot set owner www-data:adm (user or group missing on this system?) — fix manually if needed."
 
 msgid " n'existe pas (relancer avec --update pour le créer)."
 msgstr " does not exist (rerun with --update to create it)."
 
 msgid " n'existe pas — nginx est-il installé ? (le paquet nginx crée normalement ce répertoire). Impossible de créer le journal catch-all tant que ce répertoire n'existe pas."
 msgstr " does not exist — is nginx installed? (the nginx package normally creates this directory). Cannot create the catch-all log while this directory does not exist."
-
-msgid " créé, propriétaire www-data:adm."
-msgstr " created, owner www-data:adm."
-
-msgid " créé mais impossible de définir le propriétaire www-data:adm (utilisateur ou groupe absent sur ce système ?) — à corriger manuellement si nécessaire."
-msgstr " created but cannot set owner www-data:adm (user or group missing on this system?) — fix manually if needed."
 
 msgid "pas de capteur catch-all dans sa configuration nginx"
 msgstr "no catch-all sensor in its nginx configuration"
@@ -675,9 +657,6 @@ msgstr "--- 10) HSTS actually sent by each name served over HTTPS ---"
 msgid "nginx introuvable — étape ignorée."
 msgstr "nginx not found — step skipped."
 
-msgid "curl introuvable — impossible de tester HSTS réellement (apt install curl)."
-msgstr "curl not found — cannot really test HSTS (apt install curl)."
-
 msgid "Aucun server_name testable trouvé dans \"nginx -T\" — nginx est-il installé et configuré ?"
 msgstr "No testable server_name found in \"nginx -T\" — is nginx installed and configured?"
 
@@ -921,20 +900,11 @@ msgstr "geoip-bin is installed but its country database is missing (geoip-databa
 msgid "geoip-database installé : le pays des adresses IP est lu localement."
 msgstr "geoip-database installed: the country of IP addresses is read locally."
 
-msgid "installation de geoip-database en échec : lancer « apt-get install geoip-database » et lire l'erreur."
-msgstr "geoip-database installation failed: run « apt-get install geoip-database » and read the error."
-
 msgid "geoip-bin est introuvable dans les dépôts de cette distribution (apt-cache policy) : le pays de chaque adresse est cherché sur Internet (rdap.org)."
 msgstr "geoip-bin is not in this distribution's repositories (apt-cache policy): the country of each address is looked up on the Internet (rdap.org)."
 
-msgid "geoip-bin absent — RECOMMANDÉ (pas facultatif) : sans lui le pays de chaque adresse est cherché sur Internet. --update l'installe (apt-get install geoip-bin geoip-database)."
-msgstr "geoip-bin missing — RECOMMENDED (not optional): without it the country of each address is looked up on the Internet. --update installs it (apt-get install geoip-bin geoip-database)."
-
 msgid "geoip-bin et geoip-database installés : le pays des adresses IP est lu localement (aucune requête Internet)."
 msgstr "geoip-bin and geoip-database installed: the country of IP addresses is read locally (no Internet request)."
-
-msgid "installation de geoip-bin en échec : lancer « apt-get install geoip-bin geoip-database » et lire l'erreur."
-msgstr "geoip-bin installation failed: run « apt-get install geoip-bin geoip-database » and read the error."
 
 msgid "--- 15) Bip d'app-log-live.py (--chime) dans byobu / tmux ---"
 msgstr "--- 15) app-log-live.py beep (--chime) in byobu / tmux ---"
@@ -1203,9 +1173,6 @@ msgstr " installed (package "
 msgid "installation du paquet "
 msgstr "installation of package "
 
-msgid " en échec — lancer « apt-get install "
-msgstr " failed — run « apt-get install "
-
 msgid " » et lire l'erreur."
 msgstr " » and read the error."
 
@@ -1463,9 +1430,6 @@ msgstr "sendmail missing (package msmtp-mta) — rerun with --update to install 
 
 msgid "msmtp-mta installé (commande sendmail)."
 msgstr "msmtp-mta installed (sendmail command)."
-
-msgid "installation du paquet msmtp-mta en échec — lancer « apt-get install msmtp-mta » et lire l'erreur."
-msgstr "installation of package msmtp-mta failed — run « apt-get install msmtp-mta » and read the error."
 
 msgid "Courriel configuré : "
 msgstr "Email configured: "
@@ -2170,9 +2134,6 @@ msgstr "Unknown choice: « "
 
 msgid "ERREUR: --menu demande un terminal (entrée et sortie interactives)."
 msgstr "ERROR: --menu requires a terminal (interactive input and output)."
-
-msgid " commande dialog absente : menu en mode texte (sudo apt install dialog pour le menu graphique)."
-msgstr " dialog command missing: text menu (sudo apt install dialog for the graphical menu)."
 
 msgid " était absent : créé vide pour que nginx -t réussisse (rempli par son étape : 12, 12b ou 12c)."
 msgstr " was missing: created empty so that nginx -t succeeds (filled by its step: 12, 12b or 12c)."
@@ -4316,3 +4277,81 @@ msgstr ": our block is not removed."
 
 msgid "BigBlueButton : ACCESS_LOG_BUFFER=off : notre bloc est retiré de "
 msgstr "BigBlueButton: ACCESS_LOG_BUFFER=off: our block is removed from "
+
+msgid " commande dialog absente : menu en mode texte (sudo "
+msgstr " dialog command missing: text menu (sudo "
+
+msgid " pour le menu graphique)."
+msgstr " for the graphical menu)."
+
+msgid " en échec : lancer « "
+msgstr " failed: run « "
+
+msgid "installation du paquet msmtp-mta en échec : lancer « "
+msgstr "installation of package msmtp-mta failed: run « "
+
+msgid " existe déjà, propriétaire correct ("
+msgstr " already exists, correct owner ("
+
+msgid "' (attendu "
+msgstr "' (expected "
+
+msgid " : propriétaire corrigé ("
+msgstr " : owner corrected ("
+
+msgid " : impossible de définir le propriétaire "
+msgstr " : cannot set owner "
+
+msgid " (utilisateur ou groupe absent sur ce système ?) : à corriger manuellement si nécessaire."
+msgstr " (user or group missing on this system?): fix manually if needed."
+
+msgid " créé, propriétaire "
+msgstr " created, owner "
+
+msgid " créé mais impossible de définir le propriétaire "
+msgstr " created but cannot set owner "
+
+msgid "iptables : règle active, mais en mémoire seulement : elle disparaîtra au redémarrage (iptables-persistent n'existe que sur Debian et Ubuntu)."
+msgstr "iptables: rule active, but in memory only: it will be lost at the next reboot (iptables-persistent only exists on Debian and Ubuntu)."
+
+msgid "firewalld : règle DROP déjà présente pour le port "
+msgstr "firewalld: DROP rule already present for port "
+
+msgid "firewalld : règle DROP du port "
+msgstr "firewalld: DROP rule of port "
+
+msgid "firewalld : aucune règle DROP pour le port "
+msgstr "firewalld: no DROP rule for port "
+
+msgid "firewalld : règle DROP ajoutée pour le port "
+msgstr "firewalld: DROP rule added for port "
+
+msgid "/tcp (conservée au redémarrage)."
+msgstr "/tcp (kept after a reboot)."
+
+msgid "firewalld : ajout de la règle DROP du port "
+msgstr "firewalld: adding the DROP rule of port "
+
+msgid "/tcp en échec."
+msgstr "/tcp failed."
+
+msgid "pare-feu actif (firewalld)."
+msgstr "firewall active (firewalld)."
+
+msgid "aucun pare-feu actif : avec une session SSH ouverte, systemctl enable --now firewalld, puis firewall-cmd --permanent --add-service={ssh,http,https} et firewall-cmd --reload."
+msgstr "no active firewall: with an SSH session open, systemctl enable --now firewalld, then firewall-cmd --permanent --add-service={ssh,http,https} and firewall-cmd --reload."
+
+msgid "aucun pare-feu actif : avec une session SSH ouverte, installer et activer ufw, firewalld ou nftables (SSH, 80 et 443 ouverts)."
+msgstr "no active firewall: with an SSH session open, install and enable ufw, firewalld or nftables (SSH, 80 and 443 open)."
+
+msgid "curl introuvable : impossible de tester HSTS réellement ("
+msgstr "curl not found: cannot really test HSTS ("
+
+msgid "installation de geoip-database en échec : lancer « "
+msgstr "geoip-database installation failed: run « "
+
+msgid "geoip-bin absent : RECOMMANDÉ (pas facultatif) : sans lui le pays de chaque adresse est cherché sur Internet. --update l'installe ("
+msgstr "geoip-bin missing: RECOMMENDED (not optional): without it the country of each address is looked up on the Internet. --update installs it ("
+
+msgid "installation de geoip-bin en échec : lancer « "
+msgstr "geoip-bin installation failed: run « "
