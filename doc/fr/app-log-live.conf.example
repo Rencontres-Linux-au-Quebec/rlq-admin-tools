@@ -210,6 +210,7 @@
 #   --ack-note TEXT          Avec --ack : pourquoi c'est correct
 #   --alert-history          Historique des alertes des --days derniers jours (7 par défaut) : attaques, arrêts d'Odoo, nginx, PostgreSQL,
 #                            problèmes vus en direct (touche !), alertes de web-monitor.py, bannissements et levées, refus de la porte ; puis quitte
+#   --bbb-events             BigBlueButton : seulement les événements des personnes et des réunions (arrivées, départs, mains levées, documents), une ligne courte chacun
 #   --daemon                 Mode service (service systemd app-log-live) : ni écran ni clavier, tout est écrit dans le journal quotidien et l'historique des alertes
 #   --install-service        Installe et démarre le service systemd app-log-live (démarré avec le serveur), puis quitte ; root
 #   --live                   Suivi en direct à l'écran (par défaut) ; pendant que le service tourne, cette session ne fait qu'afficher

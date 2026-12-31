@@ -4443,6 +4443,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.337.20261231.164005 - --bbb-events in the configuration templates
+
+- Title: --bbb-events in the configuration templates.
+- Reason for the request: request of 2026-12-31: run-all.sh on odoo-dev: test_toutes_les_options_sont_dans_le_modele failed for app-log-live.py.
+- Changes: doc/fr and doc/en app-log-live.conf.example: --bbb-events in the list of the options of the command line only; doc/conf-history/app-log-live.history. The program itself is unchanged.
+- Bugs fixed: symptom: "--bbb-events" missing from the template. Diagnosis: the option was added in 1.336 without the templates. Fix: added.
+- Safeguards and edge cases: no configuration key, as decided in 1.336.
+- Checks performed: test_config_defaut, test_cles_modeles, test_config_commune, test_config_order, test_completions, test_i18n, test_docs, test_options and test_conventions pass in sandbox.sh. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.336.20261231.152020 - BigBlueButton: --bbb-events shows the events of the people and of the meetings
 
 - Title: BigBlueButton: --bbb-events shows the events of the people and of the meetings.
