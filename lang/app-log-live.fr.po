@@ -4378,3 +4378,39 @@ msgstr "[bannie depuis]"
 
 msgid "Suspicious requests: "
 msgstr "Requêtes suspectes : "
+
+msgid "joined the meeting"
+msgstr "a rejoint la réunion"
+
+msgid "left the meeting"
+msgstr "a quitté la réunion"
+
+msgid "join request"
+msgstr "demande de connexion"
+
+msgid "meeting created"
+msgstr "réunion créée"
+
+msgid "meeting started"
+msgstr "réunion démarrée"
+
+msgid "meeting ended"
+msgstr "réunion terminée"
+
+msgid "document loaded"
+msgstr "document chargé"
+
+msgid "action: {code}"
+msgstr "action : {code}"
+
+msgid "{what}: {meeting}"
+msgstr "{what} : {meeting}"
+
+msgid "{what}: {document}"
+msgstr "{what} : {document}"
+
+msgid "{who}: {what}"
+msgstr "{who} : {what}"
+
+msgid "BigBlueButton: show only the events of the people and of the meetings (joins, leaves, raised hands, documents, meetings started and ended), one short line each; the other lines are hidden"
+msgstr "BigBlueButton : affiche seulement les événements des personnes et des réunions (entrées, sorties, mains levées, documents, réunions démarrées et terminées), une ligne courte chacun ; les autres lignes sont cachées"

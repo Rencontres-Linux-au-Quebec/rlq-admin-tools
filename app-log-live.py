@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.335.20261231.105136"
+__version__ = "1.336.20261231.152020"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -416,6 +416,43 @@ def routine_line(L):
         r = REQUEST_RE.search(L.text or "")
         return bool(r) and 200 <= int(r.group(2)) < 400 and bool(ROUTINE_URL_RE.match(r.group(1))) and not suspect_url(r.group(1))
     return L.database == BBB_WEB and bool(ROUTINE_BBB_RE.search(L.text or ""))
+
+
+# 1.336 --bbb-events: on BigBlueButton, the events of the people and of the meetings only, one short line each: a join, a leave, a raised hand,
+# a meeting that starts or ends, a document loaded. They come from the --analytics-- lines of bbb-web (JSON after "data=").
+BBB_ANALYTICS_RE = re.compile(r"--analytics-- data=(\{.*)$")
+BBB_EVENT_LABELS = {"user_joined_message": "joined the meeting", "user_left_message": "left the meeting", "join_api": "join request",
+                    "create_meeting": "meeting created", "meeting_started": "meeting started", "meeting_ended": "meeting ended",
+                    "presentation_conversion_end": "document loaded"}
+
+
+def bbb_event_summary(L):
+    """1.336: the short line of an event of BigBlueButton (--bbb-events), None for any other line. Fields read in the JSON of the line: logCode,
+    username or name, role, name of the meeting, filename of the document."""
+    if L.database != BBB_WEB or not L.text:
+        return None
+    m = BBB_ANALYTICS_RE.search(L.text)
+    if not m:
+        return None
+    try:
+        data = json.JSONDecoder().raw_decode(m.group(1))[0]
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    code = str(data.get("logCode") or "")
+    if not (code.startswith(("user_", "meeting_")) or code in BBB_EVENT_LABELS):
+        return None
+    what = TR(BBB_EVENT_LABELS[code]) if code in BBB_EVENT_LABELS else TR("action: {code}").format(code=code)
+    if code == "presentation_conversion_end":
+        return TR("{what}: {document}").format(what=what, document=data.get("filename") or "")
+    if code.startswith("meeting_") or code == "create_meeting":
+        meeting = data.get("name") or data.get("meetingName") or ""
+        return TR("{what}: {meeting}").format(what=what, meeting=meeting) if meeting else what
+    who = str(data.get("username") or data.get("name") or "?")
+    if data.get("role"):
+        who += f" ({data['role']})"
+    return TR("{who}: {what}").format(who=who, what=what)
 
 
 # SUSPICIOUS requests: neither Odoo nor BigBlueButton (WordPress, PHP, phpMyAdmin...), sensitive files (.env, .git, backups, keys), directory traversal, exposed Odoo
@@ -10530,6 +10567,11 @@ def follow(cmd, people, resolver, options, output):
                 output.write(status_line() + "\n")
                 state["bar_time"] = time.time()
             return
+        if options.get("bbb_events") and APP_FLAGS["bbb"]:    # 1.336 --bbb-events: the events only, one short line each
+            summary = bbb_event_summary(L)
+            if summary is None:
+                return
+            text = summary
         if not visitor_keep(L, ips0):                     # 1.191 --hide-bots / --accounts-only: counted (reports), not shown
             return
         if banned_ips is not None and time.time() - state.get("banner_at", 0) >= 5:       # 1.213: the banner of the fail2ban bans, new ones
@@ -12730,6 +12772,8 @@ def main():
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
         description="Real-time application log: local ISO time without duplicates, each IP address replaced by the name of the person already signed in (otherwise DNS name, otherwise owner of the address block), presence of people, colors.")
     parser.add_argument("--app", metavar="NAME", help="Application behind nginx (profile apps/NAME.conf: odoo, bbb…) — detected automatically by default")
+    parser.add_argument("--bbb-events", action="store_true",
+                        help="BigBlueButton: show only the events of the people and of the meetings (joins, leaves, raised hands, documents, meetings started and ended), one short line each; the other lines are hidden")
     parser.add_argument("--daemon", action="store_true",
                         help="Service mode (started by the systemd service app-log-live, see --install-service): no screen and no keyboard, the live stream "
                              "(with the nginx logs) is written to the daily log and the problems to the alert history, whatever the display filters")
@@ -13286,7 +13330,7 @@ def main():
                "keys": not args.no_keys and not args.no_follow, "app": profile.get("APP_NAME"), "app_label": profile.get("APP_LABEL", "application"), "hide_user_agent": args.hide_user_agent, "request_length": args.request_length, "log_nginx": bool(args.log_nginx), "log_merge": bool(args.log_merge), "status_header": bool(args.status_header), "nginx_merged": LOGS_MERGE in cmd, "propose_ban": not args.no_ban_prompt, "watch": [t.strip().lower() for t in (args.watch or "").split(",") if t.strip()], "agents": not args.no_user_agent and not args.no_follow, "agents_wanted": not args.no_user_agent, "acces_logs": profile.get("ACCESS_LOGS"),
                "exclude": exclusions, "chime": args.chime, "group": args.accentuate_group if group_members else None, "membres": group_members,
                "report_min": args.time_report or 0.0, "level": args.level, "modules_sort": modules_sort_state,
-               "hide_bots": args.hide_bots, "show_routine": args.show_routine, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
+               "hide_bots": args.hide_bots, "show_routine": args.show_routine, "bbb_events": args.bbb_events, "accounts_only": args.accounts_only, "visitor_min": args.visitor_report,          # 1.191
                "warmup_lines": args.warmup_lines}                                                                                      # 1.199
     options.update({"publish": args.daemon, "display_host": args.display_host, "buffer": args.buffer, "status_every": args.status_every,                          # 1.113: buffer of the f and P keys, status bar
                     "since": args.since_epoch, "until": args.until_epoch, "grep": grep_re,            # 1.112 filters of the stream loop
