@@ -4303,6 +4303,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.331.20261230.215031 - Source maps of old assets no longer counted as Odoo errors
+
+- Title: Source maps of old assets no longer counted as Odoo errors.
+- Reason for the request: request of 2026-12-30: the health of odoo18 showed "problem" for 39 Odoo errors, at least 31 of them requests of .map files.
+- Changes: SOURCE_MAP_RE, source_map(); Stats: source_maps and source_map_time (summary, --advise facts, checks, daily figures); StatusBar.observe(); lang/app-log-live.fr.po; doc 07.
+- Bugs fixed: symptom: health "problem" without a failure of Odoo. Diagnosis: Odoo writes an ERROR when a robot, or the developer tools of a browser, asks for the .map file of a version of the assets that no longer exists; it answers 404 and no page needs the file. Fix: these lines are counted apart, on their own line of the health.
+- Safeguards and edge cases: only this text, at the beginning of the line, from the module web.controllers.binary, at the level ERROR: any other error of the assets still counts. The line stays on the screen.
+- Checks performed: ruff without a finding; test_app_log_live (one new test, and one corrected that took such a line for a real error), test_app_log_live_dashboard, test_app_log_live_slow_disk, test_advisor, test_i18n and test_docs pass; five tests of the terminal, too slow for the session environment when many run together, pass when run alone. The ERROR lines of the containers in the collection of 2026-12-30: 19 source maps found, the other errors still counted. The complete run-all.sh was not run.
+- Action required: rlq.sh --fetch, then restart app-log-live.py.
+
 ### 1.330.20261230.204514 - Time zone of the Proxmox access log
 
 - Title: Time zone of the Proxmox access log.

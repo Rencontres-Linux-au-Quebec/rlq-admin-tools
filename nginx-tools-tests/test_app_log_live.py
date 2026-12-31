@@ -5705,7 +5705,7 @@ class AppLogLive178(unittest.TestCase):
         s = live.Stats(5.0)
         sql = self.odoo_line("ERROR", "odoo.sql_db", "bad query: b'INSERT INTO \"mail_push_device\" (\"endpoint\") VALUES (...)'")
         avert = self.odoo_line("WARNING", "odoo.http", "L'opération ne peut pas être terminée : Le point de terminaison doit être unique !")
-        vraie = self.odoo_line("ERROR", "odoo.addons.web.controllers.binary", ".map should have been generated through debug assets, (version 5fe3a1 most likely outdated)")
+        vraie = self.odoo_line("ERROR", "odoo.addons.base.models.assetsbundle", "Cannot compile the assets of version 5fe3a1")
         for _ in range(5):
             s.ajouter(sql, {}, None, "push-duplicate")
             s.ajouter(avert, {}, None)
@@ -5722,6 +5722,27 @@ class AppLogLive178(unittest.TestCase):
         self.assertEqual(barre.odoo_err, 1)                                             # the status bar counts like the summary
         d = s.since(s.snapshot())
         self.assertEqual(d.push_duplicates, 0)
+
+    def test_331_fichiers_map_perimes_hors_des_erreurs(self):
+        live = self.live
+        s, barre = live.Stats(5.0), live.StatusBar()
+        module, texte = "odoo.addons.web.controllers.binary", ".map should have been generated through debug assets, (version {} most likely outdated)"
+        for version in ("a37655", "16b3b38", "fe"):
+            L = self.odoo_line("ERROR", module, texte.format(version))
+            s.ajouter(L, {}, None)
+            barre.observe(L, None, 5.0)
+        self.assertEqual((sum(s.odoo_errors.values()), s.source_maps, barre.odoo_err), (0, 3, 0))
+        sante = "\n".join(T(l) for l in s.health()[1])
+        self.assertIn("Erreurs d'Odoo (ERROR / CRITICAL) : aucune", sante)
+        self.assertIn("Fichiers de débogage (.map) d'anciens assets (sans gravité) : 3", sante)
+        self.assertEqual(live.advisor_facts(s)["source_maps"], 3)
+        self.assertEqual(s.since(s.snapshot()).source_maps, 0)
+        # anything else stays an error: other text of the same module, same text of another module, text only quoted
+        for L in (self.odoo_line("ERROR", module, "Parsing asset bundle x.js has failed"), self.odoo_line("ERROR", "odoo.http", texte.format("fe")),
+                  self.odoo_line("ERROR", module, "Failed: " + texte.format("fe"))):
+            s.ajouter(L, {}, None)
+            barre.observe(L, None, 5.0)
+        self.assertEqual((sum(s.odoo_errors.values()), s.source_maps, barre.odoo_err), (3, 3, 3))
 
     def test_178_websocket_hors_de_la_latence(self):
         live = self.live
