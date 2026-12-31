@@ -12,11 +12,13 @@
 # four images in one (--combine), and the usual options of ImageMagick and GraphicsMagick (-resize, -gravity, -extent...), given as they are.
 #
 # The originals are never changed nor deleted (--rename changes their name only). The EXIF data, the ICC color profile and the date of the file are kept.
-# Conversion: ImageMagick (6 or 7), with the HEVC decoder of libheif. Both are checked at startup (apps/_requis.sh).
+# Conversion: ImageMagick (6 or 7), then GraphicsMagick when it fails (very large images), or the order of --engine; with the HEVC
+# decoder of libheif. They are checked at startup (apps/_requis.sh).
 #
 # Configuration (/etc/default/convert-img.conf, then ~/.convert-img.conf if it exists; the last one wins, the command line has priority):
 #   COLOR=auto         auto, always or never
 #   DATE_NAME=no       yes: the names of the new images start with the date of the picture, in lower case
+#   ENGINE=auto        order of the programs: imagemagick, graphicsmagick (auto: this order)
 #   FORCE=no           yes: replace the images that already exist
 #   FORMAT=auto        jpg, png, webp, or auto (.heic to jpg, the others keep their format)
 #   FROM=auto          types read in a folder: heic, jpg, png, webp, all, or auto
@@ -30,7 +32,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.5.20261230.183855"
+readonly SCRIPT_VERSION="1.6.20261230.190351"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -39,6 +41,7 @@ readonly CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
 
 # Default values (the configuration files, then the command line, replace them).
 DATE_NAME=0
+ENGINE="auto"
 FORCE=0
 FORMAT="auto"
 FROM="auto"
@@ -60,7 +63,8 @@ IM_SIZE=""               # size asked by them (-resize, then -extent), for the n
 EVERY_TYPE=0             # 1: --resize, --max-mb, --date-name or --rename on the command line; FROM=auto then reads every type
 ONLY_TARGET=""           # name of the image given on the command line (SOURCE TARGET)
 readonly SIZE_IN_NAME='[.]([0-9]+x[0-9]*|x[0-9]+|[0-9]+%|[0-9]+p|[0-9.]+mb)[.][^.]+$'       # image made by --resize or --max-mb
-IM=""                    # ImageMagick command: magick (7) or convert (6)
+IM=""                    # ImageMagick command: magick (7) or convert (6); empty: not there
+ENGINE_LIST=()           # programs to try, in this order: im, gm (only the ones that are there)
 WORK=""                  # temporary folder of --combine
 RESULTS=""               # temporary file: one word per picture (ok, skipped, error, planned)
 
@@ -133,6 +137,8 @@ choose_language() {
 IM_WITH_VALUE=(-background -blur -border -bordercolor -brightness-contrast -colors -colorspace -crop -density -depth -extent -filter -frame -fuzz -gamma
     -gravity -interlace -level -mattecolor -modulate -quality -raise -resize -rotate -sharpen -shave -splice -thumbnail -transparent -type -unsharp)
 IM_ALONE=(-auto-level -auto-orient -despeckle -enhance -equalize -flip -flop -monochrome -negate -normalize -strip -transpose -transverse -trim)
+# The ones that GraphicsMagick does not have.
+IM_ONLY=(-auto-level -brightness-contrast -splice -transpose -transverse)
 
 show_help() {
     opt() { printf '  %s%-24s%s %s\n' "$C_CYAN" "$1" "$C_RESET" "$2"; }
@@ -160,6 +166,8 @@ show_help() {
     opt "--dry-run" "$(t "montre ce qui serait converti, n'écrit rien" "show what would be converted, write nothing")"
     opt "--effect EFFECT" "$(t "avec --combine, autour de chaque image : 3d (cadre en relief et ombre), frame (cadre), shadow (ombre) ou none (défaut)" \
         "with --combine, around each image: 3d (raised frame and shadow), frame, shadow or none (default)")"
+    opt "--engine ORDER" "$(t "programme de conversion : imagemagick, graphicsmagick, ou les deux dans l'ordre d'essai (graphicsmagick,imagemagick) ; auto = imagemagick, puis graphicsmagick s'il échoue (actuel : $ENGINE ; clé ENGINE)" \
+        "conversion program: imagemagick, graphicsmagick, or both in the order to try (graphicsmagick,imagemagick); auto = imagemagick, then graphicsmagick when it fails (current: $ENGINE; key ENGINE)")"
     opt "--force" "$(t "remplace les images déjà présentes (clé FORCE)" "replace the images that already exist (key FORCE)")"
     opt "--format FORMAT" "$(t "jpg, png, webp ou auto = .heic en jpg, les autres gardent leur format (actuel : $FORMAT ; clé FORMAT)" \
         "jpg, png, webp or auto = .heic to jpg, the others keep their format (current: $FORMAT; key FORMAT)")"
@@ -222,7 +230,7 @@ show_configuration() {
         read_files+=" ($(t "le dernier l'emporte" "the last one wins"))"
     fi
     printf '%s\n' "$(t "Configuration lue : " "Configuration read: ")$read_files"
-    printf '  FORMAT=%s, FROM=%s, QUALITY=%s, JOBS=%s, FORCE=%s, DATE_NAME=%s, MAX_MB=%s, OUTPUT_FOLDER=%s\n' "$FORMAT" "$FROM" "$QUALITY" "$JOBS" \
+    printf '  ENGINE=%s, FORMAT=%s, FROM=%s, QUALITY=%s, JOBS=%s, FORCE=%s, DATE_NAME=%s, MAX_MB=%s, OUTPUT_FOLDER=%s\n' "$ENGINE" "$FORMAT" "$FROM" "$QUALITY" "$JOBS" \
         "$( (( FORCE )) && echo yes || echo no)" "$( (( DATE_NAME )) && echo yes || echo no)" "$MAX_MB" "${OUTPUT_FOLDER:-$(t "(à côté des originaux)" "(next to the originals)")}"
     if (( ${#CFG_PROBLEMES[@]} > 0 )); then
         for key in "${CFG_PROBLEMES[@]}"; do echo "  [ATTN] $(t "valeur ignorée : " "value ignored: ")$key" >&2; done
@@ -246,6 +254,28 @@ hevc_decoder_missing() {
     return 0
 }
 
+# choose_engines: ENGINE_LIST, from ENGINE and from what is installed.
+choose_engines() {
+    local name option order="$ENGINE"
+    if [[ "$order" == auto ]]; then order="imagemagick,graphicsmagick"; fi
+    for name in ${order//,/ }; do
+        if [[ "$name" == imagemagick && -n "$IM" ]]; then ENGINE_LIST+=(im)
+        elif [[ "$name" == graphicsmagick ]] && command -v gm >/dev/null 2>&1; then
+            for option in ${IM_ARGS[@]+"${IM_ARGS[@]}"}; do
+                if [[ " ${IM_ONLY[*]} " == *" $option "* ]]; then
+                    if [[ "$ENGINE" == graphicsmagick ]]; then stop "$(t "GraphicsMagick n'a pas l'option $option" "GraphicsMagick does not have the option $option")"; fi
+                    continue 2
+                fi
+            done
+            ENGINE_LIST+=(gm)
+        fi
+    done
+    if (( ${#ENGINE_LIST[@]} == 0 )); then
+        if [[ "$ENGINE" == graphicsmagick ]]; then stop "$(t "GraphicsMagick est absent : sudo apt-get install graphicsmagick" "GraphicsMagick is missing: sudo apt-get install graphicsmagick")"; fi
+        stop "$(t "ImageMagick est absent : sudo apt-get install imagemagick" "ImageMagick is missing: sudo apt-get install imagemagick")"
+    fi
+}
+
 # check_software: one question installs what is missing (root, terminal); otherwise one line with the command (apps/_requis.sh).
 # "libheif-hevc-decoder" is not a command: it is never found in the PATH, so its package is asked for.
 check_software() {
@@ -258,17 +288,24 @@ check_software() {
         # shellcheck source=/dev/null  # library shipped next to the program
         . "$SCRIPT_DIR/apps/_requis.sh"
         if (( magick && decoder )); then
-            requis_verifier "$SCRIPT_FILE" "libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures"
+            requis_verifier "$SCRIPT_FILE" "libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures" "gm:graphicsmagick:très grandes images|very large images"
+        elif (( magick )); then
+            requis_verifier "$SCRIPT_FILE" "gm:graphicsmagick:très grandes images|very large images"
         elif (( decoder )); then
-            requis_verifier "$SCRIPT_FILE" "convert:imagemagick:conversion des images|conversion of the images" "libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures"
-        elif (( ! magick )); then
-            requis_verifier "$SCRIPT_FILE" "convert:imagemagick:conversion des images|conversion of the images"
+            requis_verifier "$SCRIPT_FILE" "convert:imagemagick:conversion des images|conversion of the images" "libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures" "gm:graphicsmagick:très grandes images|very large images"
+        else
+            requis_verifier "$SCRIPT_FILE" "convert:imagemagick:conversion des images|conversion of the images" "gm:graphicsmagick:très grandes images|very large images"
         fi
     fi
     if command -v magick >/dev/null 2>&1; then IM="magick"
     elif command -v convert >/dev/null 2>&1; then IM="convert"
-    else stop "$(t "ImageMagick est absent : sudo apt-get install imagemagick" "ImageMagick is missing: sudo apt-get install imagemagick")"
     fi
+    choose_engines
+    if [[ -n "$COMBINE" && -z "$IM" ]]; then
+        stop "$(t "--combine demande ImageMagick : sudo apt-get install imagemagick" "--combine needs ImageMagick: sudo apt-get install imagemagick")"
+    fi
+    # The two checks below are about ImageMagick alone; GraphicsMagick tells by itself what it cannot do.
+    if [[ "${ENGINE_LIST[*]}" != im ]]; then return 0; fi
     local formats
     formats="$("$IM" -list format 2>/dev/null)"
     if ! grep -qE '^ *HEIC\*? .* r' <<< "$formats"; then
@@ -385,10 +422,117 @@ read_date() {
 # starts_with_date NAME: 20260602..., 2026-06-02..., 2026_06_02...
 starts_with_date() { [[ "$1" =~ ^(19|20)[0-9]{2}[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12][0-9]|3[01])([^0-9]|$|[0-9]{6}) ]]; }
 
+# engine_command ENGINE KIND FORMAT QUALITY SCALE: ENGINE_CMD, the command of ImageMagick (im) or of GraphicsMagick (gm).
+# Standard input and output: no program interprets the name of a file ("%", "[", "*", ":").
+engine_command() {
+    local engine="$1" kind="$2" format="$3" quality="$4" scale="$5"
+    if [[ "$engine" == gm ]]; then ENGINE_CMD=(gm convert "$(coder "$kind"):-"); else ENGINE_CMD=("$IM" "$(coder "$kind"):-"); fi
+    # The HEIC decoder has already turned the picture: its EXIF orientation is reset, so that nothing turns it a second time.
+    if [[ "$kind" == heic ]]; then ENGINE_CMD+=(-orient TopLeft); else ENGINE_CMD+=(-auto-orient); fi
+    if [[ -n "$RESIZE" ]]; then ENGINE_CMD+=(-resize "$(resize_geometry)"); fi
+    if (( ${#IM_ARGS[@]} > 0 )); then
+        ENGINE_CMD+=("${IM_ARGS[@]}")
+        if [[ "$engine" == im ]]; then ENGINE_CMD+=(+repage); fi
+    fi
+    if (( scale < 100 )); then ENGINE_CMD+=(-resize "$scale%"); fi
+    case "$format" in
+        jpg)    # JPEG has no transparency
+            if [[ "$engine" == im ]]; then ENGINE_CMD+=(-background white -alpha remove -alpha off -quality "$quality" -sampling-factor 4:4:4 jpeg:-)
+            else
+                if [[ "$kind" == png || "$kind" == webp ]]; then ENGINE_CMD+=(-background white -flatten); fi
+                ENGINE_CMD+=(-quality "$quality" -sampling-factor 1x1 jpeg:-)
+            fi ;;
+        webp) ENGINE_CMD+=(-quality "$quality" webp:-) ;;
+        *) ENGINE_CMD+=(png:-) ;;
+    esac
+}
+
+# run_engines SOURCE OUTPUT KIND FORMAT QUALITY SCALE: tries the programs of ENGINE_LIST until one works. USED_ENGINE: the one that did;
+# ENGINE_ERROR: the messages of the ones that failed. Code 1 when none worked.
+run_engines() {
+    local engine error code
+    ENGINE_ERROR=""; USED_ENGINE=""
+    for engine in "${ENGINE_LIST[@]}"; do
+        engine_command "$engine" "$3" "$4" "$5" "$6"
+        if (( VERBOSE )); then printf '+ %s < %q > %q\n' "${ENGINE_CMD[*]}" "$1" "$2" >&2; fi
+        error="$("${ENGINE_CMD[@]}" 2>&1 >"$2" <"$1")"; code=$?
+        if (( code == 0 )) && [[ -s "$2" ]]; then
+            USED_ENGINE="$engine"
+            if [[ "$engine" == gm ]]; then exif_upright "$2"; fi
+            return 0
+        fi
+        if (( code > 128 )); then error+=" killed by signal $(( code - 128 ))"; fi
+        if (( VERBOSE )); then printf '%s\n' "$error" >&2; fi         # text of the program, in English only
+        ENGINE_ERROR+="$error"$'\n'
+    done
+    return 1
+}
+
+# engine_failure: the reason of a failure (ENGINE_ERROR), for the user; a word in $RESULTS for the advice of the summary.
+engine_failure() {
+    if [[ "$ENGINE_ERROR" == *"Unsupported codec"* ]]; then
+        echo codec >> "$RESULTS"
+        t "décodeur HEVC absent" "HEVC decoder missing"
+    elif [[ "$ENGINE_ERROR" =~ (resources\ exhausted|exceeds\ limit|limit\ exceeded|emory\ allocation|nsufficient\ memory|killed\ by\ signal\ 9) ]]; then
+        echo too_large >> "$RESULTS"
+        t "image trop grande pour la mémoire permise (détail : --verbose)" "image too large for the memory allowed (details: --verbose)"
+    else
+        t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)"
+    fi
+}
+
+# exif_upright FILE: EXIF orientation set to 1 (upright) in an image made by GraphicsMagick: it turns the picture, but can leave the
+# old value in the EXIF data, and the picture would be turned a second time when shown.
+exif_upright() {
+    python3 -I - "$1" 2>/dev/null <<'PY'
+import re
+import struct
+import sys
+import zlib
+
+with open(sys.argv[1], "r+b") as f:
+    data = bytearray(f.read())
+    found = re.search(rb"(?:Exif\0\0|eXIf|EXIF.{4})(?=MM\0\*|II\*\0)", data, re.DOTALL)
+    if not found:
+        sys.exit(0)
+    at = found.end()
+    order = ">" if data[at:at + 2] == b"MM" else "<"
+    first = at + struct.unpack_from(order + "I", data, at + 4)[0]
+    for i in range(struct.unpack_from(order + "H", data, first)[0]):
+        entry = first + 2 + 12 * i
+        if struct.unpack_from(order + "HHI", data, entry) == (0x0112, 3, 1) and struct.unpack_from(order + "H", data, entry + 8)[0] != 1:
+            struct.pack_into(order + "H", data, entry + 8, 1)
+            if found.group().startswith(b"eXIf"):               # PNG: the checksum of the block follows it
+                start = found.start()
+                length = struct.unpack_from(">I", data, start - 4)[0]
+                struct.pack_into(">I", data, start + 4 + length, zlib.crc32(data[start:start + 4 + length]))
+            f.seek(0)
+            f.write(data)
+            break
+PY
+    return 0
+}
+
+# picture_size FILE KIND: "WIDTH HEIGHT" of a picture as it is seen (turned by its EXIF orientation), from the first program that can tell.
+picture_size() {
+    local engine size width height turn
+    for engine in "${ENGINE_LIST[@]}"; do
+        if [[ "$engine" == im ]]; then
+            size="$("$IM" "$(coder "$2"):-" -auto-orient -format '%w %h\n' info:- < "$1" 2>/dev/null | head -n 1)"
+        else
+            read -r width height turn <<< "$(gm identify -define heif:ignore-transformations=false -format '%w %h %[EXIF:Orientation]\n' "$(coder "$2"):-" < "$1" 2>/dev/null | head -n 1)"
+            size="$width $height"
+            if [[ "$2" != heic && "$turn" =~ ^[5-8]$ ]]; then size="$height $width"; fi
+        fi
+        if [[ "$size" =~ ^[0-9]+\ [0-9]+$ ]]; then echo "$size"; return 0; fi
+    done
+    return 1
+}
+
 # convert_one SOURCE TARGET KIND FORMAT NOTE: runs in a background subshell. The image is written in a temporary file, then renamed.
 convert_one() {
-    local source="$1" target="$2" kind="$3" format="$4" note="$5" folder error weight limit=0 quality="$QUALITY" scale=100 try=0
-    local -a cmd
+    local source="$1" target="$2" kind="$3" format="$4" note="$5" folder error weight limit=0 quality="$QUALITY" scale=100 try=0 copied size
+    USED_ENGINE=""
     TMP_FILE=""                                 # not local: read by the EXIT trap
     trap 'if [[ -n "$TMP_FILE" ]]; then rm -f -- "$TMP_FILE" "$TMP_FILE.fix"; fi' EXIT
     trap 'exit 143' TERM
@@ -402,29 +546,15 @@ convert_one() {
     if [[ "$MAX_MB" != 0 ]]; then limit="$(max_bytes)"; fi
 
     while :; do
-        # Standard input and output: ImageMagick never interprets the name of a file ("%", "[", "*", ":").
-        cmd=("$IM" "$(coder "$kind"):-")
-        # The HEIC decoder has already turned the picture: its EXIF orientation is reset, so that nothing turns it a second time.
-        if [[ "$kind" == heic ]]; then cmd+=(-orient TopLeft); else cmd+=(-auto-orient); fi
-        if [[ -n "$RESIZE" ]]; then cmd+=(-resize "$(resize_geometry)"); fi
-        if (( ${#IM_ARGS[@]} > 0 )); then cmd+=("${IM_ARGS[@]}" +repage); fi
-        if (( scale < 100 )); then cmd+=(-resize "$scale%"); fi
-        case "$format" in
-            jpg) cmd+=(-background white -alpha remove -alpha off -quality "$quality" -sampling-factor 4:4:4 jpeg:-) ;;      # JPEG has no transparency
-            webp) cmd+=(-quality "$quality" webp:-) ;;
-            *) cmd+=(png:-) ;;
-        esac
         # Already in the format, same size: same content, without any loss.
-        if [[ "$kind" == "$format" && -z "$RESIZE" && ${#IM_ARGS[@]} -eq 0 ]] && (( try == 0 )); then cmd=(cat); fi
-
-        if (( VERBOSE )); then printf '+ %s < %q > %q\n' "${cmd[*]}" "$source" "$target" >&2; fi
-        if ! error="$("${cmd[@]}" 2>&1 >"$TMP_FILE" <"$source")"; then
-            if (( VERBOSE )); then printf '%s\n' "$error" >&2; fi      # text of ImageMagick, in English only
-            if [[ "$error" == *"Unsupported codec"* ]]; then
-                echo codec >> "$RESULTS"
-                failed "$(t "décodeur HEVC absent" "HEVC decoder missing")"
-            fi
-            failed "$(t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)")"
+        copied=0
+        if [[ "$kind" == "$format" && -z "$RESIZE" && ${#IM_ARGS[@]} -eq 0 ]] && (( try == 0 )); then
+            copied=1
+            if (( VERBOSE )); then printf '+ cat < %q > %q\n' "$source" "$target" >&2; fi
+            error="$(cat 2>&1 >"$TMP_FILE" <"$source")" || failed "$error"
+        elif run_engines "$source" "$TMP_FILE" "$kind" "$format" "$quality" "$scale"; then
+            ENGINE_LIST=("$USED_ENGINE")                 # --max-mb: the next tries with the program that works
+        else failed "$(engine_failure)"
         fi
         if [[ "$format" == jpg ]] && ! fix_exif_header "$TMP_FILE"; then
             failed "$(t "impossible d'écrire les données EXIF" "cannot write the EXIF data")"
@@ -436,15 +566,18 @@ convert_one() {
         (( limit > 0 && weight > limit )) || break
         try=$(( try + 1 ))
         (( try <= 20 )) || failed "$(t "impossible de descendre sous $MAX_MB Mo" "cannot go below $MAX_MB MB")"
-        if [[ "${cmd[0]}" == cat && "$format" != png ]]; then :                       # first real conversion, at the quality asked
+        if (( copied )) && [[ "$format" != png ]]; then :                       # first real conversion, at the quality asked
         elif [[ "$format" != png ]] && (( quality > 60 )); then quality=$(( quality - 10 < 60 ? 60 : quality - 10 ))
         else scale="$(awk -v s="$scale" -v l="$limit" -v w="$weight" 'BEGIN { n = int(s * sqrt(l / w) * 0.97); if (n >= s) n = s - 1; print (n < 1 ? 1 : n) }')"
         fi
     done
 
     if [[ -n "$RESIZE$IM_SIZE$COMBINE" ]] || (( scale < 100 )); then
-        note+="${note:+, }$("$IM" -ping "$(coder "$format"):-" -format '%wx%h' info:- < "$TMP_FILE" 2>/dev/null)"
+        size="$(picture_size "$TMP_FILE" "$format")"
+        note+="${note:+, }${size/ /x}"
     fi
+    if [[ "$USED_ENGINE" == gm && "$ENGINE" != graphicsmagick* ]]; then note+="${note:+, }GraphicsMagick"; fi
+    if [[ "$USED_ENGINE" == im && "$ENGINE" == graphicsmagick* ]]; then note+="${note:+, }ImageMagick"; fi
     if (( quality != QUALITY )); then note+="${note:+, }$(t "qualité $quality" "quality $quality")"; fi
     touch -r "$source" -- "$TMP_FILE" 2>/dev/null
     chmod --reference="$source" -- "$TMP_FILE" 2>/dev/null
@@ -457,18 +590,16 @@ convert_one() {
 # resize_geometry: --resize for ImageMagick. WIDTHxHEIGHT gives exactly this size ("!"); any other form, or a flag of ImageMagick, is kept.
 resize_geometry() { if [[ "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then echo "$RESIZE!"; else echo "$RESIZE"; fi; }
 
-# image_size FILE KIND: "WIDTH HEIGHT" of the picture as it is seen (turned by its EXIF orientation).
-image_size() {
-    "$IM" "$(coder "$2"):-" -auto-orient -format '%w %h\n' info:- < "$1" 2>/dev/null | head -n 1
-}
-
 # combine_tile SOURCE KIND TILE WIDTH HEIGHT MARGIN FRAME BACKGROUND: one of the four images, whole and in its proportions, with its effect, in the middle of
 # a WIDTHxHEIGHT tile.
 combine_tile() {
-    local source="$1" kind="$2" tile="$3" width="$4" height="$5" margin="$6" frame="$7" background="$8" turn=-auto-orient error
+    local source="$1" kind="$2" tile="$3" width="$4" height="$5" margin="$6" frame="$7" background="$8" error
     local -a cmd
-    if [[ "$kind" == heic ]]; then turn=""; fi
-    cmd=("$IM" "$(coder "$kind"):-" ${turn:+"$turn"} -resize "$(( width - 2 * (margin + frame) ))x$(( height - 2 * (margin + frame) ))")
+    # First the size, with the program that can read the image; then the effect, with ImageMagick (GraphicsMagick has no shadow). This
+    # function runs in a background subshell: the settings changed here are its own.
+    RESIZE=""; IM_ARGS=(-resize "$(( width - 2 * (margin + frame) ))x$(( height - 2 * (margin + frame) ))")
+    if ! run_engines "$source" "$tile.src" "$kind" png "$QUALITY" 100; then engine_failure > "$tile.error"; return 0; fi
+    cmd=("$IM" png:-)
     if (( frame > 0 )); then
         cmd+=(-mattecolor '#c8c8c8' -frame "${frame}x${frame}+$(( frame * 2 / 5 ))+$(( frame * 2 / 5 ))")
     fi
@@ -477,12 +608,14 @@ combine_tile() {
         cmd+=(-background "$background" -layers merge +repage)
     fi
     cmd+=(-background "$background" -gravity center -extent "${width}x${height}" +repage png:-)
-    if (( VERBOSE )); then printf '+ %s < %q > %q\n' "${cmd[*]}" "$source" "$tile" >&2; fi
-    if ! error="$("${cmd[@]}" 2>&1 >"$tile" <"$source")"; then
+    if (( VERBOSE )); then printf '+ %s < %q > %q\n' "${cmd[*]}" "$tile.src" "$tile" >&2; fi
+    if ! error="$("${cmd[@]}" 2>&1 >"$tile" <"$tile.src")"; then
         if (( VERBOSE )); then printf '%s\n' "$error" >&2; fi
-        if [[ "$error" == *"Unsupported codec"* ]]; then echo codec >> "$RESULTS"; fi
+        ENGINE_ERROR="$error"
+        engine_failure > "$tile.error"
         rm -f -- "$tile"
     fi
+    rm -f -- "$tile.src"
 }
 
 # combine_images TOP_LEFT TOP_RIGHT BOTTOM_LEFT BOTTOM_RIGHT: one image of four tiles. With --resize WIDTHxHEIGHT, the tiles are computed for this
@@ -508,7 +641,7 @@ combine_images() {
     if [[ "$RESIZE" =~ ^([0-9]+)x([0-9]+)$ ]]; then
         width=$(( (BASH_REMATCH[1] + 1) / 2 )); height=$(( (BASH_REMATCH[2] + 1) / 2 ))
     else
-        read -r width height <<< "$(image_size "$1" "${kinds[0]}")"
+        read -r width height <<< "$(picture_size "$1" "${kinds[0]}")"
         if [[ ! "$width $height" =~ ^[0-9]+\ [0-9]+$ ]]; then
             report error "$C_RED" "[FAIL]" "$1: $(t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)")"; return 0
         fi
@@ -532,7 +665,7 @@ combine_images() {
     while (( $(jobs -rp | wc -l) > 0 )); do wait 2>/dev/null; done
     for i in 1 2 3 4; do
         if [[ ! -s "$WORK/$i.png" ]]; then
-            report error "$C_RED" "[FAIL]" "${!i}: $(t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)")"; return 0
+            report error "$C_RED" "[FAIL]" "${!i}: $(cat "$WORK/$i.png.error" 2>/dev/null)"; return 0
         fi
     done
     # The EXIF data of the first picture (date, GPS position) are not the ones of the whole: only the color profile is kept.
@@ -540,7 +673,11 @@ combine_images() {
     if [[ "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then cmd+=(-gravity NorthWest -crop "$RESIZE+0+0" +repage); fi          # odd size: one pixel too many
     cmd+=(+profile '!icc,*' "$WORK/all.png")
     if (( VERBOSE )); then printf '+ %s\n' "${cmd[*]}" >&2; fi
-    if ! "${cmd[@]}" 2>/dev/null; then report error "$C_RED" "[FAIL]" "$target: $(t "assemblage impossible" "cannot put the images together")"; return 0; fi
+    if ! ENGINE_ERROR="$("${cmd[@]}" 2>&1)"; then
+        if (( VERBOSE )); then printf '%s\n' "$ENGINE_ERROR" >&2; fi
+        report error "$C_RED" "[FAIL]" "$target: $(t "assemblage impossible, essayer une taille plus petite : --resize 4000x3000" "cannot put the images together, try a smaller size: --resize 4000x3000")"
+        return 0
+    fi
     chmod --reference="$1" -- "$WORK/all.png" 2>/dev/null
     if (( EUID == 0 )); then chown --reference="$1" -- "$WORK/all.png" 2>/dev/null; fi
     ( convert_one "$WORK/all.png" "$target" png "$(extension_kind "$target")" "" )
@@ -725,6 +862,14 @@ run() {
         printf '[ATTN] %s\n' "$(t "le décodeur HEVC de libheif manque : sudo apt-get install libheif-plugin-libde265" \
             "the HEVC decoder of libheif is missing: sudo apt-get install libheif-plugin-libde265")" >&2
     fi
+    if (( $(count too_large) > 0 )); then
+        if [[ " ${ENGINE_LIST[*]} " == *" gm "* ]]; then
+            printf '[ATTN] %s\n' "$(t "image trop grande : essayer --jobs 1 (une seule image à la fois en mémoire)" "image too large: try --jobs 1 (a single image at a time in memory)")" >&2
+        else
+            printf '[ATTN] %s\n' "$(t "limites d'ImageMagick (/etc/ImageMagick-6/policy.xml) : sudo apt-get install graphicsmagick, essayé ensuite automatiquement" \
+                "limits of ImageMagick (/etc/ImageMagick-6/policy.xml): sudo apt-get install graphicsmagick, then tried automatically")" >&2
+        fi
+    fi
     (( $(count error) == 0 ))
 }
 
@@ -738,6 +883,7 @@ if [[ -n "${CFG_EXPLICITE:-}" && ! -r "$CFG_EXPLICITE" ]]; then
     stop "$(t "fichier de configuration introuvable ou illisible : " "configuration file not found or unreadable: ")$CFG_EXPLICITE"
 fi
 config_defaut DATE_NAME DATE_NAME --date-name booleen
+config_defaut ENGINE ENGINE --engine
 config_defaut FORCE FORCE --force booleen
 config_defaut FORMAT FORMAT --format
 config_defaut FROM FROM --from
@@ -784,6 +930,8 @@ while [[ $# -gt 0 ]]; do
         --dry-run) DRY_RUN=1; shift ;;
         --effect) need_value "$1" $#; EFFECT="${2,,}"; shift 2 ;;
         --effect=*) EFFECT="${1#*=}"; EFFECT="${EFFECT,,}"; shift ;;
+        --engine) need_value "$1" $#; ENGINE="$2"; shift 2 ;;
+        --engine=*) ENGINE="${1#*=}"; shift ;;
         --force) FORCE=1; shift ;;
         --format) need_value "$1" $#; FORMAT="$2"; RENAME_CONFLICT=1; shift 2 ;;
         --format=*) FORMAT="${1#*=}"; RENAME_CONFLICT=1; shift ;;
@@ -836,6 +984,10 @@ if (( DO_CHANGELOG )); then show_changelog; exit $?; fi
 FORMAT="${FORMAT,,}"
 if [[ "$FORMAT" == jpeg ]]; then FORMAT="jpg"; fi
 [[ "$FORMAT" =~ ^(auto|jpg|png|webp)$ ]] || stop "$(t "format jpg, png, webp ou auto attendu : $FORMAT" "format jpg, png, webp or auto expected: $FORMAT")"
+ENGINE=",${ENGINE,,},"; ENGINE="${ENGINE// /}"; ENGINE="${ENGINE//,im,/,imagemagick,}"; ENGINE="${ENGINE//,gm,/,graphicsmagick,}"; ENGINE="${ENGINE#,}"; ENGINE="${ENGINE%,}"
+[[ "$ENGINE" =~ ^(auto|imagemagick|graphicsmagick|imagemagick,graphicsmagick|graphicsmagick,imagemagick)$ ]] \
+    || stop "$(t "valeur attendue pour --engine : auto, imagemagick, graphicsmagick, ou les deux séparés par une virgule (reçu : $ENGINE)" \
+        "value expected for --engine: auto, imagemagick, graphicsmagick, or both separated by a comma (received: $ENGINE)")"
 FROM="${FROM,,}"; FROM="${FROM//jpeg/jpg}"; FROM="${FROM// /}"
 [[ "$FROM" == auto || "$FROM" =~ ^(all|heic|jpg|png|webp)(,(all|heic|jpg|png|webp))*$ ]] \
     || stop "$(t "types attendus pour --from : heic, jpg, png, webp, all ou auto (reçu : $FROM)" "types expected for --from: heic, jpg, png, webp, all or auto (received: $FROM)")"
@@ -863,7 +1015,7 @@ if (( RENAME )); then OUTPUT_FOLDER=""; MAX_MB=0; fi       # settings of the con
 if (( JOBS == 0 )); then JOBS="$(nproc 2>/dev/null || echo 2)"; fi
 # shellcheck disable=SC2088  # "~/" written in the configuration file is text, replaced here
 if [[ "$OUTPUT_FOLDER" == "~/"* ]]; then OUTPUT_FOLDER="${HOME:-/root}/${OUTPUT_FOLDER:2}"; fi
-if (( JOBS > 1 )); then export MAGICK_THREAD_LIMIT=1; fi      # several pictures at once: one thread each
+if (( JOBS > 1 )); then export MAGICK_THREAD_LIMIT=1 OMP_NUM_THREADS=1; fi      # several pictures at once: one thread each
 
 if (( ${#PATHS[@]} == 0 )); then PATHS=(.); fi
 # SOURCE TARGET: two names, a file, then an image that does not exist yet, or whose name is the one of the source with something more

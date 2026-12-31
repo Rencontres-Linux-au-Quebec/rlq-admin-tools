@@ -6,6 +6,9 @@
 #COLOR=auto
 # yes: the names of the new images start with the date of the picture, in lower case (--date-name)
 #DATE_NAME=no
+# Conversion program (--engine): imagemagick, graphicsmagick, or both in the order to try, e.g. graphicsmagick,imagemagick
+# auto: imagemagick, then graphicsmagick when it fails (very large images)
+#ENGINE=auto
 # yes: replace the images that already exist (--force)
 #FORCE=no
 # Format of the images (--format): jpg, png, webp, or auto (.heic to jpg, the others keep their format)

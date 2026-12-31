@@ -9,6 +9,7 @@ _arguments -s \
   '--date-name[new images named after the date of the picture, in lower case - IMG_2111.JPG -> 20260602_192728.img_2111.jpg (key DATE_NAME)]' \
   '--dry-run[show what would be converted, write nothing]' \
   '--effect[with --combine, around each image - 3d (raised frame and shadow), frame, shadow or none (default)]:EFFECT:' \
+  '--engine[conversion program - imagemagick, graphicsmagick, or both in the order to try (graphicsmagick,imagemagick); auto = imagemagick, then graphicsmagick when it fails (current - auto; key ENGINE)]:ORDER:' \
   '--force[replace the images that already exist (key FORCE)]' \
   '--format[jpg, png, webp or auto = .heic to jpg, the others keep their format (current - auto; key FORMAT)]:FORMAT:' \
   '--from[types read in a folder - heic, jpg, png, webp, separated by commas, or all; auto = heic, or every type with --date-name, --max-mb, --rename and --resize (current - auto; key FROM)]:TYPES:' \

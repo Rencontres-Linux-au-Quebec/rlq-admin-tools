@@ -8356,6 +8356,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.6.20261230.190351 - ImageMagick and GraphicsMagick
+
+- Title: ImageMagick and GraphicsMagick.
+- Reason for the request: request of 2026-12-30: ImageMagick failed on HDR pictures of 200 megapixels, GraphicsMagick did not; support both.
+- Changes: new option --engine and key ENGINE: imagemagick, graphicsmagick, or both in the order to try; auto (default) is ImageMagick, then GraphicsMagick when it fails. New functions choose_engines, engine_command, run_engines, engine_failure, exif_upright, picture_size (instead of image_size). check_software: package graphicsmagick (optional). --combine: the images are read by either program, then put together by ImageMagick. OMP_NUM_THREADS=1 with several jobs. doc/fr and doc/en, templates, completions, tests.
+- Bugs fixed: symptom: "unreadable or damaged picture" for a good picture of 200 megapixels. Diagnosis: the default policy.xml of Debian and Ubuntu (memory 256 MiB, map 512 MiB, disk 1 GiB, width 16 KP): "width or height exceeds limit", then "cache resources exhausted"; seen with a picture of 16320 x 12240 under these limits. Fix: GraphicsMagick is tried, and the message and the summary tell the real reason.
+- Safeguards and edge cases: a program asked alone is the only one used. The options that GraphicsMagick does not have (-auto-level, -brightness-contrast, -splice, -transpose, -transverse) keep ImageMagick. The EXIF orientation is reset after GraphicsMagick, which can leave the old value. A program killed for lack of memory gives the advice --jobs 1.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (33 tests, 6 new) and 18 other modules pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The new test RealPrograms runs the two real programs: it passes with ImageMagick 6.9.12 and was SKIPPED for GraphicsMagick, which could not be installed in the session: GraphicsMagick was only simulated. Not tried: a real iPhone picture, ImageMagick 7. The complete run-all.sh was not run.
+- Action required: sudo apt-get install graphicsmagick (or accept the question at startup).
+
 ### 1.5.20261230.183855 - Exact size, options of ImageMagick, four images in one with a 3D effect
 
 - Title: Exact size, options of ImageMagick, four images in one with a 3D effect.

@@ -14,6 +14,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
 
 from helpers import script_path
 
@@ -28,6 +29,7 @@ case "$*" in *-append*) for a in "$@"; do last="$a"; done; { echo "$*"; cat "$2"
 content="$(tr -d '\\0')"
 case "$content" in
     *codec*) echo "magick: Unsupported feature: Unsupported codec" >&2; exit 1 ;;
+    *huge*) echo "convert-im6.q16: cache resources exhausted" >&2; exit 1 ;;
     *empty*) exit 0 ;;
     *damaged*) echo "magick: insufficient image data in file" >&2; exit 1 ;;
     *heavy*)          # weight in proportion of the quality and of the size: 1000 bytes for each quality point at 100%
@@ -55,6 +57,7 @@ class ConvertImg(unittest.TestCase):
         fake = os.path.join(self.d, "bin", "magick")
         self.write(fake, FAKE.encode())
         os.chmod(fake, 0o755)
+        self.graphicsmagick("exit 1")             # there, but it can do nothing: the one of the computer is never used
         jpeg = os.path.join(self.d, "fake.jpg")
         self.write(jpeg, JFIF + b"\xff\xe1\0\x10" + TIFF + b"\xff\xdb END")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("NGINX_TOOLS_CONFIG") and k not in ("LANGUAGE", "LC_ALL", "LC_MESSAGES")}
@@ -64,6 +67,11 @@ class ConvertImg(unittest.TestCase):
     def write(self, path, content):
         with open(path, "wb") as f:
             f.write(content)
+
+    def graphicsmagick(self, script):
+        path = os.path.join(self.d, "bin", "gm")
+        self.write(path, b"#!/bin/bash\n" + script.encode() + b"\n")
+        os.chmod(path, 0o755)
 
     def photo(self, name, content=HEIC):
         self.write(os.path.join(self.photos, name), content)
@@ -224,8 +232,9 @@ class ConvertImg(unittest.TestCase):
         four = self.four()
         out = self.run_program("--combine", "all.png", "--resize", "1201x627", "-v", *four)
         self.assertIn("-crop 1201x627+0+0", out)
-        tiles = [x for x in out.splitlines() if "-extent 601x314" in x]
-        self.assertEqual(sorted(re.search(r"photos/|< (\S+)", x).group(1) for x in tiles), sorted(four))
+        self.assertEqual(out.count("-extent 601x314"), 4)
+        tiles = dict(re.findall(r"-resize 601x314 \S+ png:- < (\S+) > \S+/(\d)\.png\.src", out))
+        self.assertEqual(tiles, {"1.png": "1", "2.png": "2", "3.png": "3", "4.heic": "4"})
         self.assertRegex(out, r"\( \S+/1\.png \S+/2\.png \+append \) \( \S+/3\.png \S+/4\.png \+append \) -append")
         self.assertNotIn("-frame", out)
         self.assertEqual(self.names(), ["1.png", "2.png", "3.png", "4.heic", "all.png"])
@@ -247,6 +256,54 @@ class ConvertImg(unittest.TestCase):
         self.photo("2.png", self.PNG + b" damaged")
         self.assertIn("2.png: unreadable", self.run_program("--combine", "all.png", *four, code=1))
         self.assertEqual(self.names(), sorted(four))
+
+    GM = 'if [ "$1" = identify ]; then echo "480 640 6"; exit 0; fi; cat > /dev/null; echo "gm $*"'
+
+    def test_graphicsmagick_when_imagemagick_fails(self):
+        self.graphicsmagick(self.GM)
+        self.photo("a.heic", HEIC + b" huge")
+        self.photo("b.heic")
+        out = self.run_program("-v")
+        self.assertIn("a.jpg (GraphicsMagick)", out)
+        self.assertRegex(out, r"(?m)b\.jpg$")
+        self.assertEqual(self.read("a.jpg"), b"gm convert heic:- -orient TopLeft -quality 95 -sampling-factor 1x1 jpeg:-\n")
+        self.assertTrue(self.read("b.jpg").startswith(b"heic:-"))
+
+    def test_engine_order(self):
+        self.graphicsmagick(self.GM)
+        self.photo("a.png", self.PNG)
+        for engine, first in (("gm", b"gm "), ("im", b"png:-"), ("graphicsmagick,imagemagick", b"gm "), ("im,gm", b"png:-"), ("auto", b"png:-")):
+            with self.subTest(engine=engine):
+                self.run_program("--force", "--engine", engine, "--resize", "50x40", "a.png", "a.out.jpg")
+                self.assertTrue(self.read("a.out.jpg").startswith(first), self.read("a.out.jpg"))
+        self.graphicsmagick("exit 1")
+        self.run_program("--force", "--engine", "gm", "a.png", "a.out.jpg", code=1)
+        self.assertIn("(ImageMagick)", self.run_program("--force", "--engine", "gm,im", "a.png", "a.out.jpg"))
+
+    def test_too_large_and_no_program(self):
+        self.photo("a.heic", HEIC + b" huge")
+        self.assertIn("--jobs 1", self.run_program(code=1))
+        self.graphicsmagick("kill -9 $$")
+        self.assertIn("too large", self.run_program("--engine", "gm", code=1))
+        os.remove(os.path.join(self.d, "bin", "gm"))
+        if not shutil.which("gm"):
+            self.assertIn("apt-get install graphicsmagick", self.run_program(code=1))
+            self.assertIn("GraphicsMagick is missing", self.run_program("--engine", "gm", code=2))
+
+    def test_orientation_reset_after_graphicsmagick(self):
+        block = b"MM\0*" + struct.pack(">IHHHIHHI", 8, 1, 0x0112, 3, 1, 6, 0, 0)
+        right = block.replace(struct.pack(">HHIH", 0x0112, 3, 1, 6), struct.pack(">HHIH", 0x0112, 3, 1, 1))
+        chunk = struct.pack(">I", len(block)) + b"eXIf%s" + b"tail"
+        for start, end in ((JFIF + b"Exif\0\0", b"tail"), (b"RIFF0000WEBPEXIF0000", b"tail")):
+            with self.subTest(start=start):
+                self.write(os.path.join(self.d, "made"), start + block + end)
+                self.graphicsmagick(f'[ "$1" = convert ] && cat "{self.d}/made"')
+                self.photo("a.png", self.PNG)
+                self.run_program("--force", "--engine", "gm", "a.png", "a.out.webp")
+                self.assertEqual(self.read("a.out.webp"), start + right + end)
+        self.write(os.path.join(self.d, "made"), self.PNG + chunk.replace(b"%s", block + struct.pack(">I", zlib.crc32(b"eXIf" + block))))
+        self.run_program("--force", "--engine", "gm", "--resize", "5x", "a.png", "c.png")
+        self.assertEqual(self.read("c.png"), self.PNG + chunk.replace(b"%s", right + struct.pack(">I", zlib.crc32(b"eXIf" + right))))
 
     def test_max_mb(self):
         self.photo("a.heic", HEIC + b" heavy")                       # 95 kB at quality 95
@@ -331,7 +388,7 @@ class ConvertImg(unittest.TestCase):
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
                 (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
                 (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
-                (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
+                (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--engine", "x"), 2), (("--engine", "gm", "-splice", "1x1"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))
         for args, code in runs:
             for language, wrong in (("en", self.FRENCH), ("fr", self.ENGLISH)):
@@ -343,6 +400,50 @@ class ConvertImg(unittest.TestCase):
         for locale, expected in (("fr_CA.UTF-8", "Bilan"), ("en_CA.UTF-8", "Summary"), ("de_DE.UTF-8", "Summary"), ("", "Bilan")):
             with self.subTest(locale=locale):
                 self.assertIn(expected, self.run_program("--dry-run", LANG=locale))
+
+
+class RealPrograms(unittest.TestCase):
+    """The real ImageMagick and GraphicsMagick, when they are installed: formats, sizes, orientation."""
+    def convert(self, engine, *args):
+        env = dict(os.environ, HOME=self.d, NGINX_TOOLS_ETC_DEFAULT=self.d, NGINX_TOOLS_INSTALL="no", NGINX_TOOLS_CONFIG_CREER="0", LANG="en_US.UTF-8")
+        r = subprocess.run(["bash", script_path("convert-img.sh"), "-v", "--engine", engine, *args], capture_output=True, text=True, env=env, cwd=self.d, timeout=60,
+                           stdin=subprocess.DEVNULL, check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def check(self, engine):
+        self.d = tempfile.mkdtemp(prefix="test-rlq-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+
+        def chunk(name, data):
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+        rows = b"".join(b"\0" + bytes((200, 30, 30)) * 60 for _ in range(40))
+        with open(os.path.join(self.d, "a.png"), "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 60, 40, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+        self.convert(engine, "a.png", "a.jpg")
+        with open(os.path.join(self.d, "a.jpg"), "rb") as f:
+            jpeg = f.read()
+        self.assertTrue(jpeg.startswith(b"\xff\xd8\xff"))
+        exif = b"Exif\0\0MM\0*" + struct.pack(">IHHHIHHI", 8, 1, 0x0112, 3, 1, 6, 0, 0)
+        with open(os.path.join(self.d, "turned.jpg"), "wb") as f:
+            f.write(jpeg[:2] + b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif + jpeg[2:])
+        for size, expected in (("30x", "30x45"), ("x30", "20x30"), ("50%", "20x30"), ("33x21", "33x21")):
+            for extension in ("jpg", "png", "webp"):
+                with self.subTest(engine=engine, size=size, extension=extension):
+                    name = f"b.{size.strip('%')}.{extension}"
+                    self.assertIn(f"{name} ({expected})", self.convert(engine, "--resize", size, "turned.jpg", name))
+                    with open(os.path.join(self.d, name), "rb") as f:
+                        self.assertNotIn(struct.pack(">HHIH", 0x0112, 3, 1, 6), f.read())
+        out = self.convert(engine, "a.png", "-resize", "90x90^", "-gravity", "center", "-extent", "90x90", "-quality", "91", "a.square.webp")
+        self.assertIn("a.square.webp (90x90)", out)
+
+    @unittest.skipUnless(shutil.which("magick") or shutil.which("convert"), "ImageMagick is not installed")
+    def test_imagemagick(self):
+        self.check("imagemagick")
+
+    @unittest.skipUnless(shutil.which("gm"), "GraphicsMagick is not installed")
+    def test_graphicsmagick(self):
+        self.check("graphicsmagick")
 
 
 if __name__ == "__main__":

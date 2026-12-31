@@ -13,6 +13,7 @@ Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png` et `.webp` en JPEG, 
 - [Convertir](#convertir)
 - [Redimensionner](#redimensionner)
 - [Options d'ImageMagick](#options-dimagemagick)
+- [ImageMagick ou GraphicsMagick](#imagemagick-ou-graphicsmagick)
 - [Quatre images en une](#quatre-images-en-une)
 - [Date dans le nom](#date-dans-le-nom)
 - [Logiciels nécessaires](#logiciels-nécessaires)
@@ -55,7 +56,20 @@ convert-img.sh --format webp --suffix 2160p -resize 3840x2160^ -gravity center -
 
 - `-resize 1200x627` garde les proportions (sens d'ImageMagick) ; `--resize 1200x627` donne exactement cette taille.
 - `-resize 1200x627^ -gravity center -extent 1200x627` donne aussi exactement cette taille, **sans déformer** : ce qui dépasse est coupé.
-- La liste des options acceptées est à la fin de l'aide. Celles qui lisent ou écrivent d'autres fichiers (`-write`, `-draw`...) sont refusées. C'est ImageMagick qui fait le travail : GraphicsMagick n'est pas utilisé.
+- La liste des options acceptées est à la fin de l'aide. Celles qui lisent ou écrivent d'autres fichiers (`-write`, `-draw`...) sont refusées.
+
+## ImageMagick ou GraphicsMagick
+
+```bash
+convert-img.sh --engine graphicsmagick,imagemagick ~/Photos    # GraphicsMagick d'abord, ImageMagick s'il échoue
+convert-img.sh --engine graphicsmagick --jobs 1 ~/Photos       # GraphicsMagick seulement, une image à la fois
+```
+
+- `auto` (défaut) : ImageMagick, puis GraphicsMagick si le premier échoue. Le programme qui a servi est indiqué quand ce n'est pas le premier.
+- **Très grandes images (200 Mpixels)** : sur Debian et Ubuntu, `/etc/ImageMagick-6/policy.xml` limite la mémoire, le disque et la largeur (16 000 pixels), et ImageMagick refuse l'image. GraphicsMagick ne lit pas ce fichier.
+- Une image de 200 Mpixels demande plus d'un Go de mémoire, et `--jobs` multiplie ce besoin. En cas d'échec : `--jobs 1`.
+- `--combine` lit les images avec les deux, mais l'assemblage et les effets demandent ImageMagick.
+- Seul ImageMagick a `-auto-level`, `-brightness-contrast`, `-splice`, `-transpose` et `-transverse`.
 
 ## Quatre images en une
 
@@ -82,11 +96,11 @@ convert-img.sh --date-name ~/Photos                  # garde IMG_2111.JPG et cr�
 
 ## Logiciels nécessaires
 
-ImageMagick (`imagemagick`) et le décodeur HEVC de libheif (`libheif-plugin-libde265` sur Ubuntu 24.04 et Debian 13, inclus dans libheif sur les versions plus anciennes). Le programme les vérifie au démarrage : en root dans un terminal, il propose de les installer ; sinon, il affiche la commande.
+ImageMagick (`imagemagick`), GraphicsMagick (`graphicsmagick`, facultatif, pour les très grandes images) et le décodeur HEVC de libheif (`libheif-plugin-libde265` sur Ubuntu 24.04 et Debian 13, inclus dans libheif sur les versions plus anciennes). Le programme les vérifie au démarrage : en root dans un terminal, il propose de les installer ; sinon, il affiche la commande.
 
 ## Configuration
 
-`/etc/default/convert-img.conf` (créé au premier lancement en root), puis `~/.convert-img.conf` : le dernier l'emporte, et la ligne de commande est prioritaire. Clés principales : `FORMAT`, `FROM`, `QUALITY`, `OUTPUT_FOLDER`.
+`/etc/default/convert-img.conf` (créé au premier lancement en root), puis `~/.convert-img.conf` : le dernier l'emporte, et la ligne de commande est prioritaire. Clés principales : `ENGINE`, `FORMAT`, `FROM`, `QUALITY`, `OUTPUT_FOLDER`.
 
 ## Toutes les options
 
@@ -107,6 +121,7 @@ Options (par ordre alphabétique) :
   --date-name              nouvelles images nommées d'après la date de la photo, en minuscules : IMG_2111.JPG -> 20260602_192728.img_2111.jpg (clé DATE_NAME)
   --dry-run                montre ce qui serait converti, n'écrit rien
   --effect EFFECT          avec --combine, autour de chaque image : 3d (cadre en relief et ombre), frame (cadre), shadow (ombre) ou none (défaut)
+  --engine ORDER           programme de conversion : imagemagick, graphicsmagick, ou les deux dans l'ordre d'essai (graphicsmagick,imagemagick) ; auto = imagemagick, puis graphicsmagick s'il échoue (actuel : auto ; clé ENGINE)
   --force                  remplace les images déjà présentes (clé FORCE)
   --format FORMAT          jpg, png, webp ou auto = .heic en jpg, les autres gardent leur format (actuel : auto ; clé FORMAT)
   --from TYPES             types lus dans un dossier : heic, jpg, png, webp, séparés par des virgules, ou all ; auto = heic, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : auto ; clé FROM)
