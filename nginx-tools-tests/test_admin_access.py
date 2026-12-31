@@ -3,6 +3,7 @@ ENVIRONNEMENT = "commun"   # every server: SSH; Proxmox host: web interface and 
 # Tests of apps/_admin_access.py (app-log-live.py 1.307): administration access in real time. SSH logins of every machine with the network of the
 # address, logins to the Proxmox web interface (access log of pveproxy, refused logins of pvedaemon), consoles opened on a container or a VM
 # (tasks vncproxy / termproxy, processes pct enter / lxc-attach / qm terminal), and the Proxmox host mode of app-log-live.py.
+import datetime
 import importlib.util
 import os
 import shutil
@@ -342,6 +343,16 @@ class HostMode(unittest.TestCase):
         self.assertIn("no visit since " + time.strftime("%Y-%m-%d %H:%M", old), out)
         self.assertNotIn("no longer written", out)
         self.assertNotIn("does not exist", out)
+
+    def test_time_zone_of_the_access_log(self):
+        """1.330: the time zone written in the access log counts, whatever the one of the program: a login keeps its account."""
+        moment = datetime.datetime.strptime(RECENT, "%d/%m/%Y:%H:%M:%S %z").timestamp()          # the one of the journal
+        for hours in (-5, 0, 9):
+            with self.subTest(hours=hours):
+                stamp = time.strftime("%d/%m/%Y:%H:%M:%S ", time.gmtime(moment + hours * 3600)) + f"{'-' if hours < 0 else '+'}{abs(hours):02d}00"
+                with open(os.path.join(self.d, "access.log"), "w") as f:
+                    f.write(ACCESS.replace(RECENT, stamp))
+                self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN desk-w11", " ".join(self.run_host().split()))
 
     def test_missing_log(self):
         os.remove(os.path.join(self.d, "access.log"))
