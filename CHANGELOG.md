@@ -4283,6 +4283,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.330.20261230.204255 - Proxmox web logins: the time zone of the access log is respected
+
+- Title: Proxmox web logins: the time zone of the access log is respected.
+- Reason for the request: request of 2026-12-30: test_host_without_application_shows_its_administration_access fails on GitHub since the pull request 891.
+- Changes: apps/_admin_access.py: log_epoch (was local_epoch) uses the offset written in each line of the access log of pveproxy; ACCESS_RE and VISIT_RE read it.
+- Bugs fixed: symptom: when the program and the access log are not in the same time zone (TZ in the environment, time zone of the machine changed), a web login appears twice: once with the account and no address, once with the address and no account. Diagnosis: the date of the access log was read in the time zone of the program, without its offset (-0500), while the journal was read with its own; the two times differ by several hours and are not matched. On GitHub the test writes its logs in UTC, then helpers.py puts America/Toronto. Fix: the offset of the line.
+- Safeguards and edge cases: a line without an offset is read in the time zone of the program, as before; offsets with half an hour (+0530).
+- Checks: failure reproduced before the correction, with logs in UTC and the program in America/Toronto; test_admin_access.py: LogTimeZone (new), HostMode in three time zones. Not run on a real Proxmox server.
+- Action required: none.
+
 ### 1.329.20261230.144318 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.

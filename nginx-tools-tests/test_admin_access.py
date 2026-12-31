@@ -301,6 +301,22 @@ class WebLogins(unittest.TestCase):
         self.assertEqual(events, [self.LOGIN])
 
 
+class LogTimeZone(unittest.TestCase):
+    """1.330: the offset written in the access log is used, whatever the time zone of the program (the journal already did so)."""
+
+    LINE = '::ffff:100.111.176.48 - - [%s] "POST /api2/extjs/access/ticket HTTP/1.1" 200 792'
+
+    def test_offset_of_the_line(self):
+        m = load()
+        journal = m.journal_epoch("2026-12-30T15:02:22-0500 pve pvedaemon[1]: x")
+        for stamp in ("30/12/2026:20:02:22 +0000", "30/12/2026:15:02:22 -0500", "31/12/2026:01:32:22 +0530"):
+            with self.subTest(stamp=stamp):
+                self.assertEqual(m.access_post(self.LINE % stamp)[0], journal)
+                self.assertEqual(m.log_epoch(*m.VISIT_RE.match(self.LINE % stamp).groups()), journal)
+        local = time.strftime("%d/%m/%Y:%H:%M:%S", time.localtime(journal))
+        self.assertEqual(m.access_post(self.LINE % local)[0], journal)                 # no offset: time zone of the program
+
+
 class HostMode(unittest.TestCase):
     """app-log-live.py on a Proxmox host without application: only the administration access, from the journal and the access log."""
 
@@ -320,9 +336,9 @@ class HostMode(unittest.TestCase):
                 f.write("#!/bin/bash\n" + body)
             os.chmod(path, 0o755)
 
-    def run_host(self):
+    def run_host(self, **extra):
         env = dict(os.environ, PATH=self.bin + ":" + os.environ["PATH"], ADMIN_ACCESS_PVE="1", ADMIN_ACCESS_PVE_LOG=os.path.join(self.d, "access.log"),
-                   ADMIN_ACCESS_PVE_ETC=os.path.join(self.d, "pve"), APP_DETECT_ROOT=self.d, NO_COLOR="1", HOME=self.d, LANGUAGE="en")
+                   ADMIN_ACCESS_PVE_ETC=os.path.join(self.d, "pve"), APP_DETECT_ROOT=self.d, NO_COLOR="1", HOME=self.d, LANGUAGE="en", **extra)
         done = subprocess.run([sys.executable, os.path.join(ROOT, "app-log-live.py"), "--no-follow", "--lang", "en"], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         return done.stdout
@@ -356,6 +372,9 @@ class HostMode(unittest.TestCase):
         self.assertIn("ADMIN SSH login bob 11.51.100.20 password Internet, outside the VPN", flat)
         self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN desk-w11", flat)            # the access log is written: logins with the address
         self.assertIn("ADMIN Console opened root@pam guest 105 noVNC web interface", flat)
+        for zone in ("UTC", "Asia/Kolkata", "America/Toronto"):                                         # the program in another time zone than the logs
+            with self.subTest(zone=zone):
+                self.assertIn("ADMIN Web login root@pam 100.111.176.48 Tailscale VPN desk-w11", " ".join(self.run_host(TZ=zone).split()))
         lines = [x for x in out.splitlines() if "ADMIN" in x]
         self.assertIn("ACCOUNT", lines[0])
         column = lines[0].index("ADDRESS / GUEST")
