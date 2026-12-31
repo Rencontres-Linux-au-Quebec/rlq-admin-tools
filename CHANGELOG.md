@@ -4363,6 +4363,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.333.20261231.090749 - Test of the slow DNS search no longer fails on a loaded server
+
+- Title: Test of the slow DNS search no longer fails on a loaded server.
+- Reason for the request: request of 2026-12-31: in run-all.sh on the server, test_flux_jamais_bloque_par_une_recherche_lente failed (5.08 s, limit 4 s), then passed alone.
+- Changes: test_app_log_live.py: this test only. The program itself is unchanged.
+- Bugs fixed: symptom: unstable test. Diagnosis: the limit of 4 s also counted the start of Python, slow when several suites run together; the search of 6 s had not been waited for, since the program ended before it. Fix: the time is counted from the beginning of the search.
+- Safeguards and edge cases: the program stops a search after 5 s, so the limit stays at 4 s: a higher one would let a blocked stream pass.
+- Checks performed: the test passes alone, and three times on a machine with four times more busy processes than cores (about 10 s for the whole test); it fails (5.07 s) when the program is made to wait for the search; ruff without a finding. The other tests of test_app_log_live and the complete run-all.sh were not run.
+- Action required: none.
+
 ### 1.332.20261231.084704 - Console just opened no longer dated 1896
 
 - Title: Console just opened no longer dated 1896.
