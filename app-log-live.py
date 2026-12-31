@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.331.20261230.215031"
+__version__ = "1.334.20261231.094015"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7759,7 +7759,7 @@ class LiveHistory:
                             key=("bbb", L.logger, re.sub(r"\d+", "N", text)[:120]), when=when)
             elif POSTGRES_LIVE_RE.search(text):
                 self.record("postgresql", TR("PostgreSQL error seen by Odoo"), text, key=("pg", re.sub(r"\d+", "N", text)[:120]), when=when)
-            else:
+            elif not source_map(L):                                 # 1.334: counted apart since 1.331
                 self.record("problem", TR("Odoo error ({logger})").format(logger=L.logger or "?"), text,
                             key=("odoo", L.logger, re.sub(r"\d+", "N", text)[:120]), when=when)
 

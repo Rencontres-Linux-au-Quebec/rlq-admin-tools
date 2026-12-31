@@ -38,6 +38,7 @@ CONSOLE_TASKS = {"vncproxy": "noVNC", "termproxy": "xterm.js", "vncshell": "shel
 ACCESS_RE = re.compile(r'^(?:::ffff:)?(\S+) - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?: ([+-]\d{4}))?[^\]]*\] "POST /api2/(extjs|json)/access/ticket[^"]*" (\d{3})')
 VISIT_RE = re.compile(r"^\S+ - \S+ \[(\d{2})/(\d{2})/(\d{4}):(\d{2}):(\d{2}):(\d{2})(?: ([+-]\d{4}))?")
 CONSOLE_PROC_RE = re.compile(r"^(?:/usr/s?bin/)?(?:pct (enter|console) (\d+)|lxc-attach (?:-n |--name[= ])?(\d+)|lxc-console (?:-n )?(\d+)|qm terminal (\d+))\b")
+MAX_AGE = 10 * 365 * 86400             # 1.332: no process is older; ps gives 4123168608 s (130 years) for one started during its own reading
 PVE_ACCESS_LOG = os.environ.get("ADMIN_ACCESS_PVE_LOG", "/var/log/pveproxy/access.log")
 PVE_ETC = os.environ.get("ADMIN_ACCESS_PVE_ETC", "/etc/pve")                 # the tests give their own folders
 
@@ -250,7 +251,9 @@ def console_processes():
         if m:
             vmid = next(g for g in m.groups()[1:] if g)
             command = parts[3].split()[0].rsplit("/", 1)[-1] + (" " + m.group(1) if m.group(1) else "")
-            found[parts[0]] = (vmid, command, parts[1], int(parts[2]))
+            age = int(parts[2])
+            # 1.332: a process started just after ps read the uptime has a negative age, which ps shows as a huge positive number: it has just started
+            found[parts[0]] = (vmid, command, parts[1], age if age <= MAX_AGE else 0)
     return found
 
 

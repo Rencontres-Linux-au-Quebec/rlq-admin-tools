@@ -4393,6 +4393,36 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.334.20261231.094015 - Source maps of old assets no longer written in the alert history
+
+- Title: Source maps of old assets no longer written in the alert history.
+- Reason for the request: request of 2026-12-31: on odoo18, the .map files of old assets still filled the alert history with "Odoo error" problems.
+- Changes: LiveHistory.observe(). test_app_log_live.py: test_1334_stale_source_map_not_in_the_history.
+- Bugs fixed: symptom: a problem written for each stale .map file. Diagnosis: 1.331 took them out of the error counts, not out of the alert history. Fix: the history uses the same test, source_map().
+- Safeguards and edge cases: another error of the same module, or the same text from another module, is still written. The stale .map files are still counted apart in the health summary. The lines already in the history stay there.
+- Checks performed: the new test fails without the fix and passes with it; test_app_log_live complete (418 tests), test_app_log_live_propres_sondes, test_app_log_live_slow_disk, test_i18n, test_docs and test_conventions pass; ruff (rules of run-all.sh) without a finding. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: rlq.sh --fetch on each server, then restart app-log-live.service where it runs.
+
+### 1.333.20261231.090749 - Test of the slow DNS search no longer fails on a loaded server
+
+- Title: Test of the slow DNS search no longer fails on a loaded server.
+- Reason for the request: request of 2026-12-31: in run-all.sh on the server, test_flux_jamais_bloque_par_une_recherche_lente failed (5.08 s, limit 4 s), then passed alone.
+- Changes: test_app_log_live.py: this test only. The program itself is unchanged.
+- Bugs fixed: symptom: unstable test. Diagnosis: the limit of 4 s also counted the start of Python, slow when several suites run together; the search of 6 s had not been waited for, since the program ended before it. Fix: the time is counted from the beginning of the search.
+- Safeguards and edge cases: the program stops a search after 5 s, so the limit stays at 4 s: a higher one would let a blocked stream pass.
+- Checks performed: the test passes alone, and three times on a machine with four times more busy processes than cores (about 10 s for the whole test); it fails (5.07 s) when the program is made to wait for the search; ruff without a finding. The other tests of test_app_log_live and the complete run-all.sh were not run.
+- Action required: none.
+
+### 1.332.20261231.084704 - Console just opened no longer dated 1896
+
+- Title: Console just opened no longer dated 1896.
+- Reason for the request: request of 2026-12-31: on proxmox1, at 07:46:35 and 07:46:40, a console of the container 102 was shown open since 1896-05-04 11:09:47, then closed after 1145324 h 37.
+- Changes: apps/_admin_access.py: console_processes(), new constant MAX_AGE. test_admin_access.py: test_negative_age_of_ps_is_a_console_just_opened, helper fake_ps().
+- Bugs fixed: symptom: opening in 1896, false line "Console still open" and duration of 130 years for a console of about 5 seconds. Diagnosis: ps reads the uptime, then the processes; a process started between the two has a negative age, which ps shows as an unsigned number: 4123168608 seconds, exactly the age displayed. Fix: such an age is read as 0, the console has just been opened.
+- Safeguards and edge cases: every age over 10 years is concerned (also 2^32 - 1 and 2^64 - 1); the age of a console really open for days is unchanged. The lines already written in the history are not corrected.
+- Checks performed: the new test fails without the fix and passes with it; test_admin_access (23 tests, 1 new), test_i18n, test_docs and test_conventions pass; ruff (rules of run-all.sh) without a finding. test_app_log_live and the complete run-all.sh were not run, and nothing was run on a real Proxmox server.
+- Action required: rlq.sh --fetch on proxmox1, then restart app-log-live.service.
+
 ### 1.331.20261230.215031 - Source maps of old assets no longer counted as Odoo errors
 
 - Title: Source maps of old assets no longer counted as Odoo errors.

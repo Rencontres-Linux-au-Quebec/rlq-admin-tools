@@ -2494,13 +2494,13 @@ class AppLogLive(EnvTest):
         self.assertIn("werkzeug Étienne Dupont", T(lines[2]))                               # after: the person
 
     def test_flux_jamais_bloque_par_une_recherche_lente(self):
-        """Une recherche DNS de 6 s : la ligne attend au plus APP_LOG_LIVE_WAIT, garde l'adresse, et l'ordre est conservé.
-        1.234: 6 s (et non 2 s) pour la recherche, et moins de 4 s pour tout le programme : le démarrage de Python seul dépasse 1.9 s quand la machine est chargée."""
+        """A DNS search of 6 s, which the program stops after 5 s: the line waits at most APP_LOG_LIVE_WAIT, keeps the address, and the order is kept.
+        1.333: time counted from the beginning of the search: on a loaded server, the start of Python alone took more than 4 s."""
+        begun = os.path.join(self.d, "slow-search-begun")
         self.journal([werkzeug(LENT, "/lente"), werkzeug(DNS, "/rapide")])
-        self.mock("getent", f'case "$2" in {DNS}) echo "{DNS} srv.exemple.org"; exit 0;; {LENT}) sleep 6; echo "{LENT} lent.exemple.org"; exit 0;; esac; exit 2')
-        start = time.time()
+        self.mock("getent", f'case "$2" in {DNS}) echo "{DNS} srv.exemple.org"; exit 0;; {LENT}) : >"{begun}"; sleep 6; echo "{LENT} lent.exemple.org"; exit 0;; esac; exit 2')
         rc, out, err = self.lancer("--no-history", "--no-isp", "--no-presence", env_extra={"APP_LOG_LIVE_WAIT": "0.4"})
-        self.assertLess(time.time() - start, 4.0, "le flux a attendu la recherche lente (6 s)")
+        self.assertLess(time.time() - os.path.getmtime(begun), 4.0, "le flux a attendu la recherche lente (6 s)")
         lines = out.splitlines()
         self.assertRegex(T(lines[0]), rf"werkzeug {re.escape(LENT)}\s+")
         self.assertIn("/lente", T(lines[0]))
@@ -6683,6 +6683,16 @@ class AppLogLive215(unittest.TestCase):
         titres = " | ".join(c[1] for c in self.lignes())
         self.assertIn("Tentative d'injection SQL", titres)
         self.assertIn("Énumération des combinaisons de filtres", titres)
+
+    def test_1334_stale_source_map_not_in_the_history(self):
+        """1.334 (odoo18, 2026-12-31): the .map files of old assets, already out of the count of errors (1.331), were still written as problems."""
+        L, module = self.ligne, "odoo.addons.web.controllers.binary"
+        stale = ".map should have been generated through debug assets, (version {} most likely outdated)"
+        self.h.observe(L(stale.format("a37655"), "odoo", "db", module, "ERROR", dt=1))
+        self.assertEqual(self.lignes(), [])
+        self.h.observe(L("Parsing asset bundle x.js has failed", "odoo", "db", module, "ERROR", dt=2))      # same module, real error
+        self.h.observe(L(stale.format("fe"), "odoo", "db", "odoo.http", "ERROR", dt=3))                      # same text, other module
+        self.assertEqual([c[3] for c in self.lignes()], ["problem", "problem"], self.lignes())
 
     def test_1264_fichier_statique_absent_pas_une_alerte(self):
         """1.264 (YunoHost, 2026-12-14) : la feuille de style absente du portail (404) écrivait une alerte « nginx error » à chaque page ;
