@@ -7,11 +7,11 @@ _rlq_odoo_backup_sh() {
         --config|--identity|--restore)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --color|--db|--dest|--lang|--theme)
+        --color|--db|--dest|--lang|--theme|--times)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --db --dest --dry-run --format --identity --install-timer --lang --list-db --menu --report-err --restore --status --test-restore --theme --uninstall-timer --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --db --dest --dry-run --format --help --identity --install-timer --lang --list-db --menu --report-err --restore --status --test-restore --theme --times --uninstall-timer --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

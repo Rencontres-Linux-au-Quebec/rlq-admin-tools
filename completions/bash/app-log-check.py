@@ -11,7 +11,7 @@ _rlq_app_log_check_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --app --by-hour --changelog --color --config --config-merge --days --errors-only --full-trace --history-all --lang --last --login-max --login-timeout --menu --namespace --report-err --service --theme --top --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --app --by-hour --changelog --color --config --config-merge --days --errors-only --full-trace --help --history-all --lang --last --login-max --login-timeout --menu --namespace --report-err --service --theme --top --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

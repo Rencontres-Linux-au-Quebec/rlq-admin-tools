@@ -13,6 +13,7 @@ _arguments -s \
   '--files[Names of the files of /etc/default to send (default - app-default.conf nginx-tools-white-list.conf nginx-tools-ip-location.conf nginx-tools-mail.conf nginx-tools-bot-exempt.conf nginx-tools-cms.conf a]:LIST:' \
   '--force[Replace a file that differs by the one of the host (the old one kept as FILE.bak-DATE) instead of merging it]' \
   '--guests[The containers and VMs, by number (101,105,433) or « all » (default - every running guest); key GUESTS]:IDS:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--history[Show the changes made in the guests during the last DAYS days (default - 30), then exit]:DAYS:' \
   '--install-timer[Install a systemd timer that merges every day at 04 -41 (--yes), then exit (root)]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \

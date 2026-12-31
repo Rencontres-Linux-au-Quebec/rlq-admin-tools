@@ -11,7 +11,7 @@ _rlq_odoo_docs_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --api-url --changelog --check --color --config --config-merge --db --docs-dir --dry-run --lang --login --menu --output --report-err --root --target --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --api-url --changelog --check --color --config --config-merge --db --docs-dir --dry-run --help --lang --login --menu --output --report-err --root --target --theme --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

@@ -10,6 +10,7 @@ _arguments -s \
   '--dest[another backup folder (DEST= in the configuration)]:DIR:' \
   '--dry-run[show what would be done, writing nothing]' \
   '--format[zip|tar.xz          archive format (default - zip, importable by the Odoo page)]' \
+  '(-h --help)'{-h,--help}'[show this help and exit]' \
   '--identity[age private key that decrypts a .age copy (with --restore); bring it for the restoration only, never leave it on the server]:file:_files' \
   '--install-timer[automatic backups at the TIMER_TIME times (systemd), once or several times a day]' \
   '--lang[display language - en or fr (default - LANGUAGE of the configuration file, otherwise LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
@@ -20,6 +21,7 @@ _arguments -s \
   '--status[backups present, age of the latest, timer, copy off the server]' \
   '--test-restore[restore the latest backup into a temporary database, check, delete]' \
   '--theme[color theme - 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)]:N:' \
+  '--times[times of the automatic backups, one or more per day (e.g. --times "09 -00 16 -00 23 -00"; default - TIMER_TIME of the file) - to be used with --install-timer]:HH -MM ...:' \
   '--uninstall-timer[remove the automatic backup]' \
   '(-v --verbose)'{-v,--verbose}'[show every external command run (psql, pg_dump, tar, rsync, systemctl)]' \
   '--version[show the version and exit]'

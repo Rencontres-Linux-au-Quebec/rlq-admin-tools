@@ -11,7 +11,7 @@ _rlq_db_anonymize_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --clear-messages --color --columns --config --config-merge --db --dest --dry-run --email-domain --filestore --filestore-dir --input --keep-addresses --keep-users --lang --menu --no-import-test --pg-user --report-err --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --clear-messages --color --columns --config --config-merge --db --dest --dry-run --email-domain --filestore --filestore-dir --help --input --keep-addresses --keep-users --lang --menu --no-import-test --pg-user --report-err --theme --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

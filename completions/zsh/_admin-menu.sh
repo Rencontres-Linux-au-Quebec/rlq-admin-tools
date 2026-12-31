@@ -5,6 +5,7 @@ _arguments -s \
   '--color[couleurs  - auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)]:WHEN:' \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (défaut  - /etc/default/admin-menu.conf, puis ~/.admin-menu.conf)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte]' \
+  '(-h --help)'{-h,--help}'[affiche cette aide et quitte]' \
   '--install-dialog[installe dialog (apt) sil manque, sans demander]' \
   '--lang[langue des messages  - fr ou en (sinon ADMIN_MENU_LANG, NGINX_TOOLS_LANG, LANGUAGE, la locale) ; transmise aux programmes lancés]:LANG:' \
   '--list[liste les programmes qui ont --menu, leur version et létat de dialog]' \

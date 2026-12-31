@@ -8,6 +8,7 @@ _arguments -s \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--db[Odoo database for administration (required with LOGIN if Odoo has several databases)]:NAME:' \
   '--delay[With --install-service - seconds after the start of the Odoo unit before the warm-up runs (default - 120); reinstall to change it]:SECONDS:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--install-service[Install a separate unit that runs the warm-up after every start of the Odoo unit (root; a former drop-in is removed)]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--latest[Also warms up the public pages of the N latest events and surveys, read with the administration session (default - 5; 0 - none). Key LATEST]:N:' \

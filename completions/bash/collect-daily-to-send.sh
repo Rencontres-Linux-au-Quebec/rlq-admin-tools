@@ -11,7 +11,7 @@ _rlq_collect_daily_to_send_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --days --dest --install-timer --keep --lang --log-days --menu --no-run --report-err --send-user --setup --theme --uninstall-timer --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --days --dest --help --install-timer --keep --lang --log-days --menu --no-run --report-err --send-user --setup --theme --uninstall-timer --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

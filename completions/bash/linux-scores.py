@@ -11,7 +11,7 @@ _rlq_linux_scores_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --days --html --input --lang --menu --no-color --no-install --no-lynis --outage-margin --output --report-err --theme --verbose --version --year -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --color --config --config-merge --days --help --html --input --lang --menu --no-color --no-install --no-lynis --outage-margin --output --report-err --theme --verbose --version --year -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

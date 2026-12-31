@@ -11,7 +11,7 @@ _rlq_app_health_check_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --app --changelog --changes --check-email-dns --color --config --config-merge --create-config --force --json --lang --menu --report-err --target --test-email --theme --traversal-only --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --app --changelog --changes --check-email-dns --color --config --config-merge --create-config --force --help --json --lang --menu --report-err --target --test-email --theme --traversal-only --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

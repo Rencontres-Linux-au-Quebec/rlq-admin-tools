@@ -7,6 +7,7 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/glances-events.conf, then the personal file .glances-events.conf; keys COLOR, DAYS, INTERVAL, KEEP_DAYS, LANGUAGE, THEME, VERBOSE)]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--days[Period of the report in days, 1 to 366 (default - 1); key DAYS]:N:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--install-service[Install and start the service that records the events (--record), at each start of the server too (root)]' \
   '--interval[Seconds between two measures of --record (2 to 60, default - 5); key INTERVAL]:SECONDS:' \
   '--json[Print the report as JSON with every event (for another program), then exit]' \

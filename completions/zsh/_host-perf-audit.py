@@ -15,6 +15,7 @@ _arguments -s \
   '--guest-sync[Copy the folder of the suite (the folder of this program, or --sync-source) to /opt/rlq-admin-tools in the guests of --guests, after confirmation (--yes - without the question); the old copy stays as ]' \
   '--guests[With --guest-run - the containers and VMs, by number (101,105,433) or « all » (every running guest); key GUESTS of the configuration]:IDS:' \
   '--health[Quick check without measurement - SMART counters of each disk (compared with the previous run), ZFS pools, RAID, kernel messages, space, backups, alert services; with --inside, the inside of each gues]' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--inside[Also look INSIDE each running guest, read-only (pct exec for a container, the QEMU guest agent for a VM) - containers that restart in a loop, failed services, journal, full disks, processes that write]' \
   '--install-timer[Install a systemd timer that runs --health --inside --notify every hour (root), then exit]' \
   '--interval[Seconds between two samples (default - 5 up to 2 minutes of measurement, 15 up to 30 minutes, 60 beyond)]:SECONDS:' \

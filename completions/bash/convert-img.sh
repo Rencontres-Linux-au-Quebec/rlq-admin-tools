@@ -11,7 +11,7 @@ _rlq_convert_img_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--bg-method --bg-model --changelog --color --combine --config --config-merge --date-name --dry-run --effect --engine --force --format --from --jobs --lang --max-mb --menu --output-dir --quality --remove-background --rename --report-err --resize --suffix --theme --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--bg-method --bg-model --changelog --color --combine --config --config-merge --date-name --dry-run --effect --engine --force --format --from --help --jobs --lang --max-mb --menu --output-dir --quality --remove-background --rename --report-err --resize --suffix --theme --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

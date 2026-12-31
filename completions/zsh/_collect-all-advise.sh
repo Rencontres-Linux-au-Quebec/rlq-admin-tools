@@ -9,6 +9,7 @@ _arguments -s \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut, en gardant ses valeurs, puis quitte]' \
   '--days[fenêtre danalyse en jours, de 1 à 366 (défaut 2)]:N:' \
   '--dest[dossier des rapports et de larchive]:DIR:' \
+  '(-h --help)'{-h,--help}'[affiche cette aide et quitte]' \
   '--html-odoo[sommaire des journaux (attaques, données manquantes, conseils) en page HTML dans Odoo  - menu RLQ > Sommaire des logs]' \
   '--html-odoo-lxc[numéro du conteneur LXC dOdoo qui reçoit la page ; active --html-odoo]:N:' \
   '--html-odoo-password[crée ou change le mot de passe des pages, commun à pve-security-audit.py, puis quitte]' \

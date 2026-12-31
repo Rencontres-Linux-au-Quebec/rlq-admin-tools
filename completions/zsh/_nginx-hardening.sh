@@ -19,6 +19,7 @@ _arguments -s \
   '--enable-ipv6[enable IPv6 again (undoes --disable-ipv6 - sysctl, ufw IPV6=yes, nginx files restored); with --update; --yes without question]' \
   '--enable-nfs[put rpcbind back in service (undoes --disable-nfs); with --update; --yes without question]' \
   '--enable-uri[restores a path refused by --disable-uri; repeatable]:file:_files' \
+  '(-h --help)'{-h,--help}'[show this help and exit]' \
   '--ipv6-accept[open the incoming IPv6 traffic again (undoes --ipv6-drop); with --update; --yes without question]' \
   '--ipv6-drop[block the incoming IPv6 traffic from outside (lo stays open, IPv6 fragments dropped before conntrack); refused if an IPv6 SSH session is open; with --update; --yes without question]' \
   '--lang[display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \

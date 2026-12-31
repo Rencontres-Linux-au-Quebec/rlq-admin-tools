@@ -11,6 +11,7 @@ _arguments -s \
   '--days[With --by-hour - days analyzed (default - 7)]:N:' \
   '--errors-only[Only the DETAIL of the errors - Python tracebacks (2), other errors (3) and diagnostics (5) (no protocol attacks, no known noise, no summary)]' \
   '--full-trace[Show the full traceback for each group (not just an example)]' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--history-all[Analyze the whole available history of the log]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \
   '--last[Restrict to the last HOURS hours]:HOURS:' \

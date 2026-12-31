@@ -7,11 +7,11 @@ _rlq_nginx_link_page_sh() {
         --config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --color|--lang|--theme)
+        --color|--lang|--password|--password-delete|--theme)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --check --check-links --clicks --color --config --config-merge --create-config --lang --menu --password-list --report-err --rollback --stats --theme --update --verbose --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --check --check-links --clicks --color --config --config-merge --create-config --help --lang --menu --password --password-delete --password-list --report-err --rollback --stats --theme --update --verbose --version --yes -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

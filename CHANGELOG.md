@@ -6,6 +6,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## make-completions.py
 
+### 1.4.20261231.105610 - Every option of every program is proposed
+
+- Title: Every option of every program is proposed.
+- Reason for the request: request of 2026-12-31: no option of any program may be missing with the Tab key.
+- Changes: OPTION_RE, VALUE_RE (new), parse_options(); the 70 files generated again. test_completions.py: test_every_accepted_option_is_proposed (code of the 35 programs compared with the bash and zsh files), test_forms_of_the_help.
+- Bugs fixed: symptom: 10 options missing: --password and --password-delete (nginx-link-page.sh), --investigate (nginx-log-audit.sh), --times (odoo-backup.sh), --export-drop-table and --run (odoo-sql-maint.sh), --lang and --language (pve-security-audit.py), --collect-account and --disable-services (system-hardening.sh); and --help everywhere. Diagnosis: several values, two long names, or one space before the description were not read; --help was left out. Fix: these forms are read. Symptom 2: --import-bans did not propose files. Same fix.
+- Safeguards and edge cases: the former names still accepted (--init, --cache-heures...) and an option without effect (--force-busy) are not proposed: list FORMER_NAMES of the test.
+- Checks performed: test_completions (8 tests, 2 new), and the tests listed in rlq.sh 1.42. The zsh files were not tried in a real zsh.
+- Action required: see rlq.sh 1.42.
+
 ### 1.3.20261223.151234 - Same completions with every version of Python
 
 - Title: the help of Python 3.12 and older is read too.
@@ -667,6 +677,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.42.20261231.105610 - --first-setup checks GitHub first; installed completion files kept up to date
+
+- Title: --first-setup checks GitHub first; installed completion files kept up to date.
+- Reason for the request: requests of 2026-12-31: --first-setup must check whether the repository needs a fetch; --check and --color are missing with the Tab key.
+- Changes: FIRST_SETUP_STEPS: new first step "update" (rlq.sh --fetch); first_setup_repository() (new); state "unknown"; after the update, --first-setup starts again with the new programs, with the same --lang and --color. completions_installed(), completions_stale() and completions_refresh() (new), used by --first-setup and --fetch. Help, doc/fr and doc/en 40-first-setup.md, CLAUDE.md, completions.
+- Bugs fixed: symptom: options missing with the Tab key on the server, although the files of the repository had them. Diagnosis: --fetch did not copy the new files to the system folders, and --first-setup said [OK] as soon as a file existed. Fix: the files are compared; --fetch run by root copies them again, otherwise it gives the command.
+- Safeguards and edge cases: --check only reads the last commit of main on GitHub (git ls-remote, 20 s at most), nothing is downloaded; GitHub without an answer, or a folder that is not a git repository: [?], not counted; local changes: the update is not run, the reason is written; commits of its own on top of main: up to date. Completion files never installed: --fetch writes nothing.
+- Checks performed: test_rlq_first_setup (19 tests, 3 new: repository late, local changes, own commits, GitHub without an answer, update then restart, old completion files); test_completions, test_docs, test_i18n, test_options, test_color, test_rlq_applicable, test_old_config and test_conventions pass; ShellCheck 0.11.0 and ruff without a finding. The complete run-all.sh was not run, nor anything on a real server.
+- Action required: rlq.sh --fetch, then once rlq.sh --install-completions (the --fetch of the old version does not do it yet), and a new session.
 
 ### 1.41.20261230.231413 - --first-setup: the list of steps is shown once when nothing is run
 

@@ -16,6 +16,7 @@ _arguments -s \
   '--disk-warn[A disk of a guest is almost full from this use (default - 90; 97 - problem); key DISK_WARN]:PERCENT:' \
   '--exclude[Guests left out of the overview, by number; key EXCLUDE]:IDS:' \
   '--guests[Only these containers and VMs, by number (101,105,433) or « all » (default); key GUESTS]:IDS:' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--install-timer[Install a systemd timer that runs --notify every 15 minutes, then exit (root)]' \
   '--json[Print the overview as JSON (for another program) instead of the table]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \

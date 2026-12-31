@@ -7,8 +7,11 @@ _arguments -s \
   '--config-merge[Rewrite the configuration from the new default one, keeping its values (copy FILE.bak-...) / Réécrire la configuration daprès la nouvelle configuration par défaut en gardant ses valeurs (copie FILE.ba]' \
   '--database[Target database (detected and confirmed when missing) / Base cible (detectee et confirmee si absente)]:NAME:' \
   '--dry-run[With --run or --export-drop-table - roll back at the end / Avec --run ou --export-drop-table  - annuler a la fin]' \
+  '--export-drop-table[Export table T (no Odoo model uses it) to EXPORT_DIR, then drop it / Exporter la table T (aucun modele dOdoo) dans EXPORT_DIR, puis la supprimer]:T:' \
+  '--help[Show this help / Afficher cette aide]' \
   '--language[Interface language, fr or en / Langue de linterface, fr ou en]:LANG:' \
   '--list[List available queries / Lister les requetes]' \
+  '--run[Run one or several queries, in order, without the menu / Executer une ou plusieurs requetes, dans lordre, sans menu]:NAME,NAME...:' \
   '--since[xss-persistence - every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence  - toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la li]:DATE:' \
   '--until[With --since - end of the period (default - now) / Avec --since  - fin de la periode (defaut  - maintenant)]:DATE:' \
   '--verbose[Show the config files read / Afficher les fichiers de config lus]' \

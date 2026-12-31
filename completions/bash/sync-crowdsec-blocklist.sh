@@ -11,7 +11,7 @@ _rlq_sync_crowdsec_blocklist_sh() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --blocked --changelog --color --config --config-merge --cron-hours --dry-run --install-cron --lang --max-drop --max-rise --menu --min-ips --report-err --source --stale-days --status --theme --top --ufw-hook --ufw-hook-remove --ufw-start --uninstall-cron --verbose --version -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --blocked --changelog --color --config --config-merge --cron-hours --dry-run --help --install-cron --lang --max-drop --max-rise --menu --min-ips --report-err --source --stale-days --status --theme --top --ufw-hook --ufw-hook-remove --ufw-start --uninstall-cron --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

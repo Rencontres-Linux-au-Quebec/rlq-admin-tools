@@ -11,7 +11,7 @@ _rlq_odoo_warmup_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --db --delay --install-service --lang --latest --links --menu --pages-file --profile --repeat --report-err --service --site-languages --start-timeout --theme --uninstall-service --url --verbose --version --wait --worker-lanes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --db --delay --help --install-service --lang --latest --links --menu --pages-file --profile --repeat --report-err --service --site-languages --start-timeout --theme --uninstall-service --url --verbose --version --wait --worker-lanes -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

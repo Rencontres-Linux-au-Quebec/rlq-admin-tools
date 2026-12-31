@@ -11,6 +11,7 @@ _arguments -s \
   '--db[Odoo database (default - all databases that have e-mails)]:NAME:' \
   '--details[Full recipient addresses (masked by default)]' \
   '--fix[With --yes - fix the invalid addresses of the registrations with the SUGGESTED correction and resend their e-mails, without questions]' \
+  '(-h --help)'{-h,--help}'[show this help message and exit]' \
   '--interval[Resend ONE e-mail at a time, waiting for Odoo to send it and SECONDS between two e-mails (0 - all at once, as before; key INTERVAL)]:SECONDS:' \
   '--invalid-emails[Only the event registrations whose e-mail address is invalid (marieb.essai@gmailcom, gmial.com...) with the suggested correction, then the offer to fix the registration and its contact and to resend t]' \
   '--lang[Display language - en or fr (default - from LC_ALL / LC_MESSAGES / LANG)]:LANG:' \

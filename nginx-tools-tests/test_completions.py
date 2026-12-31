@@ -10,9 +10,11 @@
 """Fichiers de complétion (completions/bash, completions/zsh) générés à partir de --help : ils doivent être à jour, être du
 bash valide, et chaque programme doit avoir son fichier pour chaque shell.
 Completion files generated from --help: they must be up to date, valid bash, and every program needs one file per shell."""
+import ast
 import glob
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -25,6 +27,29 @@ ENVIRONNEMENT = "commun"   # fichiers générés et rlq.sh --install-completions
 NATURE_TESTS = "fonctionnel"   # lance rlq.sh --help et --install-completions (dossiers temporaires)
 
 GENERATEUR = os.path.join(COMPLETIONS_DIR, "make-completions.py")
+
+
+# Options accepted by the code and not proposed on purpose: former names (the new name is proposed) and options without effect.
+FORMER_NAMES = {
+    "app-log-check.py": {"--init"}, "app-log-live.py": {"--keep-ip"}, "collect-all-advise.sh": {"--remove-timer"}, "nginx-link-page.sh": {"--init"},
+    "nginx-log-audit.sh": {"--cache-heures", "--init", "--init-all", "--unban-low-score"}, "odoo-update-module.sh": {"--force-busy", "--remove-service"},
+    "rlq-role-run.sh": {"-h"}, "rlq.sh": {"--config-merge-all"}, "sync-crowdsec-blocklist.sh": {"--uninstall"},
+}
+# Options of another program, read or written by this one: the command of the Odoo service, ImageMagick.
+OTHER_PROGRAMS = {"odoo-backup.sh": {"-d", "--database", "-D", "--data-dir"}, "convert-img.sh": {"-extent", "-quality", "-resize", "-thumbnail"}}
+
+
+def accepted_options(name):
+    """The options that the code of a program accepts: add_argument() in Python, the branches of "case" in Bash."""
+    with open(os.path.join(SCRIPTS_DIR, name), encoding="utf-8") as f:
+        source = f.read()
+    if name.endswith(".py"):
+        return {a.value for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_argument"
+                for a in node.args if isinstance(a, ast.Constant) and str(a.value).startswith("-")}
+    found = set()
+    for names in re.findall(r"^\s*(-[^\s()]*)\)", source, re.M):
+        found.update(m.group(1) for m in (re.fullmatch(r'"?(--?[A-Za-z][\w-]*)=?"?\*?', n) for n in names.split("|")) if m)
+    return found
 
 
 def programmes():
@@ -47,6 +72,46 @@ class Completions(unittest.TestCase):
             with self.subTest(programme=name):
                 self.assertTrue(os.path.isfile(os.path.join(COMPLETIONS_DIR, "bash", name)), f"bash manquant pour {name}")
                 self.assertTrue(os.path.isfile(os.path.join(COMPLETIONS_DIR, "zsh", "_" + name)), f"zsh manquant pour {name}")
+
+    def test_every_accepted_option_is_proposed(self):
+        """An option accepted by the code is proposed by the Tab key in bash and zsh. If this fails: add the option to --help, then run
+        completions/make-completions.py; a former name goes in FORMER_NAMES."""
+        total = 0
+        for name in programmes():
+            with self.subTest(program=name):
+                options = accepted_options(name)
+                ignored = FORMER_NAMES.get(name, set()) | OTHER_PROGRAMS.get(name, set())
+                self.assertEqual(ignored - options, set(), "exception no longer needed")
+                total += len(options)
+                for path in (os.path.join("bash", name), os.path.join("zsh", "_" + name)):
+                    with open(os.path.join(COMPLETIONS_DIR, path), encoding="utf-8") as f:
+                        text = f.read()
+                    if path.startswith("bash"):
+                        proposed = set(re.search(r'compgen -W "([^"]*)"', text).group(1).split())
+                    else:
+                        proposed = set(re.findall(r"^  '(--?[\w-]+)\[", text, re.M)) | {o for pair in re.findall(r"'\{(-\w),(--[\w-]+)\}'", text) for o in pair}
+                    self.assertEqual(sorted(options - ignored - proposed), [], f"completions/{path}: options missing")
+                    self.assertIn("--help", proposed)
+        self.assertGreater(total, 1000, "the options are no longer found in the code")
+
+    def test_forms_of_the_help(self):
+        """1.4: the forms of --help that the generator did not read."""
+        spec = importlib.util.spec_from_file_location("make_completions", GENERATEUR)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        for line, names, arg, desc in (
+                ("  --password GROUP USER      add it", ["--password"], "GROUP USER", "add it"),
+                ("  --collect-account NAME compte de collecte", ["--collect-account"], "NAME", "compte de collecte"),
+                ("  --investigate IP [IP...]     full", ["--investigate"], "IP IP...", "full"),
+                ('  --times "HH:MM ..."          times', ["--times"], "HH:MM ...", "times"),
+                ("  --lang, --language LANG", ["--lang", "--language"], "LANG", ""),
+                ("  -c FILE, --config FILE  read it", ["--config"], "FILE", "read it"),
+                ("  --install           PATH and aliases", ["--install"], "", "PATH and aliases")):
+            with self.subTest(line=line):
+                found = m.parse_options(line)
+                self.assertEqual(sorted(found), sorted(names + ["--help"]))
+                for name in names:
+                    self.assertEqual((found[name]["arg"], found[name]["desc"]), (arg, desc))
 
     def test_bash_valide(self):
         for path in sorted(glob.glob(os.path.join(COMPLETIONS_DIR, "bash", "*"))):

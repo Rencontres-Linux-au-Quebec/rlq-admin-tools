@@ -4,14 +4,14 @@ _rlq_nginx_log_audit_sh() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
     case "$prev" in
-        --compare|--config|--export-bans)
+        --compare|--config|--export-bans|--import-bans)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
-        --account-form-posts|--app|--ban|--ban-days|--ban-days-hosting|--ban-days-isp|--ban-days-other|--ban-days-vpn|--ban-threshold|--ban-until|--bloc-env-min|--bot-exempt|--bot-exempt-days|--cache-hours|--color|--coordination-ips|--coordination-window|--evidence|--f2b-repeat-bans|--facet-sweep|--ip|--lang|--last|--page-burst|--parallel-threshold|--reason|--script-sweep|--shared-evidence|--theme|--ua-rotation-threshold|--unban)
+        --account-form-posts|--app|--ban|--ban-days|--ban-days-hosting|--ban-days-isp|--ban-days-other|--ban-days-vpn|--ban-threshold|--ban-until|--bloc-env-min|--bot-exempt|--bot-exempt-days|--cache-hours|--color|--coordination-ips|--coordination-window|--evidence|--f2b-repeat-bans|--facet-sweep|--investigate|--ip|--lang|--last|--page-burst|--parallel-threshold|--reason|--script-sweep|--shared-evidence|--theme|--ua-rotation-threshold|--unban)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--account-form-posts --anonymize --app --ban --ban-days --ban-days-hosting --ban-days-isp --ban-days-other --ban-days-vpn --ban-history --ban-sqli --ban-threshold --ban-until --bloc-env-min --bot-exempt --bot-exempt-days --cache-hours --changelog --color --compare --config --config-merge --coordination-ips --coordination-window --details --evidence --export-bans --f2b-repeat-bans --facet-sweep --fail2ban --format --history-active --history-all --import-bans --ip --lang --last --menu --min-score --no-lookup --no-prompt --no-verify-bots --page-burst --parallel-threshold --reason --refresh --repair-bans --report-err --reverse --scan-coordination --scan-http429 --script-sweep --shared-evidence --sort --stats --table --theme --ua-rotation-threshold --unban --unban-cdn --unban-check --unban-expired --unban-recommended --verbose --verdict --verify-bots --version --yes -c -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--account-form-posts --anonymize --app --ban --ban-days --ban-days-hosting --ban-days-isp --ban-days-other --ban-days-vpn --ban-history --ban-sqli --ban-threshold --ban-until --bloc-env-min --bot-exempt --bot-exempt-days --cache-hours --changelog --color --compare --config --config-merge --coordination-ips --coordination-window --details --evidence --export-bans --f2b-repeat-bans --facet-sweep --fail2ban --format --help --history-active --history-all --import-bans --investigate --ip --lang --last --menu --min-score --no-lookup --no-prompt --no-verify-bots --page-burst --parallel-threshold --reason --refresh --repair-bans --report-err --reverse --scan-coordination --scan-http429 --script-sweep --shared-evidence --sort --stats --table --theme --ua-rotation-threshold --unban --unban-cdn --unban-check --unban-expired --unban-recommended --verbose --verdict --verify-bots --version --yes -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi
