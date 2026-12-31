@@ -26,7 +26,7 @@ if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency
 if [ "$1" = -ping ]; then echo "640x480"; exit 0; fi
 case "$*" in *"%w %h"*) echo "640 480"; exit 0 ;; esac
 case "$*" in *rgb:-) if [ "$FAKE_SIDES" = plain ]; then head -c 12288 /dev/zero; else seq 1 9999 | head -c 12288; fi; exit 0 ;; esac
-case "$*" in */tile?.png|*/cut.miff) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
+case "$*" in */tile?.png|*/cut.miff|*/raw.miff) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
 case "$*" in *-append*) for a in "$@"; do last="$a"; done; { echo "$*"; cat "$2" "$3" "$7" "$8"; } > "$last"; exit 0 ;; esac
 content="$(tr -d '\\0')"
 case "$content" in
@@ -46,6 +46,48 @@ case "$content" in
     *) echo "$*" ;;
 esac
 """
+
+
+def dng(path, w=320, h=200, neutral=(0.5, 1.0, 0.6), orientation=1, date=b"2026:06:02 19:27:28\0"):
+    """Uncompressed 16-bit RGGB DNG: a grey scene seen by a sensor whose answer to white is `neutral`; the top left quarter is darker."""
+    px = bytearray()
+    for y in range(h):
+        for x in range(w):
+            c = 0 if (y % 2 == 0 and x % 2 == 0) else 2 if (y % 2 and x % 2) else 1
+            px += struct.pack("<H", int((12000 if (x < w // 2 and y < h // 2) else 30000) * neutral[c]))
+
+    def ifd(entries, base):
+        n, extra = len(entries), b""
+        out, at = struct.pack("<H", n), base + 2 + 12 * n + 4
+        for tag, typ, count, data in sorted(entries):
+            if len(data) <= 4:
+                out += struct.pack("<HHI", tag, typ, count) + data.ljust(4, b"\0")
+            else:
+                out += struct.pack("<HHII", tag, typ, count, at + len(extra))
+                extra += data + (b"\0" if len(data) % 2 else b"")
+        return out + struct.pack("<I", 0) + extra
+
+    def short(*v):
+        return struct.pack("<%dH" % len(v), *v)
+
+    def long(*v):
+        return struct.pack("<%dI" % len(v), *v)
+
+    def ratio(*v):
+        return b"".join(struct.pack("<ii", int(round(x * 10000)), 10000) for x in v)
+
+    def main(e, s):
+        return [(254, 4, 1, long(0)), (256, 4, 1, long(w)), (257, 4, 1, long(h)), (258, 3, 1, short(16)), (259, 3, 1, short(1)), (262, 3, 1, short(32803)), (271, 2, 6, b"Canon\0"),
+                (272, 2, 13, b"Canon EOS R6\0"), (273, 4, 1, long(s)), (274, 3, 1, short(orientation)), (277, 3, 1, short(1)), (278, 4, 1, long(h)), (279, 4, 1, long(len(px))),
+                (306, 2, 20, date), (33421, 3, 2, short(2, 2)), (33422, 1, 4, bytes([0, 1, 1, 2])), (34665, 4, 1, long(e)), (50706, 1, 4, bytes([1, 4, 0, 0])),
+                (50708, 2, 13, b"Canon EOS R6\0"), (50717, 4, 1, long(40000)), (50721, 10, 9, ratio(3.2404, -1.5371, -.4985, -.9692, 1.8760, .0415, .0556, -.2040, 1.0572)),
+                (50728, 5, 3, ratio(*neutral)), (50778, 3, 1, short(21))]
+
+    exif = [(0x9003, 2, 20, date), (0x829A, 5, 1, struct.pack("<II", 1, 250)), (0x8827, 3, 1, short(400))]
+    e = 8 + len(ifd(main(0, 0), 8))
+    s = e + len(ifd(exif, e))
+    with open(path, "wb") as f:
+        f.write(b"II*\0" + long(8) + ifd(main(e, s), 8) + ifd(exif, e) + bytes(px))
 
 
 class ConvertImg(unittest.TestCase):
@@ -394,7 +436,7 @@ cat > /dev/null; echo "gm $*" """)
         """ImageMagick there, but not the packages that read HEIC or WebP: they are asked for at startup."""
         self.write(os.path.join(self.d, "bin", "magick"), FAKE.replace('echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; ', "").encode())
         self.photo("a.jpg", JFIF)
-        for name, manager, packages in (("arch", "pacman", "imagemagick libheif libjpeg-turbo libwebp"), ("fedora", "dnf", "ImageMagick ImageMagick-heic")):
+        for name, manager, packages in (("arch", "pacman", "imagemagick libheif libjpeg-turbo libraw libwebp"), ("fedora", "dnf", "ImageMagick ImageMagick-heic")):
             with self.subTest(system=name):
                 env = dict(self.env, NGINX_TOOLS_REQUIS_DIR=os.path.join(self.d, "state-" + name), **self.distribution(name, manager))
                 for key in ("NGINX_TOOLS_INSTALL", "NGINX_TOOLS_TESTS"):
@@ -484,6 +526,82 @@ cat > /dev/null; echo "gm $*" """)
             with self.subTest(args=args):
                 self.assertRegex(self.run_program(*args, code=2), re.compile("ERROR:"))
 
+    HEIF_ENC = r"""#!/usr/bin/env python3
+import sys
+source, target = open(sys.argv[-1], "rb").read(), sys.argv[sys.argv.index("-o") + 1]
+open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode() + b" " + source)
+"""
+
+    def tool(self, name, script):
+        path = os.path.join(self.d, "bin", name)
+        self.write(path, script.encode())
+        os.chmod(path, 0o755)
+
+    def without(self, name):
+        """The PATH without a program that this computer may have."""
+        folders = []
+        for source in self.env["PATH"].split(":"):
+            if os.path.lexists(os.path.join(source, name)):
+                folder = os.path.join(self.d, "path%d" % len(folders))
+                os.mkdir(folder)
+                for tool in os.listdir(source):
+                    if tool != name:
+                        os.symlink(os.path.join(source, tool), os.path.join(folder, tool))
+                source = folder
+            folders.append(source)
+        return ":".join(folders)
+
+    def raw(self, name):
+        """A Canon .cr3 (blocks CMT1 and CMT2), or a TIFF file; a Lumix .rw2 has the signature IIU."""
+        path = os.path.join(self.photos, name)
+        if name.lower().endswith(".cr3"):
+            def block(tag, text):
+                return b"II*\0" + struct.pack("<IHHHIII", 8, 1, tag, 2, len(text), 26, 0) + text
+            self.write(path, b"\0\0\0\x18ftypcrx \0\0\0\x01crx isom....CMT1" + block(0x0110, b"Canon EOS R6\0") + b"....CMT2" + block(0x9003, b"2026:06:02 19:27:28\0"))
+            return
+        dng(path, 8, 8)
+        if name.lower().endswith(".rw2"):
+            with open(path, "r+b") as f:
+                f.write(b"IIU\0")
+
+    def test_raw_files(self):
+        """2026-12-30: .cr3 has the container of .heic; both kinds are read by default, with their date."""
+        self.raw("IMG_1.CR3")
+        self.raw("P100.RW2")
+        out = self.run_program("--dry-run", "--date-name", "--format", "webp", "--from", "cr3,rw2")
+        self.assertIn("20260602_192728.img_1.webp", out)
+        self.assertIn("20260602_192728.p100.webp", out)
+        out = self.run_program("-v", "--format", "webp")
+        self.assertEqual(self.names(), ["IMG_1.CR3", "IMG_1.webp", "P100.RW2", "P100.webp"])
+        self.assertRegex(out, r"dng:- -auto-orient -profile \S+/exif.jpg \S+/raw.miff")
+        self.run_program("--from", "rw2")                                  # auto: JPEG
+        self.assertIn("P100.jpg", self.names())
+        self.assertNotIn("IMG_1.jpg", self.names())
+        self.assertIn("20260602_192728.img_1.cr3", self.run_program("--rename", "--from", "raw", "--dry-run"))
+
+    def test_raw_with_dcraw_emu(self):
+        """The program of LibRaw when ImageMagick does not read RAW files: never a file next to the original."""
+        self.tool("magick", FAKE.replace('case "$*" in */tile', 'case "$*" in *dng:-*) echo "magick: no decode delegate" >&2; exit 1 ;; esac\ncase "$*" in */tile', 1))
+        self.raw("a.cr3")
+        self.assertIn("no program reads the RAW files here", self.run_program("--format", "webp", code=1, PATH=self.without("dcraw_emu")))
+        self.tool("dcraw_emu", '#!/bin/bash\nfor a in "$@"; do last="$a"; done\n[ -L "$last" ] && echo tiff > "$last.tiff"\n')
+        self.run_program("--format", "webp")
+        self.assertEqual(self.names(), ["a.cr3", "a.webp"])
+
+    def test_heic_output(self):
+        self.raw("a.rw2")
+        self.assertIn("heif-enc is missing", self.run_program("--format", "heic", code=2, PATH=self.without("heif-enc")))
+        self.assertEqual(self.names(), ["a.rw2"])
+        self.tool("heif-enc", self.HEIF_ENC)
+        self.run_program("--format", "heic", "--quality", "80")
+        self.assertIn(b"ftypheic -q 80", self.read("a.heic"))
+        self.photo("b.png", self.PNG)
+        self.run_program("b.png", "b.heic")
+        self.assertIn(b"ftypheic", self.read("b.heic"))
+        self.tool("heif-enc", "#!/bin/sh\necho 'No HEVC encoder available.' >&2\nexit 5\n")
+        self.assertIn("an HEVC encoder are needed", self.run_program("--force", "--format", "heic", code=1))
+        self.assertIn(b"ftypheic -q 80", self.read("a.heic"))              # the old image is not lost
+
     FRENCH = re.compile(r"[éèêàçùîô]|\b(?:le|la|les|des|une|dans|pour|attendu|parmi|erreurs?|lue)\b", re.IGNORECASE)
     ENGLISH = re.compile(r"\b(?:the|of|with|expected|errors?|read|missing|picture|must|one)\b", re.IGNORECASE)
 
@@ -500,7 +618,7 @@ cat > /dev/null; echo "gm $*" """)
         bad = os.path.join(self.d, "bad.conf")
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
-                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
+                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
                 (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--bg-method", "x"), 2), (("--bg-model", "x"), 2), (("--remove-background", "--bg-method", "color"), 1), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
                 (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--engine", "x"), 2), (("--engine", "gm", "-splice", "1x1"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))
@@ -524,6 +642,30 @@ class RealPrograms(unittest.TestCase):
                            stdin=subprocess.DEVNULL, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
+
+    def test_raw_developed(self):
+        """A real RAW file (DNG, made here): size, orientation, grey scene that stays grey, EXIF data in the new image."""
+        tool = shutil.which("magick") or shutil.which("convert")
+        version = subprocess.run([tool, "-version"], capture_output=True, text=True, check=False).stdout if tool else ""
+        if "ImageMagick" not in version or not re.search(r"^Delegates.*\braw\b", version, re.MULTILINE):
+            self.skipTest("ImageMagick with LibRaw required")
+        self.d = tempfile.mkdtemp(prefix="test-rlq-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        dng(os.path.join(self.d, "a.dng"), orientation=6)
+        for name in ("a.jpg", "a.png"):
+            self.convert("imagemagick", "a.dng", name)
+            with open(os.path.join(self.d, name), "rb") as f:
+                self.assertTrue(f.read(1))
+            r = subprocess.run([tool, os.path.join(self.d, name), "-format", "%[EXIF:Model] %[EXIF:DateTimeOriginal]", "info:-"], capture_output=True, text=True, check=True)
+            self.assertIn("Canon EOS R6 2026:06:02 19:27:28", r.stdout)
+        r = subprocess.run([tool, os.path.join(self.d, "a.png"), "-format", "%w %h", "info:-"], capture_output=True, text=True, check=True)
+        self.assertEqual(r.stdout.strip(), "200 320")
+        shades = []
+        for place in ("+150+40", "+50+40"):                                # the darker quarter is now at the top right
+            r = subprocess.run([tool, os.path.join(self.d, "a.png"), "-crop", "1x1" + place, "-depth", "8", "rgb:-"], capture_output=True, check=True)
+            self.assertLess(max(r.stdout) - min(r.stdout), 8, list(r.stdout))
+            shades.append(r.stdout[1])
+        self.assertLess(shades[0] + 30, shades[1])
 
     def check(self, engine):
         self.d = tempfile.mkdtemp(prefix="test-rlq-")

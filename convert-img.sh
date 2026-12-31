@@ -7,7 +7,7 @@
 # License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 # Full text: https://www.gnu.org/licenses/agpl-3.0.html
 # ========================================================================================================================
-# convert-img.sh - image conversion: .heic, .jpg, .png and .webp files, or the images of a folder and of its sub-folders, to JPEG, PNG or WebP.
+# convert-img.sh - image conversion: .heic, .jpg, .png, .webp and RAW files (.cr3, .rw2...), or the images of a folder and of its sub-folders, to JPEG, PNG, WebP or HEIC.
 # Also: another size (--resize), a maximum weight (--max-mb), names that start with the date of the picture (--date-name, --rename),
 # four images in one (--combine), the background removed (--remove-background), and the usual options of ImageMagick and GraphicsMagick (-resize, -gravity, -extent...), given as they are.
 #
@@ -23,19 +23,19 @@
 #   DATE_NAME=no       yes: the names of the new images start with the date of the picture, in lower case
 #   ENGINE=auto        order of the programs: imagemagick, graphicsmagick (auto: this order)
 #   FORCE=no           yes: replace the images that already exist
-#   FORMAT=auto        jpg, png, webp, or auto (.heic to jpg, the others keep their format)
-#   FROM=auto          types read in a folder: heic, jpg, png, webp, all, or auto
+#   FORMAT=auto        jpg, png, webp, heic, or auto (.heic and RAW to jpg, the others keep their format)
+#   FROM=auto          types read in a folder: heic, jpg, png, webp, raw, cr3, rw2..., all, or auto
 #   JOBS=0             pictures converted at the same time (0: one per processor)
 #   LANGUAGE=auto      en, fr or auto
 #   MAX_MB=0           largest weight of an image, in MB (0: no limit)
 #   OUTPUT_FOLDER=     folder of the images (empty: next to the originals)
-#   QUALITY=95         JPEG and WebP quality, 1 to 100
+#   QUALITY=95         JPEG, WebP and HEIC quality, 1 to 100
 #   VERBOSE=no         yes: print each command launched
 # ========================================================================================================================
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.10.20261230.212623"
+readonly SCRIPT_VERSION="1.11.20261230.234058"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -70,6 +70,7 @@ IM_SIZE=""               # size asked by them (-resize, then -extent), for the n
 EVERY_TYPE=0             # 1: --resize, --max-mb, --date-name or --rename on the command line; FROM=auto then reads every type
 ONLY_TARGET=""           # name of the image given on the command line (SOURCE TARGET)
 readonly SIZE_IN_NAME='[.]([0-9]+x[0-9]*|x[0-9]+|[0-9]+%|[0-9]+p|[0-9.]+mb)[.][^.]+$'       # image made by --resize or --max-mb
+readonly RAW_TYPES="arw cr2 cr3 crw dng nef nrw orf pef raf rw2 srw"      # Sony, Canon, Adobe, Nikon, Olympus, Pentax, Fujifilm, Panasonic (Lumix), Samsung
 IM=""                    # ImageMagick command: magick (7) or convert (6); empty: not there
 ENGINE_LIST=()           # programs to try, in this order: im, gm (only the ones that are there)
 TILE_WIDTH=0; TILE_HEIGHT=0; MARGIN=0; FRAME=0; BACKGROUND="white"; WHOLE=""      # --combine: see combine_load
@@ -153,8 +154,8 @@ show_help() {
     printf '%s\n' "$(t "Usage : convert-img.sh [OPTION]... [CHEMIN]..." "Usage: convert-img.sh [OPTION]... [PATH]...")"
     printf '%s\n' "$(t "        convert-img.sh --combine NOUVELLE_IMAGE [OPTION]... HAUT_GAUCHE HAUT_DROITE BAS_GAUCHE BAS_DROITE" \
         "       convert-img.sh --combine NEW_IMAGE [OPTION]... TOP_LEFT TOP_RIGHT BOTTOM_LEFT BOTTOM_RIGHT")"
-    printf '%s\n' "$(t "Convertit des images .heic, .jpg, .png et .webp en JPEG, en PNG ou en WebP, les redimensionne ou les renomme selon leur date." \
-        "Converts .heic, .jpg, .png and .webp images to JPEG, PNG or WebP, changes their size or renames them after their date.")"
+    printf '%s\n' "$(t "Convertit des images .heic, .jpg, .png, .webp et RAW (.cr3, .rw2...) en JPEG, en PNG, en WebP ou en HEIC, les redimensionne ou les renomme selon leur date." \
+        "Converts .heic, .jpg, .png, .webp and RAW (.cr3, .rw2...) images to JPEG, PNG, WebP or HEIC, changes their size or renames them after their date.")"
     printf '%s\n' "$(t "Les originaux ne sont jamais modifiés (--rename change seulement leur nom)." "The originals are never changed (--rename changes their name only).")"
     printf '%s\n' "$(t "CHEMIN : dossier (avec ses sous-dossiers) ou image ; défaut : le dossier courant. Aussi : IMAGE NOUVELLE_IMAGE." \
         "PATH: folder (with its sub-folders) or image; default: the current folder. Also: IMAGE NEW_IMAGE.")"
@@ -181,10 +182,10 @@ show_help() {
     opt "--engine ORDER" "$(t "programme de conversion : imagemagick, graphicsmagick, ou les deux dans l'ordre d'essai (graphicsmagick,imagemagick) ; auto = imagemagick, puis graphicsmagick s'il échoue (actuel : $ENGINE ; clé ENGINE)" \
         "conversion program: imagemagick, graphicsmagick, or both in the order to try (graphicsmagick,imagemagick); auto = imagemagick, then graphicsmagick when it fails (current: $ENGINE; key ENGINE)")"
     opt "--force" "$(t "remplace les images déjà présentes (clé FORCE)" "replace the images that already exist (key FORCE)")"
-    opt "--format FORMAT" "$(t "jpg, png, webp ou auto = .heic en jpg, les autres gardent leur format (actuel : $FORMAT ; clé FORMAT)" \
-        "jpg, png, webp or auto = .heic to jpg, the others keep their format (current: $FORMAT; key FORMAT)")"
-    opt "--from TYPES" "$(t "types lus dans un dossier : heic, jpg, png, webp, séparés par des virgules, ou all ; auto = heic, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : $FROM ; clé FROM)" \
-        "types read in a folder: heic, jpg, png, webp, separated by commas, or all; auto = heic, or every type with --date-name, --max-mb, --rename and --resize (current: $FROM; key FROM)")"
+    opt "--format FORMAT" "$(t "jpg, png, webp, heic ou auto = .heic et RAW en jpg, les autres gardent leur format (actuel : $FORMAT ; clé FORMAT)" \
+        "jpg, png, webp, heic or auto = .heic and RAW to jpg, the others keep their format (current: $FORMAT; key FORMAT)")"
+    opt "--from TYPES" "$(t "types lus dans un dossier : heic, jpg, png, webp, raw (ou un seul : cr3, rw2, cr2, nef, arw, dng...), séparés par des virgules, ou all ; auto = heic et raw, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : $FROM ; clé FROM)" \
+        "types read in a folder: heic, jpg, png, webp, raw (or a single one: cr3, rw2, cr2, nef, arw, dng...), separated by commas, or all; auto = heic and raw, or every type with --date-name, --max-mb, --rename and --resize (current: $FROM; key FROM)")"
     opt "-h, --help" "$(t "affiche cette aide et quitte" "show this help and exit")"
     opt "--jobs N" "$(t "photos converties en même temps, 0 = une par processeur (actuel : $JOBS ; clé JOBS)" \
         "pictures converted at the same time, 0 = one per processor (current: $JOBS; key JOBS)")"
@@ -194,7 +195,7 @@ show_help() {
     opt "--menu" "$(t "menu interactif des opérations courantes (terminal requis)" "interactive menu of the common operations (terminal required)")"
     opt "--output-dir FOLDER" "$(t "écrit les images dans ce dossier, avec les mêmes sous-dossiers (clé OUTPUT_FOLDER ; défaut : à côté des originaux)" \
         "write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default: next to the originals)")"
-    opt "--quality N" "$(t "qualité du JPEG et du WebP, de 1 à 100 (actuelle : $QUALITY ; clé QUALITY)" "JPEG and WebP quality, 1 to 100 (current: $QUALITY; key QUALITY)")"
+    opt "--quality N" "$(t "qualité du JPEG, du WebP et du HEIC, de 1 à 100 (actuelle : $QUALITY ; clé QUALITY)" "JPEG, WebP and HEIC quality, 1 to 100 (current: $QUALITY; key QUALITY)")"
     opt "--remove-background" "$(t "enlève le fond : photo.nobg.png, transparent ; en jpg, fond blanc ou celui de -background (voir --bg-method)" \
         "removes the background: photo.nobg.png, transparent; in jpg, white background or the one of -background (see --bg-method)")"
     opt "--rename" "$(t "renomme les ORIGINAUX qui ne commencent pas par une date, sans les convertir : IMG_2111.JPG devient 20260602_192728.img_2111.jpg" \
@@ -317,6 +318,29 @@ hevc_decoder_missing() {
     return 0
 }
 
+# hevc_encoder_package: true (0) when the HEVC encoder of libheif is a separate package of this system (Ubuntu 24.04, Debian 13) and is not there.
+hevc_encoder_package() {
+    local lib folder
+    [[ "$(requis_gestionnaire)" == apt-get ]] || return 1
+    lib="$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null | awk '/libheif\.so\.1 /{print $NF; exit}')"
+    folder="$(dirname "${lib:-/usr/lib/x}")/libheif"
+    if compgen -G "$folder/plugins/*x265*" >/dev/null || compgen -G "$folder/*x265*" >/dev/null; then return 1; fi
+    apt-cache show libheif-plugin-x265 >/dev/null 2>&1
+}
+
+# heic_hint: how to write HEIC files: the program heif-enc, and an HEVC encoder.
+heic_hint() {
+    local text=""
+    if ! command -v heif-enc >/dev/null 2>&1; then text="$(install_hint libheif-examples heif-enc)"; fi
+    if hevc_encoder_package; then text+="${text:+ ; }$(install_hint libheif-plugin-x265 x265)"
+    elif [[ "$(requis_gestionnaire)" =~ ^(dnf|zypper)$ ]]; then text+="${text:+ ; }$(hevc_hint)"
+    fi
+    echo "${text:-heif-enc --list-encoders}"
+}
+
+# heic_wanted: true (0) when this run writes HEIC files.
+heic_wanted() { [[ "$FORMAT" == heic || "$(extension_kind "$ONLY_TARGET")" == heic ]] && (( ! RENAME )); }
+
 # choose_engines: ENGINE_LIST, from ENGINE and from what is installed.
 choose_engines() {
     local name option order="$ENGINE"
@@ -351,12 +375,19 @@ check_software() {
     if hevc_decoder_missing || { (( ${#needs[@]} )) && apt-cache show libheif-plugin-libde265 >/dev/null 2>&1; }; then       # or: nothing installed yet
         needs+=("libheif-hevc-decoder:libheif-plugin-libde265:lecture des photos d'iPhone|reading of the iPhone pictures")
     fi
+    if heic_wanted; then
+        needs+=("heif-enc:libheif-examples:écriture des fichiers HEIC|writing of the HEIC files")
+        if hevc_encoder_package; then needs+=("libheif-hevc-encoder:libheif-plugin-x265:écriture des fichiers HEIC|writing of the HEIC files"); fi
+    fi
     requis_verifier "$SCRIPT_FILE" "gm:graphicsmagick:très grandes images|very large images" \
         "python3:python3:dates des photos|dates of the pictures" ${needs[@]+"${needs[@]}"}
     if command -v magick >/dev/null 2>&1; then IM="magick"
     elif command -v convert >/dev/null 2>&1; then IM="convert"
     fi
     choose_engines
+    if heic_wanted && ! command -v heif-enc >/dev/null 2>&1; then
+        stop "$(t "heif-enc est absent, il écrit les fichiers HEIC : $(heic_hint)" "heif-enc is missing, it writes the HEIC files: $(heic_hint)")"
+    fi
     # The two checks below are about ImageMagick alone; GraphicsMagick tells by itself what it cannot do.
     if [[ "${ENGINE_LIST[*]}" != im ]]; then return 0; fi
     local formats
@@ -397,7 +428,7 @@ fix_exif_header() {
     } > "$file.fix" && mv -f -- "$file.fix" "$file"
 }
 
-# image_kind FILE: heic, jpg, png or webp, from the content (some ".heic" files are JPEG files with the wrong extension), otherwise from the extension.
+# image_kind FILE: heic, jpg, png, webp or raw, from the content (some ".heic" files are JPEG files with the wrong extension), otherwise from the extension.
 image_kind() {
     local hex
     hex="$(head -c 12 -- "$1" 2>/dev/null | od -An -v -tx1 | tr -d ' \n')"
@@ -405,23 +436,130 @@ image_kind() {
         ffd8ff*) echo jpg ;;
         89504e47*) echo png ;;
         52494646????????57454250) echo webp ;;
+        ????????6674797063727820*) echo raw ;;                 # Canon .cr3: same container as HEIC, brand "crx "
         ????????66747970*) echo heic ;;
         *) extension_kind "$1" ;;
     esac
 }
 
-# extension_kind NAME: heic, jpg, png or webp; nothing for any other extension.
+# extension_kind NAME: heic, jpg, png, webp or raw; nothing for any other extension.
 extension_kind() {
     case "${1,,}" in
         *.heic) echo heic ;;
         *.jpg|*.jpeg) echo jpg ;;
         *.png) echo png ;;
         *.webp) echo webp ;;
+        *.*) local extension="${1##*.}"; if [[ " $RAW_TYPES " == *" ${extension,,} "* ]]; then echo raw; fi ;;
     esac
 }
 
 # coder KIND: name of the format for ImageMagick.
-coder() { if [[ "$1" == jpg ]]; then echo jpeg; else echo "$1"; fi; }
+coder() { case "$1" in jpg) echo jpeg ;; raw) echo dng ;; *) echo "$1" ;; esac; }          # dng: LibRaw, for every RAW type
+
+# raw_exif FILE: the useful EXIF data of a RAW file (camera, lens, settings, dates, GPS position), in a JPEG image of one pixel: "-profile" takes
+# them from it. ImageMagick itself keeps none of them. Not copied: the orientation (the picture is turned), the previews and the private notes of the manufacturer. Nothing found: no output.
+raw_exif() {
+    python3 -I - "$1" 2>/dev/null <<'PY'
+import base64
+import re
+import struct
+import sys
+
+PIXEL = base64.b64decode(
+    "/9sAQwAQCwwODAoQDg0OEhEQExgoGhgWFhgxIyUdKDozPTw5Mzg3QEhcTkBEV0U3OFBtUVdfYmdoZz5NcXlwZHhcZWdj/8AACwgAAQABAQERAP/EABQAAQAA"
+    "AAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AEB//9k=")
+SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}
+MAIN = {0x010F, 0x0110, 0x0132, 0x013B, 0x8298}                     # maker, model, date, artist, copyright
+DETAIL = {0x829A, 0x829D, 0x8822, 0x8827, 0x8830, 0x8831, 0x8832, 0x9000, 0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9201, 0x9202, 0x9203, 0x9204, 0x9205, 0x9206,
+          0x9207, 0x9208, 0x9209, 0x920A, 0x9290, 0x9291, 0x9292, 0xA402, 0xA403, 0xA404, 0xA405, 0xA406, 0xA431, 0xA432, 0xA433, 0xA434, 0xA435}
+with open(sys.argv[1], "rb") as f:
+    data = f.read()
+
+
+def directory(at, offset, order):
+    """{tag: (type, number of values, bytes)} of a directory; at: start of its TIFF block."""
+    tags = {}
+    if offset <= 0 or at + offset + 2 > len(data):
+        return tags
+    for i in range(min(struct.unpack_from(order + "H", data, at + offset)[0], 400)):
+        entry = at + offset + 2 + 12 * i
+        if entry + 12 > len(data):
+            break
+        tag, kind, count = struct.unpack_from(order + "HHI", data, entry)
+        length = SIZES.get(kind, 0) * count
+        start = entry + 8 if length <= 4 else at + struct.unpack_from(order + "I", data, entry + 8)[0]
+        if 0 < length <= 4096 and start + length <= len(data):
+            tags[tag] = (kind, count, data[start:start + length])
+    return tags
+
+
+def number(entry, order):
+    return struct.unpack(order + "I", entry[2])[0] if entry and len(entry[2]) == 4 else 0
+
+
+def first(at, order):
+    return directory(at, struct.unpack_from(order + "I", data, at + 4)[0], order)
+
+
+main, detail, gps, order = {}, {}, {}, "<"
+if data[4:12] == b"ftypcrx ":                                       # Canon .cr3: one TIFF block for each group
+    for name in (b"CMT1", b"CMT2", b"CMT4"):
+        found = re.search(name + rb"(?=II\*\0|MM\0\*)", data)
+        if found:
+            order = "<" if data[found.end():found.end() + 2] == b"II" else ">"
+            tags = first(found.end(), order)
+            if name == b"CMT1":
+                main = tags
+            elif name == b"CMT2":
+                detail = tags
+            else:
+                gps = tags
+else:                                                               # TIFF, or nearly (.rw2: "IIU", .orf: "IIRO"); .raf: the block of its preview
+    at = 0
+    if data[:2] not in (b"II", b"MM"):
+        found = re.search(rb"Exif\0\0(?=II\*\0|MM\0\*)", data)
+        if not found:
+            sys.exit(0)
+        at = found.end()
+    order = "<" if data[at:at + 2] == b"II" else ">"
+    main = first(at, order)
+    detail = directory(at, number(main.get(0x8769), order), order)
+    gps = directory(at, number(main.get(0x8825), order), order)
+
+main = {k: v for k, v in main.items() if k in MAIN}
+detail = {k: v for k, v in detail.items() if k in DETAIL}
+gps = {k: v for k, v in gps.items() if k <= 0x1F}
+if not main and not detail:
+    sys.exit(0)
+
+
+def write(tags, base):
+    """A directory placed at `base`, followed by its long values."""
+    body, extra, position = b"", b"", base + 2 + 12 * len(tags) + 4
+    for tag in sorted(tags):
+        kind, count, value = tags[tag]
+        body += struct.pack(order + "HHI", tag, kind, count)
+        if len(value) <= 4:
+            body += value.ljust(4, b"\0")
+        else:
+            body += struct.pack(order + "I", position + len(extra))
+            extra += value + b"\0" * (len(value) % 2)
+    return struct.pack(order + "H", len(tags)) + body + struct.pack(order + "I", 0) + extra
+
+
+main[0x0112] = (3, 1, struct.pack(order + "H", 1))
+pointers = [(0x8769, detail)] + ([(0x8825, gps)] if len(gps) > 1 else [])
+for tag, _tags in pointers:
+    main[tag] = (4, 1, b"\0" * 4)
+position, blocks = 8 + len(write(main, 8)), b""
+for tag, tags in pointers:
+    main[tag] = (4, 1, struct.pack(order + "I", position + len(blocks)))
+    blocks += write(tags, position + len(blocks))
+block = b"Exif\0\0" + (b"II*\0" if order == "<" else b"MM\0*") + struct.pack(order + "I", 8) + write(main, 8) + blocks
+if len(block) < 65000:
+    sys.stdout.buffer.write(b"\xff\xd8\xff\xe1" + struct.pack(">H", len(block) + 2) + block + PIXEL)
+PY
+}
 
 # exif_dates FILE: the EXIF dates of an image (shot, digitized, changed), read in the file itself: for HEIC, PNG and WebP, ImageMagick
 # would have to decode the whole picture (with the HEVC decoder for HEIC).
@@ -433,8 +571,11 @@ import sys
 
 with open(sys.argv[1], "rb") as f:
     data = f.read()
-# "Exif" (JPEG, HEIC, some WebP), the eXIf block of PNG, the EXIF block of WebP (its length is between the name and the data)
+# "Exif" (JPEG, HEIC, some WebP), the eXIf block of PNG, the EXIF block of WebP (its length is between the name and the data); a HEIC made
+# from a PNG has only a zero length before the data
 found = re.search(rb"(?:Exif\0\0|eXIf|EXIF.{4})(?=MM\0\*|II\*\0)", data, re.DOTALL)
+if not found and data[4:8] == b"ftyp":
+    found = re.search(rb"\0{4}(?=MM\0\*|II\*\0)", data)
 if not found:
     sys.exit(0)
 at = found.end()
@@ -467,7 +608,7 @@ read_date() {
             PHOTO_DATE="${BASH_REMATCH[1]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}_${BASH_REMATCH[5]}${BASH_REMATCH[6]}${BASH_REMATCH[7]}"
             return 0
         fi
-    done < <(exif_dates "$1")
+    done < <(if [[ "$(image_kind "$1")" == raw ]]; then exif_dates <(raw_exif "$1"); else exif_dates "$1"; fi)
     DATE_OF_FILE=1
     PHOTO_DATE="$(date -r "$1" +%Y%m%d_%H%M%S)"
 }
@@ -505,6 +646,7 @@ engine_command() {
                 ENGINE_CMD+=(-quality "$quality" -sampling-factor 1x1 jpeg:-)
             fi ;;
         webp) ENGINE_CMD+=(-quality "$quality" webp:-) ;;
+        png8) ENGINE_CMD+=(-depth 8 png:-) ;;                  # for heif-enc: 16 bits would give a 10-bit HEIC file, which few programs read
         miff) ENGINE_CMD+=(miff:-) ;;       # between two steps: unlike PNG, ImageMagick 6 reads the EXIF data back from it
         *) ENGINE_CMD+=(png:-) ;;
     esac
@@ -531,10 +673,70 @@ run_engines() {
     return 1
 }
 
+# develop SOURCE FOLDER: FOLDER/raw.miff, the picture of a RAW file, upright, with its EXIF data. White balance of the camera, standard brightness.
+# ImageMagick with LibRaw, otherwise dcraw_emu, the program of LibRaw itself. Code 1: ENGINE_ERROR.
+develop() {
+    local folder="$2" step
+    local -a cmd=() profile=()
+    ENGINE_ERROR=""
+    raw_exif "$1" > "$folder/exif.jpg"
+    if [[ -s "$folder/exif.jpg" ]]; then profile=(-profile "$folder/exif.jpg"); fi
+    for step in im emu; do
+        if [[ "$step" == im ]]; then
+            [[ -n "$IM" ]] || continue
+            cmd=("$IM" -define dng:use-camera-wb=true dng:- -auto-orient ${profile[@]+"${profile[@]}"} "$folder/raw.miff")
+        else
+            command -v dcraw_emu >/dev/null 2>&1 || continue
+            ln -sf -- "$(realpath -- "$1")" "$folder/source"               # it writes source.tiff next to it, never next to the original
+            develop_step dcraw_emu -w -T -6 "$folder/source" && [[ -s "$folder/source.tiff" ]] || continue
+            if [[ -n "$IM" ]]; then cmd=("$IM"); else cmd=(gm convert); fi
+            cmd+=("$folder/source.tiff" ${profile[@]+"${profile[@]}"} "$folder/raw.miff")
+        fi
+        if develop_step "${cmd[@]}" < "$1" && [[ -s "$folder/raw.miff" ]]; then rm -f -- "$folder/source.tiff"; return 0; fi
+    done
+    return 1
+}
+
+# develop_step COMMAND...: one command of develop; its messages are added to ENGINE_ERROR.
+develop_step() {
+    local error code
+    if (( VERBOSE )); then printf '+ %s\n' "$*" >&2; fi
+    error="$("$@" 2>&1 >/dev/null)"; code=$?
+    if (( VERBOSE )) && [[ -n "$error" ]]; then printf '%s\n' "$error" >&2; fi
+    ENGINE_ERROR+="$error"$'\n'
+    return "$code"
+}
+
+# develop_failure: the reason of a failure of develop, for the user.
+develop_failure() {
+    if [[ -z "${ENGINE_ERROR//[[:space:]]/}" || "$ENGINE_ERROR" == *"no decode delegate"* || "$ENGINE_ERROR" == *ufraw* ]]; then
+        echo raw >> "$RESULTS"
+        t "aucun programme ne lit les fichiers RAW ici" "no program reads the RAW files here"
+    elif [[ "$ENGINE_ERROR" =~ (resources\ exhausted|exceeds\ limit|limit\ exceeded|emory\ allocation|nsufficient\ memory) ]]; then engine_failure
+    else t "RAW endommagé, ou appareil trop récent pour la version de LibRaw (détail : --verbose)" "damaged RAW file, or camera too recent for the version of LibRaw (details: --verbose)"
+    fi
+}
+
+# write_image PICTURE OUTPUT KIND FORMAT QUALITY SCALE: run_engines, and heif-enc after it for HEIC (ImageMagick often reads HEIC only).
+write_image() {
+    local error code
+    if [[ "$4" != heic ]]; then run_engines "$@"; return; fi
+    run_engines "$1" "$CUT/heic.png" "$3" png8 "$5" "$6" || return 1
+    if (( VERBOSE )); then printf '+ heif-enc -q %s -o %q %q\n' "$5" "$2" "$CUT/heic.png" >&2; fi
+    error="$(heif-enc -q "$5" -o "$2" "$CUT/heic.png" 2>&1)"; code=$?
+    if (( code == 0 )) && [[ -s "$2" ]]; then return 0; fi
+    if (( VERBOSE )); then printf '%s\n' "$error" >&2; fi
+    ENGINE_ERROR="heif-enc: $error"
+    return 1
+}
+
 # engine_failure: the reason of a failure (ENGINE_ERROR), for the user; a word in $RESULTS for the advice of the summary.
 engine_failure() {
     # libheif: first text before version 1.18, second one after. "no decode delegate": ImageMagick; GraphicsMagick writes "No", and never reads HEIC.
-    if [[ "$ENGINE_ERROR" == *"Unsupported codec"* || "$ENGINE_ERROR" == *"No decoding plugin installed"* ]]; then
+    if [[ "$ENGINE_ERROR" == "heif-enc: "* ]]; then
+        echo encoder >> "$RESULTS"
+        t "impossible d'écrire le fichier HEIC (détail : --verbose)" "cannot write the HEIC file (details: --verbose)"
+    elif [[ "$ENGINE_ERROR" == *"Unsupported codec"* || "$ENGINE_ERROR" == *"No decoding plugin installed"* ]]; then
         echo codec >> "$RESULTS"
         t "décodeur HEVC absent" "HEVC decoder missing"
     elif [[ "$ENGINE_ERROR" == *"no decode delegate"* ]]; then
@@ -713,10 +915,16 @@ convert_one() {
         failed "$(t "impossible d'écrire dans $folder" "cannot write in $folder")"
     fi
     if [[ "$MAX_MB" != 0 ]]; then limit="$(max_bytes)"; fi
-    if (( REMOVE_BG )); then
+    if (( REMOVE_BG )) || [[ "$kind" == raw || "$format" == heic ]]; then
         CUT="$(mktemp -d)" || failed "$(t "impossible d'écrire dans le dossier temporaire" "cannot write in the temporary folder")"
+    fi
+    if [[ "$kind" == raw ]]; then
+        develop "$source" "$CUT" || failed "$(develop_failure)"
+        picture="$CUT/raw.miff"; kind="miff"
+    fi
+    if (( REMOVE_BG )); then
         CUT_ERROR=""
-        cut_out "$source" "$kind" || failed "$CUT_ERROR"
+        cut_out "$picture" "$kind" || failed "$CUT_ERROR"
         picture="$CUT/cut.miff"; kind="miff"
         note+="${note:+, }$(t "fond enlevé : $CUT_METHOD" "background removed: $CUT_METHOD")"
     fi
@@ -728,7 +936,7 @@ convert_one() {
             copied=1
             if (( VERBOSE )); then printf '+ cat < %q > %q\n' "$source" "$target" >&2; fi
             error="$(cat 2>&1 >"$TMP_FILE" <"$picture")" || failed "$error"
-        elif run_engines "$picture" "$TMP_FILE" "$kind" "$format" "$quality" "$scale"; then
+        elif write_image "$picture" "$TMP_FILE" "$kind" "$format" "$quality" "$scale"; then
             ENGINE_LIST=("$USED_ENGINE")                 # --max-mb: the next tries with the program that works
         else failed "$(engine_failure)"
         fi
@@ -749,7 +957,7 @@ convert_one() {
     done
 
     if [[ -n "$RESIZE$IM_SIZE$COMBINE" ]] || (( scale < 100 )); then
-        size="$(picture_size "$TMP_FILE" "$format")"
+        if [[ "$format" == heic && -s "$CUT/heic.png" ]]; then size="$(picture_size "$CUT/heic.png" png)"; else size="$(picture_size "$TMP_FILE" "$format")"; fi
         note+="${note:+, }${size/ /x}"
     fi
     if [[ "$USED_ENGINE" == gm && "$ENGINE" != graphicsmagick* ]]; then note+="${note:+, }GraphicsMagick"; fi
@@ -772,8 +980,10 @@ resize_geometry() { if [[ "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then echo "$RESIZE!";
 # combine_load SOURCE KIND NUMBER: $WORK/NUMBER.png, the image whole and in its proportions, at the size it has in its tile. Runs in a
 # background subshell: the settings changed here are its own.
 combine_load() {
+    local source="$1" kind="$2"
+    if [[ "$kind" == raw ]]; then source="$WORK/raw$3/raw.miff"; kind="miff"; fi              # developed by combine_images
     RESIZE=""; IM_ARGS=(-resize "$(( TILE_WIDTH - 2 * (MARGIN + FRAME) ))x$(( TILE_HEIGHT - 2 * (MARGIN + FRAME) ))")
-    if ! run_engines "$1" "$WORK/$3.png" "$2" png "$QUALITY" 100; then
+    if ! run_engines "$source" "$WORK/$3.png" "$kind" png "$QUALITY" 100; then
         engine_failure > "$WORK/$3.error"
         rm -f -- "$WORK/$3.png"
     fi
@@ -861,7 +1071,7 @@ combine_images() {
         if [[ ! -f "${!i}" ]]; then report error "$C_RED" "[FAIL]" "${!i}: $(t "introuvable" "not found")"; return 0; fi
         kinds+=("$(image_kind "${!i}")")
         if [[ -z "${kinds[i-1]}" ]]; then
-            report error "$C_RED" "[FAIL]" "${!i}: $(t "type d'image non pris en charge (heic, jpg, png, webp)" "type of image not supported (heic, jpg, png, webp)")"
+            report error "$C_RED" "[FAIL]" "${!i}: $(t "type d'image non pris en charge (heic, jpg, png, webp, RAW)" "type of image not supported (heic, jpg, png, webp, RAW)")"
             return 0
         fi
         if [[ "${!i}" -ef "$target" ]]; then
@@ -871,10 +1081,17 @@ combine_images() {
     if [[ -e "$target" ]] && (( ! FORCE )); then report skipped "$C_YELLOW" "[SKIP]" "$target: $(t "existe déjà" "already exists")"; return 0; fi
     if (( DRY_RUN )); then report planned "$C_CYAN" "[PLAN]" "$1 | $2 / $3 | $4 -> $target"; return 0; fi
 
+    WORK="$(mktemp -d)" || exit 2
+    for i in 1 2 3 4; do
+        [[ "${kinds[i-1]}" == raw ]] || continue
+        mkdir "$WORK/raw$i"
+        if ! develop "${!i}" "$WORK/raw$i"; then report error "$C_RED" "[FAIL]" "${!i}: $(develop_failure)"; return 0; fi
+    done
     if [[ "$RESIZE" =~ ^([0-9]+)x([0-9]+)$ ]]; then
         width=$(( (BASH_REMATCH[1] + 1) / 2 )); height=$(( (BASH_REMATCH[2] + 1) / 2 ))
     else
-        read -r width height <<< "$(picture_size "$1" "${kinds[0]}")"
+        if [[ "${kinds[0]}" == raw ]]; then read -r width height <<< "$(picture_size "$WORK/raw1/raw.miff" miff)"
+        else read -r width height <<< "$(picture_size "$1" "${kinds[0]}")"; fi
         if [[ ! "$width $height" =~ ^[0-9]+\ [0-9]+$ ]]; then
             report error "$C_RED" "[FAIL]" "$1: $(t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)")"; return 0
         fi
@@ -890,7 +1107,6 @@ combine_images() {
     fi
     BACKGROUND="$(background_color)"
 
-    WORK="$(mktemp -d)" || exit 2
     for i in 1 2 3 4; do
         while (( $(jobs -rp | wc -l) >= JOBS )); do wait -n 2>/dev/null; done
         combine_load "${!i}" "${kinds[i-1]}" "$i" &
@@ -953,20 +1169,21 @@ already_made() {
     [[ "$1" =~ $SIZE_IN_NAME || "$1" == *.edited.* || "$1" == *.nobg.* ]] || [[ -n "$SUFFIX" && "${1%.*}" == *".$SUFFIX" ]]
 }
 
-# types_read: the types read in a folder, separated by spaces (FROM; auto: heic, or every type when something else than a conversion is asked).
+# types_read: the types read in a folder, separated by spaces (FROM; auto: heic and raw, or every type when something else than a conversion is asked).
 types_read() {
     local types="${FROM//,/ }"
-    if [[ "$types" == auto ]]; then if (( EVERY_TYPE )); then types="all"; else types="heic"; fi; fi
-    if [[ " $types " == *" all "* ]]; then types="heic jpg png webp"; fi
+    if [[ "$types" == auto ]]; then if (( EVERY_TYPE )); then types="all"; elif [[ "$FORMAT" == heic ]]; then types="raw"; else types="heic raw"; fi; fi
+    if [[ " $types " == *" all "* ]]; then types="heic jpg png webp raw"; fi
     echo "$types"
 }
 
 # list_sources PATH: the images of a folder (or the file itself), separated by NUL, in a stable order. The output folder is left out.
 list_sources() {
-    local type
+    local type types
     local -a names=()
     if [[ ! -d "$1" ]]; then printf '%s\0' "$1"; return 0; fi
-    for type in $(types_read); do
+    types=" $(types_read) "; types="${types/ raw / $RAW_TYPES }"
+    for type in $types; do
         names+=(-o -iname "*.$type")
         if [[ "$type" == jpg ]]; then names+=(-o -iname "*.jpeg"); fi
     done
@@ -988,7 +1205,7 @@ choose_target() {
         return 0
     fi
     if (( RENAME )); then OUT_FORMAT="$KIND"
-    elif [[ "$FORMAT" == auto ]]; then OUT_FORMAT="$KIND"; if [[ "$KIND" == heic ]]; then OUT_FORMAT="jpg"; fi
+    elif [[ "$FORMAT" == auto ]]; then OUT_FORMAT="$KIND"; if [[ "$KIND" =~ ^(heic|raw)$ ]]; then OUT_FORMAT="jpg"; fi
         if (( REMOVE_BG )) && [[ "$OUT_FORMAT" == jpg ]]; then OUT_FORMAT="png"; fi            # JPEG has no transparency
     fi
     if (( RENAME )) || [[ "$(extension_kind "$base")" == "$OUT_FORMAT" ]]; then same_format=1; else extension="$OUT_FORMAT"; fi
@@ -1030,7 +1247,7 @@ convert_all() {
             continue
         fi
         if [[ -f "$root" && -z "$(extension_kind "$root")" ]]; then
-            report error "$C_RED" "[FAIL]" "$path: $(t "type d'image non pris en charge (heic, jpg, png, webp)" "type of image not supported (heic, jpg, png, webp)")"
+            report error "$C_RED" "[FAIL]" "$path: $(t "type d'image non pris en charge (heic, jpg, png, webp, RAW)" "type of image not supported (heic, jpg, png, webp, RAW)")"
             continue
         fi
         while IFS= read -r -d '' source; do
@@ -1097,6 +1314,12 @@ run() {
     if (( $(count codec) > 0 )); then
         printf '[ATTN] %s\n' "$(t "le décodeur HEVC de libheif manque : $(hevc_hint)" "the HEVC decoder of libheif is missing: $(hevc_hint)")" >&2
     fi
+    if (( $(count encoder) > 0 )); then
+        printf '[ATTN] %s\n' "$(t "pour écrire des fichiers HEIC, il faut heif-enc et un encodeur HEVC : $(heic_hint)" "to write HEIC files, heif-enc and an HEVC encoder are needed: $(heic_hint)")" >&2
+    fi
+    if (( $(count raw) > 0 )); then
+        printf '[ATTN] %s\n' "$(t "pour lire les fichiers RAW : $(install_hint libraw-bin LibRaw)" "to read the RAW files: $(install_hint libraw-bin LibRaw)")" >&2
+    fi
     if (( $(count delegate) > 0 )); then
         printf '[ATTN] %s\n' "$(t "il manque des formats à ImageMagick : $(install_hint imagemagick ImageMagick)" \
             "ImageMagick lacks some formats: $(install_hint imagemagick ImageMagick)")" >&2
@@ -1148,6 +1371,8 @@ fi
 MENU_ENTREES=("--dry-run|Montrer les photos à convertir, sans rien écrire|Show the pictures to convert, write nothing|0"
               "--format jpg|Convertir les photos .heic en JPEG|Convert the .heic pictures to JPEG|1"
               "--format png|Convertir les photos .heic en PNG|Convert the .heic pictures to PNG|1"
+              "--from raw --format webp|Convertir les photos RAW (.cr3, .rw2...) en WebP|Convert the RAW pictures (.cr3, .rw2...) to WebP|1"
+              "--from raw --format heic|Convertir les photos RAW (.cr3, .rw2...) en HEIC|Convert the RAW pictures (.cr3, .rw2...) to HEIC|1"
               "--from png --format webp|Convertir les PNG en WebP|Convert the PNG files to WebP|1"
               "--from png,jpg --resize 1200x|Redimensionner les images à 1200 de large|Resize the images to a width of 1200|1"
               "--remove-background|Enlever le fond des images|Remove the background of the images|1"
@@ -1234,14 +1459,15 @@ if (( DO_CHANGELOG )); then show_changelog; exit $?; fi
 
 FORMAT="${FORMAT,,}"
 if [[ "$FORMAT" == jpeg ]]; then FORMAT="jpg"; fi
-[[ "$FORMAT" =~ ^(auto|jpg|png|webp)$ ]] || stop "$(t "format jpg, png, webp ou auto attendu : $FORMAT" "format jpg, png, webp or auto expected: $FORMAT")"
+[[ "$FORMAT" =~ ^(auto|jpg|png|webp|heic)$ ]] || stop "$(t "format jpg, png, webp, heic ou auto attendu : $FORMAT" "format jpg, png, webp, heic or auto expected: $FORMAT")"
 ENGINE=",${ENGINE,,},"; ENGINE="${ENGINE// /}"; ENGINE="${ENGINE//,im,/,imagemagick,}"; ENGINE="${ENGINE//,gm,/,graphicsmagick,}"; ENGINE="${ENGINE#,}"; ENGINE="${ENGINE%,}"
 [[ "$ENGINE" =~ ^(auto|imagemagick|graphicsmagick|imagemagick,graphicsmagick|graphicsmagick,imagemagick)$ ]] \
     || stop "$(t "valeur attendue pour --engine : auto, imagemagick, graphicsmagick, ou les deux séparés par une virgule (reçu : $ENGINE)" \
         "value expected for --engine: auto, imagemagick, graphicsmagick, or both separated by a comma (received: $ENGINE)")"
 FROM="${FROM,,}"; FROM="${FROM//jpeg/jpg}"; FROM="${FROM// /}"
-[[ "$FROM" == auto || "$FROM" =~ ^(all|heic|jpg|png|webp)(,(all|heic|jpg|png|webp))*$ ]] \
-    || stop "$(t "types attendus pour --from : heic, jpg, png, webp, all ou auto (reçu : $FROM)" "types expected for --from: heic, jpg, png, webp, all or auto (received: $FROM)")"
+from_types="all|heic|jpg|png|webp|raw|${RAW_TYPES// /|}"
+[[ "$FROM" == auto || "$FROM" =~ ^($from_types)(,($from_types))*$ ]] \
+    || stop "$(t "types attendus pour --from : heic, jpg, png, webp, raw, ${RAW_TYPES// /, }, all ou auto (reçu : $FROM)" "types expected for --from: heic, jpg, png, webp, raw, ${RAW_TYPES// /, }, all or auto (received: $FROM)")"
 [[ "$MAX_MB" =~ ^[0-9]{1,6}([.][0-9]{1,3})?$ ]] || stop "$(t "nombre de Mo attendu pour --max-mb, ex. 100 ou 0.5 : $MAX_MB" "number of MB expected for --max-mb, e.g. 100 or 0.5: $MAX_MB")"
 if [[ "$MAX_MB" =~ ^[0.]+$ ]]; then MAX_MB=0; fi
 [[ "$RESIZE" =~ ^([1-9][0-9]{0,4}x([1-9][0-9]{0,4})?|x[1-9][0-9]{0,4}|[1-9][0-9]{0,2}%|)[!^\<\>]?$ ]] \
@@ -1281,7 +1507,7 @@ if (( ${#PATHS[@]} == 0 )); then PATHS=(.); fi
 # (photo.png photo.1200x627.png: the second run says that it exists).
 is_target() {
     local stem="${1##*/}"
-    [[ -f "$1" && "$(extension_kind "$2")" =~ ^(jpg|png|webp)$ ]] || return 1
+    [[ -f "$1" && "$(extension_kind "$2")" =~ ^(jpg|png|webp|heic)$ ]] || return 1
     [[ ! -e "$2" ]] || { [[ -f "$2" && ! "$1" -ef "$2" && "${2##*/}" == "${stem%.*}".* ]]; }
 }
 if (( ${#PATHS[@]} == 2 && ! RENAME )) && is_target "${PATHS[@]}"; then

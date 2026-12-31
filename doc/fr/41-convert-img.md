@@ -1,6 +1,6 @@
 # convert-img.sh - conversion, taille et nom des images
 
-Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png` et `.webp` en JPEG, en PNG ou en WebP, une par une ou par dossier (sous-dossiers compris). Peut aussi les redimensionner et les renommer selon leur date. **Les originaux ne sont jamais modifiés** ; `--rename` change seulement leur nom.
+Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp` et RAW (`.cr3`, `.rw2`...) en JPEG, en PNG, en WebP ou en HEIC, une par une ou par dossier (sous-dossiers compris). Peut aussi les redimensionner et les renommer selon leur date. **Les originaux ne sont jamais modifiés** ; `--rename` change seulement leur nom.
 
 - **Conservé** : date de prise de vue, appareil, position GPS, profil de couleur, orientation, date du fichier.
 - **Perdu** : l'effet HDR et la carte de profondeur d'Apple ; la transparence dans un JPEG (fond blanc).
@@ -11,6 +11,7 @@ Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png` et `.webp` en JPEG, 
 ## Sommaire
 
 - [Convertir](#convertir)
+- [Photos RAW et sortie HEIC](#photos-raw-et-sortie-heic)
 - [Redimensionner](#redimensionner)
 - [Options d'ImageMagick](#options-dimagemagick)
 - [ImageMagick ou GraphicsMagick](#imagemagick-ou-graphicsmagick)
@@ -24,13 +25,30 @@ Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png` et `.webp` en JPEG, 
 ## Convertir
 
 ```bash
-convert-img.sh ~/Photos                              # tous les .heic en JPEG, qualité 95
+convert-img.sh ~/Photos                              # tous les .heic et RAW en JPEG, qualité 95
 convert-img.sh --from png --format webp ~/Images     # tous les .png en WebP
 convert-img.sh logo.png logo.webp                    # une image, avec le nom voulu
 convert-img.sh --output-dir ~/Converties ~/Photos    # dans un autre dossier, avec les mêmes sous-dossiers
 ```
 
-Dans un dossier, seuls les `.heic` sont lus par défaut ; `--from` choisit d'autres types (`--from png,jpg`, `--from all`). Une image nommée directement est toujours lue.
+Dans un dossier, seuls les `.heic` et les RAW sont lus par défaut ; `--from` choisit d'autres types (`--from png,jpg`, `--from all`). Une image nommée directement est toujours lue.
+
+## Photos RAW et sortie HEIC
+
+```bash
+convert-img.sh --from cr3,rw2 --format webp ~/Photos       # Canon .cr3 et Lumix .rw2 en WebP, sous-dossiers compris
+convert-img.sh --from raw --format heic ~/Photos           # tous les types RAW en HEIC
+convert-img.sh IMG_0001.CR3 IMG_0001.webp                  # une seule photo
+convert-img.sh --from raw --format webp --resize 2048x --quality 85 ~/Photos    # plus légères, pour le web
+```
+
+- **Types lus** : `.cr3`, `.cr2`, `.crw` (Canon), `.rw2` (Lumix), `.nef`, `.nrw` (Nikon), `.arw` (Sony), `.raf` (Fujifilm), `.orf` (Olympus), `.pef` (Pentax), `.srw` (Samsung), `.dng`.
+- **Rendu** : balance des blancs de l'appareil et luminosité standard. Il diffère du JPEG de l'appareil (styles d'image, corrections d'objectif). Pour un développement soigné : darktable ou RawTherapee.
+- **Conservé** : date, appareil, objectif, réglages, position GPS. La photo est remise dans le bon sens. Le fichier RAW n'est jamais modifié : le garder, c'est le négatif.
+- **Appareil très récent** : il faut une version de LibRaw qui le connaît ; sinon, le programme le dit et passe à la photo suivante.
+- **HEIC** : écrit par `heif-enc`, avec un encodeur HEVC (voir [Logiciels nécessaires](#logiciels-nécessaires)). La plupart des navigateurs ne l'affichent pas : pour le web, prendre WebP.
+- **WebP** : 16 383 pixels de côté au maximum.
+- Une photo RAW demande beaucoup de mémoire : en cas d'échec, `--jobs 1`.
 
 ## Redimensionner
 
@@ -43,7 +61,7 @@ convert-img.sh --max-mb 100 affiche.png              # affiche.100mb.png, si l'i
 
 - `1200x` (largeur) et `x627` (hauteur) gardent les proportions. `1200x627` donne **exactement** cette taille : l'image est déformée si ses proportions sont différentes.
 - `--suffix 2160p` remplace la taille dans le nom : `photo.2160p.jpg`.
-- `--max-mb` : crée une autre image, réduit d'abord la qualité (JPEG et WebP, jusqu'à 60), puis la taille. 1 Mo = 1 000 000 octets.
+- `--max-mb` : crée une autre image, réduit d'abord la qualité (JPEG, WebP et HEIC, jusqu'à 60), puis la taille. 1 Mo = 1 000 000 octets.
 - Dans un dossier, une image déjà redimensionnée (d'après son nom) n'est pas reprise.
 
 ## Options d'ImageMagick
@@ -118,9 +136,11 @@ Le programme reconnaît le gestionnaire de paquets du système : `apt-get`, `dnf
 
 | | Debian, Ubuntu | Fedora, RHEL | openSUSE | Arch |
 |---|---|---|---|---|
-| ImageMagick | `imagemagick` | `ImageMagick ImageMagick-heic` | `ImageMagick` | `imagemagick libheif libjpeg-turbo libwebp` |
+| ImageMagick | `imagemagick` | `ImageMagick ImageMagick-heic` | `ImageMagick` | `imagemagick libheif libjpeg-turbo libraw libwebp` |
 | GraphicsMagick (facultatif, très grandes images) | `graphicsmagick` | `GraphicsMagick` | `GraphicsMagick` | `graphicsmagick` |
 | Décodeur HEVC (photos d'iPhone) | `libheif-plugin-libde265` | `libheif-freeworld` (RPM Fusion) | `libheif-ffmpeg` (+ FFmpeg, VideoLAN) | `libheif` |
+| Écriture du HEIC | `libheif-examples libheif-plugin-x265` | `libheif-tools`, `libheif-freeworld` (RPM Fusion) | non fourni | `libheif` |
+| RAW, si ImageMagick ne les lit pas | `libraw-bin` | `LibRaw-samples` | `libraw-tools` | `libraw` |
 | pipx (`rembg`) | `pipx` | `pipx` | `python3-pipx` | `python-pipx` |
 
 - **Fedora et openSUSE** ne fournissent pas le décodeur HEVC (brevets). Le programme n'ajoute jamais un dépôt : il indique lequel activer. Sans lui, les photos d'iPhone échouent ; les autres images sont converties.
@@ -139,7 +159,7 @@ Le programme reconnaît le gestionnaire de paquets du système : `apt-get`, `dnf
 ```text
 Usage : convert-img.sh [OPTION]... [CHEMIN]...
         convert-img.sh --combine NOUVELLE_IMAGE [OPTION]... HAUT_GAUCHE HAUT_DROITE BAS_GAUCHE BAS_DROITE
-Convertit des images .heic, .jpg, .png et .webp en JPEG, en PNG ou en WebP, les redimensionne ou les renomme selon leur date.
+Convertit des images .heic, .jpg, .png, .webp et RAW (.cr3, .rw2...) en JPEG, en PNG, en WebP ou en HEIC, les redimensionne ou les renomme selon leur date.
 Les originaux ne sont jamais modifiés (--rename change seulement leur nom).
 CHEMIN : dossier (avec ses sous-dossiers) ou image ; défaut : le dossier courant. Aussi : IMAGE NOUVELLE_IMAGE.
 
@@ -156,15 +176,15 @@ Options (par ordre alphabétique) :
   --effect EFFECT          avec --combine, autour de chaque image : 3d (cadre en relief et ombre), frame (cadre), shadow (ombre) ou none (défaut)
   --engine ORDER           programme de conversion : imagemagick, graphicsmagick, ou les deux dans l'ordre d'essai (graphicsmagick,imagemagick) ; auto = imagemagick, puis graphicsmagick s'il échoue (actuel : auto ; clé ENGINE)
   --force                  remplace les images déjà présentes (clé FORCE)
-  --format FORMAT          jpg, png, webp ou auto = .heic en jpg, les autres gardent leur format (actuel : auto ; clé FORMAT)
-  --from TYPES             types lus dans un dossier : heic, jpg, png, webp, séparés par des virgules, ou all ; auto = heic, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : auto ; clé FROM)
+  --format FORMAT          jpg, png, webp, heic ou auto = .heic et RAW en jpg, les autres gardent leur format (actuel : auto ; clé FORMAT)
+  --from TYPES             types lus dans un dossier : heic, jpg, png, webp, raw (ou un seul : cr3, rw2, cr2, nef, arw, dng...), séparés par des virgules, ou all ; auto = heic et raw, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : auto ; clé FROM)
   -h, --help               affiche cette aide et quitte
   --jobs N                 photos converties en même temps, 0 = une par processeur (actuel : 0 ; clé JOBS)
   --lang LANG              langue des messages : fr ou en (clé LANGUAGE)
   --max-mb N               poids maximal de chaque image en Mo, ex. 100 ou 0.5 : une autre image est créée, photo.100mb.jpg, de qualité puis de taille réduites ; 0 = sans limite (actuel : 0 ; clé MAX_MB)
   --menu                   menu interactif des opérations courantes (terminal requis)
   --output-dir FOLDER      écrit les images dans ce dossier, avec les mêmes sous-dossiers (clé OUTPUT_FOLDER ; défaut : à côté des originaux)
-  --quality N              qualité du JPEG et du WebP, de 1 à 100 (actuelle : 95 ; clé QUALITY)
+  --quality N              qualité du JPEG, du WebP et du HEIC, de 1 à 100 (actuelle : 95 ; clé QUALITY)
   --remove-background      enlève le fond : photo.nobg.png, transparent ; en jpg, fond blanc ou celui de -background (voir --bg-method)
   --rename                 renomme les ORIGINAUX qui ne commencent pas par une date, sans les convertir : IMG_2111.JPG devient 20260602_192728.img_2111.jpg
   --report-err             rapport d'erreurs à copier-coller à la fin

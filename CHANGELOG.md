@@ -8526,6 +8526,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.11.20261230.234058 - RAW pictures (.cr3, .rw2...) and HEIC output
+
+- Title: RAW pictures (.cr3, .rw2...) and HEIC output.
+- Reason for the request: request of 2026-12-30: convert .cr3 (Canon) and .rw2 (Lumix) files to .webp or .heic.
+- Changes: develop (LibRaw through ImageMagick, otherwise dcraw_emu), raw_exif (camera, lens, settings, dates and GPS position, which ImageMagick drops), write_image (heif-enc); --format heic; --from raw, or a single type (cr3, rw2, cr2, nef, arw, dng...); by default a folder gives its .heic and RAW files; two entries in --menu; RAW files also with --combine, --date-name, --remove-background, --rename and --resize. Files: convert-img.sh, doc/fr and doc/en 41-convert-img.md, 00-overview.md and convert-img.conf.example, completions, test_convert_img.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: a .cr3 has the same container as a .heic: told apart by its brand; the original is read only; HEIC files are made in 8 bits, read by more programs; without heif-enc the program stops before any work and gives the command; a camera that LibRaw does not know is reported and the other pictures go on.
+- Checks performed: ShellCheck; test_convert_img (4 new tests) and the related modules; a RAW file made for the tests (DNG) developed by the real LibRaw: size, orientation, white balance, EXIF data. Not tried: a .cr3 or .rw2 of a real camera, the real heif-enc.
+- Action required: none for WebP. For HEIC on Debian and Ubuntu: apt-get install libheif-examples libheif-plugin-x265 (the program offers it).
+
 ### 1.10.20261230.212623 - Fedora, RHEL, openSUSE and Arch Linux
 
 - Title: Fedora, RHEL, openSUSE and Arch Linux.
@@ -18236,6 +18246,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
 
 ## apps/_requis.py
+
+### 1.4.20261230.234058 - Packages for RAW files and for the writing of HEIC
+
+- Title: Packages for RAW files and for the writing of HEIC.
+- Reason for the request: request of 2026-12-30: convert .cr3 (Canon) and .rw2 (Lumix) files to .webp or .heic.
+- Changes: apps/_requis-packages.tsv: libraw-bin, libheif-examples, libheif-plugin-x265; libraw with ImageMagick on Arch.
+- Bugs fixed: none.
+- Safeguards and edge cases: openSUSE has no known package for heif-enc: the software is only named.
+- Checks performed: test_requis.py.
+- Action required: none.
 
 ### 1.3.20261230.220434 - Install command, cron, firewalld and SSH service of the other distributions
 
