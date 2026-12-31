@@ -130,8 +130,8 @@ class Requis(unittest.TestCase):
     AUTRES = (("dnf", 'NAME="Fedora Linux"\nID=fedora\n', "dnf install -y ImageMagick ImageMagick-heic"),
               ("dnf", 'ID="rocky"\nID_LIKE="rhel centos fedora"\n', "dnf install -y ImageMagick ImageMagick-heic"),
               ("zypper", 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n', "zypper --non-interactive install ImageMagick"),
-              ("pacman", "ID=arch\n", "pacman -S --needed --noconfirm imagemagick libheif libjpeg-turbo libwebp"),
-              ("pacman", "ID=manjaro\nID_LIKE=arch\n", "pacman -S --needed --noconfirm imagemagick libheif libjpeg-turbo libwebp"))
+              ("pacman", "ID=arch\n", "pacman -S --needed --noconfirm imagemagick libheif libjpeg-turbo libraw libwebp"),
+              ("pacman", "ID=manjaro\nID_LIKE=arch\n", "pacman -S --needed --noconfirm imagemagick libheif libjpeg-turbo libraw libwebp"))
 
     def test_autres_distributions(self):
         """The manager of the distribution, even when apt-get is also there (Fedora and Arch have a package of apt)."""

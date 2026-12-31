@@ -18,12 +18,15 @@ geoip-database	GeoIP-GeoLite-data	GeoIP	geoip-database
 git	git	git	git
 glances	glances	glances	glances
 graphicsmagick	GraphicsMagick	GraphicsMagick	graphicsmagick
-imagemagick	ImageMagick ImageMagick-heic	ImageMagick	imagemagick libheif libjpeg-turbo libwebp
+imagemagick	ImageMagick ImageMagick-heic	ImageMagick	imagemagick libheif libjpeg-turbo libraw libwebp
 iproute2	iproute	iproute2	iproute2
 ipset	ipset	ipset	ipset
 iptables	iptables-nft	iptables	iptables
 less	less	less	less
+libheif-examples	libheif-tools	-	libheif
 libheif-plugin-libde265	-	-	libheif
+libheif-plugin-x265	-	-	libheif
+libraw-bin	LibRaw-samples	libraw-tools	libraw
 logrotate	logrotate	logrotate	logrotate
 lynis	lynis	lynis	lynis
 msmtp	msmtp	msmtp	msmtp

@@ -15,9 +15,9 @@
 #ENGINE=auto
 # yes : remplace les images déjà présentes (--force)
 #FORCE=no
-# Format des images (--format) : jpg, png, webp, ou auto (.heic en jpg, les autres gardent leur format)
+# Format des images (--format) : jpg, png, webp, heic, ou auto (.heic et RAW en jpg, les autres gardent leur format)
 #FORMAT=auto
-# Types lus dans un dossier (--from) : heic, jpg, png, webp, séparés par des virgules, all, ou auto (heic ; tous avec une option autre qu'un format)
+# Types lus dans un dossier (--from) : heic, jpg, png, webp, raw (ou cr3, rw2...), séparés par des virgules, all, ou auto (heic et raw ; tous avec une option autre qu'un format)
 #FROM=auto
 # Photos converties en même temps (--jobs) : 0 = une par processeur
 #JOBS=0
