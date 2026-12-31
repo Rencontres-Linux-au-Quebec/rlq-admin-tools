@@ -65,7 +65,7 @@
 
 Pages de référence :
 
-- [Nouveau serveur, ou vérification d'un serveur](40-first-setup.md) : `rlq.sh --first-setup` pour BigBlueButton, Odoo, Proxmox et YunoHost, du `git clone` aux minuteries.
+- [Nouveau serveur, ou vérification d'un serveur](40-first-setup.md) : `rlq.sh --first-setup` pour tout Linux, avec les étapes propres à BigBlueButton, Odoo, Proxmox et YunoHost, du `git clone` aux minuteries.
 - [Mettre à jour BigBlueButton](39-bbb-upgrade.md) : procédure avant et après `bbb-install.sh`.
 - [Installation et mise à jour avec Git](32-installation-git.md) : première installation, mise à jour, premiers pas dans Git.
 - [Qui doit être root](15-permissions-and-security.md) : droits et rôles sudo, programme par programme.
