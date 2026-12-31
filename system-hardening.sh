@@ -88,7 +88,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.41.20261230.225859"
+readonly SCRIPT_VERSION="1.42.20261231.144956"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -1396,7 +1396,7 @@ aide_apply() {
         sums_changed=1
         pass "$(t "condensés d'AIDE : Checksums =" "AIDE checksums: Checksums =") $AIDE_SUMS ($AIDE_MAIN_CONF ; $(t "l'ancienne ligne est gardée en commentaire, --rollback la remet" "the old line is kept in a comment, --rollback puts it back"))"
     fi
-    if have update-aide.conf; then run update-aide.conf >/dev/null 2>&1 || warn "update-aide.conf $(t "a échoué" "failed")"; fi
+    if (( DNF == 0 )) && have update-aide.conf; then run update-aide.conf >/dev/null 2>&1 || warn "update-aide.conf $(t "a échoué" "failed")"; fi
     if have aide && ! run aide --config-check -c "$(aide_config_file)" >/dev/null 2>&1; then
         fail "$(t "configuration d'AIDE refusée : aide --config-check -c" "AIDE configuration refused: aide --config-check -c") $(aide_config_file)"
         return 0
@@ -1422,7 +1422,7 @@ aide_apply() {
     fi
     echo "  $(t "Création de la base de référence d'AIDE : tous les fichiers sont lus, cela peut prendre de 5 à 30 minutes..." \
         "Creating the AIDE baseline: every file is read, this can take 5 to 30 minutes...")"
-    if have aideinit; then
+    if (( DNF == 0 )) && have aideinit; then            # 1.42: a command of Debian, never on Fedora nor RHEL
         run aideinit -y -f >/dev/null 2>&1 || true
     elif have aide; then
         run aide --init -c "$(aide_config_file)" >/dev/null 2>&1 || true
@@ -1769,7 +1769,7 @@ rollback() {
     if (( removed == 0 )); then info "$(t "rien à retirer : aucun fichier de system-hardening.sh" "nothing to remove: no file of system-hardening.sh")"; return 0; fi
     if have systemctl && systemd_running; then run systemctl daemon-reload >/dev/null 2>&1 || true; fi
     if have augenrules && ! in_container; then run augenrules --load >/dev/null 2>&1 || true; fi
-    if have update-aide.conf; then run update-aide.conf >/dev/null 2>&1 || true; fi
+    if (( DNF == 0 )) && have update-aide.conf; then run update-aide.conf >/dev/null 2>&1 || true; fi
     if (( DNF == 1 )); then info "$(t "les paquets (dnf-automatic, audit, aide) et la base d'AIDE restent en place" "the packages (dnf-automatic, audit, aide) and the AIDE database stay")"; return 0; fi
     info "$(t "les paquets (unattended-upgrades, auditd, aide) et la base d'AIDE restent en place ; les retirer : apt purge aide auditd" \
         "the packages (unattended-upgrades, auditd, aide) and the AIDE database stay; to remove them: apt purge aide auditd")"

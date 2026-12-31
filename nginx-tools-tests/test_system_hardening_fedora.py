@@ -46,8 +46,8 @@ class Fedora(unittest.TestCase):
         b.mock("rpm", f'case "$1" in -q) grep -qx "$2" {b.installed};; esac')
         b.mock("aide", f'echo "aide $*" >> {self.log}; case " $* " in *" --init "*) echo base > {self.db}/aide.db.new.gz;; esac')
         b.mock("systemctl", f'echo "systemctl $*" >> {self.log}; case "$1 $2" in "cat dnf5-automatic.timer") exit 1;; "cat firewalld"*) exit 1;; esac; exit 0')
-        b.mock("aideinit", "exit 9")
-        os.unlink(os.path.join(b.bin, "aideinit"))
+        for name in ("aideinit", "update-aide.conf"):                 # commands of Debian: never called here, even when they exist (2026-12-31)
+            b.mock(name, f'echo "{name} $*" >> {self.log}; exit 9')
 
     def machine(self, text, virt):
         self.b.machine("debian13", virt)
@@ -57,6 +57,8 @@ class Fedora(unittest.TestCase):
         rc, out, err = self.b.lancer(*args)
         self.assertEqual(rc, code, out + err)
         self.assertNotRegex(out + err, r"apt-get|unbound variable|command not found")
+        if os.path.exists(self.log):
+            self.assertNotRegex(self.read(self.log), r"(?m)^(aideinit|update-aide\.conf)")
         return out + err
 
     def read(self, path):

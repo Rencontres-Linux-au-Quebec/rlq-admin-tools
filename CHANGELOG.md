@@ -17798,6 +17798,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.42.20261231.144956 - Fedora and RHEL: the AIDE commands of Debian are never called
+
+- Title: Fedora and RHEL: the AIDE commands of Debian are never called.
+- Reason for the request: request of 2026-12-31: run-all.sh on odoo-dev: 3 tests of test_system_hardening_fedora failed (mawk, gawk and busybox), not on GitHub.
+- Changes: aide_apply() and rollback(): aideinit and update-aide.conf only when DNF is 0. helpers.py: aide, aideinit and update-aide.conf of the server hidden from the tests. test_system_hardening_fedora.py: both commands exist and must not be called.
+- Bugs fixed: symptom: "the baseline was not created" in the tests, on a server where AIDE is installed. Diagnosis: aideinit was used as soon as it existed, and the test ran the real one of the server; it wrote nothing in the folder of the test. The sandbox also kept it from writing on the server; run-all.sh --no-isolation had not this protection. Fix: as above.
+- Safeguards and edge cases: Debian, Ubuntu and Proxmox: unchanged.
+- Checks performed: failure of odoo-dev reproduced in sandbox.sh with an aideinit in the PATH; with the fix, no real command is run any more; test_system_hardening, _aide, _ipv6 and _fedora, test_ctrl_c, test_rlq_first_setup, test_conventions, test_docs, test_i18n, test_completions, test_every_linux and test_integrity_report pass in sandbox.sh, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs); ShellCheck and ruff without a finding. The complete run-all.sh was left to GitHub and odoo-dev.
+- Action required: none.
+
 ### 1.41.20261230.225859 - --update on Fedora 42 and later, RHEL and derivatives 9 and later
 
 - Title: --update on Fedora 42 and later, RHEL and derivatives 9 and later.
