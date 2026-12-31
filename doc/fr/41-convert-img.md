@@ -14,6 +14,7 @@ Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png` et `.webp` en JPEG, 
 - [Redimensionner](#redimensionner)
 - [Options d'ImageMagick](#options-dimagemagick)
 - [ImageMagick ou GraphicsMagick](#imagemagick-ou-graphicsmagick)
+- [Enlever le fond](#enlever-le-fond)
 - [Quatre images en une](#quatre-images-en-une)
 - [Date dans le nom](#date-dans-le-nom)
 - [Logiciels nécessaires](#logiciels-nécessaires)
@@ -71,6 +72,23 @@ convert-img.sh --engine graphicsmagick --jobs 1 ~/Photos       # GraphicsMagick 
 - `--combine` et ses effets fonctionnent avec les deux ; l'ombre peut varier légèrement d'un programme à l'autre. Pour de très grandes photos, donner la taille finale : `--resize 3840x2160`.
 - Seul ImageMagick a `-auto-level`, `-brightness-contrast`, `-splice`, `-transpose` et `-transverse`.
 
+## Enlever le fond
+
+```bash
+convert-img.sh --remove-background photo.jpg                                    # photo.nobg.png, fond transparent
+convert-img.sh --remove-background --format webp ~/Photos                       # toutes les images d'un dossier
+convert-img.sh --remove-background --format jpg -background '#204080' photo.jpg    # autre couleur de fond
+convert-img.sh --remove-background --bg-method color logo.jpg                   # fond uni seulement, sans rembg
+```
+
+- **Fond uni** (logo, produit sur fond blanc) : le fond est effacé depuis les bords. La même couleur à l'intérieur du sujet est gardée.
+- **Vraie photo** : `rembg` trouve le sujet. Il s'installe avec `pipx install "rembg[cpu,cli]"` (Python 3.11 ou plus récent) ; dans un terminal, le programme propose de le faire. Le modèle est téléchargé à la première utilisation.
+- Le choix entre les deux est automatique (`--bg-method auto`).
+- Tout se passe sur l'ordinateur : aucune photo n'est envoyée sur Internet.
+- Le sujet est cherché dans une copie réduite, puis le contour est agrandi : l'image garde sa taille, même à 200 Mpixels.
+- Personnes : essayer `--bg-model u2net_human_seg`. Contour difficile : `--bg-model birefnet-general`, plus lent.
+- Chaque modèle a sa propre licence : la vérifier avant un usage commercial, surtout `bria-rmbg`.
+
 ## Quatre images en une
 
 ```bash
@@ -113,6 +131,8 @@ Les originaux ne sont jamais modifiés (--rename change seulement leur nom).
 CHEMIN : dossier (avec ses sous-dossiers) ou image ; défaut : le dossier courant. Aussi : IMAGE NOUVELLE_IMAGE.
 
 Options (par ordre alphabétique) :
+  --bg-method METHOD       avec --remove-background : ai (rembg, pour une vraie photo), color (fond de couleur unie) ou auto = color si le fond est uni, sinon ai (actuel : auto ; clé BG_METHOD)
+  --bg-model MODEL         modèle de rembg : u2net, u2netp (léger), u2net_human_seg (personnes), isnet-general-use, birefnet-general (lent, plus précis)... (actuel : u2net ; clé BG_MODEL)
   --changelog              affiche le journal des modifications de ce programme
   --color WHEN             couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   --combine NEW_IMAGE      réunit QUATRE images en une seule : haut-gauche, haut-droite, bas-gauche, bas-droite (voir --effect et --resize)
@@ -132,6 +152,7 @@ Options (par ordre alphabétique) :
   --menu                   menu interactif des opérations courantes (terminal requis)
   --output-dir FOLDER      écrit les images dans ce dossier, avec les mêmes sous-dossiers (clé OUTPUT_FOLDER ; défaut : à côté des originaux)
   --quality N              qualité du JPEG et du WebP, de 1 à 100 (actuelle : 95 ; clé QUALITY)
+  --remove-background      enlève le fond : photo.nobg.png, transparent ; en jpg, fond blanc ou celui de -background (voir --bg-method)
   --rename                 renomme les ORIGINAUX qui ne commencent pas par une date, sans les convertir : IMG_2111.JPG devient 20260602_192728.img_2111.jpg
   --report-err             rapport d'erreurs à copier-coller à la fin
   --resize SIZE            1200x (largeur) ou x627 (hauteur) gardent les proportions ; 1200x627 donne exactement cette taille, proportions changées ; 50% ; ajouté au nom : photo.1200x.png

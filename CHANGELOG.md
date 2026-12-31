@@ -8386,6 +8386,26 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.9.20261230.201735 - Date and GPS position kept by --remove-background
+
+- Title: Date and GPS position kept by --remove-background.
+- Reason for the request: check of version 1.8 (request of 2026-12-30: an option to remove the background).
+- Changes: the steps of cut_out use MIFF files instead of PNG; engine_command writes MIFF. test_convert_img.py: a dated picture in RealPrograms.
+- Bugs fixed: symptom: photo.nobg.png had no EXIF data. Diagnosis: ImageMagick 6.9.12 writes the EXIF data in a PNG, but does not read them back, and the steps went through PNG. Fix: MIFF, which keeps them.
+- Safeguards and edge cases: the EXIF data of a source that is itself a PNG are still lost with this version of ImageMagick.
+- Checks performed: ShellCheck and ruff without a finding; test_convert_img (37 tests), test_conventions, test_docs, test_i18n and test_completions pass, except the four sub-tests about the nix PATH of the session. The date was read in the image made from a JPEG, by the two methods. rembg and GraphicsMagick: stand-ins, as for 1.8.
+- Action required: none.
+
+### 1.8.20261230.201636 - Option --remove-background
+
+- Title: Option --remove-background.
+- Reason for the request: request of 2026-12-30: an option to remove the background of a photo.
+- Changes: new option --remove-background: photo.nobg.png, transparent (JPEG: white, or the color of -background). New options and keys --bg-method (BG_METHOD: auto, ai, color) and --bg-model (BG_MODEL). A plain background is erased from the sides by ImageMagick or GraphicsMagick; for a real photo, rembg finds the subject. New functions background_color, find_rembg, check_rembg, border_color, cut_out, cut_step. Menu, doc/fr and doc/en, templates, completions, tests.
+- Bugs fixed: none.
+- Safeguards and edge cases: no picture is sent on the Internet: the models of rembg that call a paid service are refused; bria-rmbg, the default of rembg, is not the default here (license to check, 1 GB). The subject is looked for in a copy of 2048 pixels, then the mask is enlarged: rembg never opens the very large images. One rembg at a time, with every processor. rembg is not a package of Debian: a question in a terminal installs it with pipx; otherwise the command is shown. A plain background needs no rembg. The same color inside the subject is kept.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (37 tests, 3 new) and 18 other modules pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). Plain backgrounds tried with ImageMagick 6.9.12. rembg could not be installed in the session: it was replaced by a stand-in (OpenCV) that makes a mask, and the result was looked at on the screen; the quality of the real models was NOT seen. GraphicsMagick: stand-in too. The complete run-all.sh was not run.
+- Action required: for real photos: pipx install "rembg[cpu,cli]" (Python 3.11 or later), or accept the question.
+
 ### 1.7.20261230.193536 - --combine and its effects with GraphicsMagick
 
 - Title: --combine and its effects with GraphicsMagick.
