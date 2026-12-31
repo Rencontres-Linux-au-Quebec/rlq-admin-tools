@@ -4413,6 +4413,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.335.20261231.105136 - Alert history no longer translated twice
+
+- Title: Alert history no longer translated twice.
+- Reason for the request: review of the alerts pasted on 2026-12-31 (odoo-dev and odoo18): the texts and paths shown by the key ! were not the real ones.
+- Changes: alert_history_lines() (key !) and --alert-history: the lines of web-monitor.py are shown as they are, and web-monitor.py receives the language of this program. test_app_log_live.py: test_1335_history_not_translated_twice.
+- Bugs fixed: symptom: /root/.local/état/nginx-log-audit/bans.tsv, a path that does not exist, and nginx messages partly in French ("raison(1121)", "serveur :"). Diagnosis: web-monitor.py keeps these texts unchanged, but this program translated its output again. Fix: these lines are marked with raw().
+- Safeguards and edge cases: the title and the messages of this program are still translated; colours and --anonymize are unchanged. The recorded files were never changed.
+- Checks performed: the new test fails without the fix and passes with it; test_app_log_live complete (419 tests), test_app_log_live_propres_sondes, test_app_log_live_slow_disk, test_i18n, test_docs and test_conventions pass; ruff (rules of run-all.sh) without a finding. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: rlq.sh --fetch on each server, then restart app-log-live.py.
+
 ### 1.334.20261231.094015 - Source maps of old assets no longer written in the alert history
 
 - Title: Source maps of old assets no longer written in the alert history.
@@ -10424,6 +10434,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 ### 1.9.20261020.211944 - Current version. Earlier history archived outside the repository.
 
 ## web-monitor.py
+
+### 2.113.20261231.104312 - Addresses in one column in the alert history
+
+- Title: Addresses in one column in the alert history.
+- Reason for the request: request of 2026-12-31: align the IP addresses in columns to make the review of the alerts easier.
+- Changes: --alert-history (also key ! of app-log-live.py): columns date, type, IP and event, with headings; new functions is_ip() and event_addresses(); show_alert_history(). lang/web-monitor.fr.po, doc/fr and doc/en/04-web-monitor.md, test_web_monitor_historique.py (class AddressColumn).
+- Bugs fixed: symptom: in French, a word of a path of the heading could be translated (daily became quotidienne). Diagnosis: the translator read the paths as text. Fix: the two paths of the heading are shown as they are.
+- Safeguards and edge cases: several addresses in one alert: one line each under the first; an address cut at the end of a recorded text stays in the text and is marked "..."; the text of an nginx message or of an access line is unchanged; an event without address leaves the column empty; IPv6 widens the column. The recorded files are unchanged.
+- Checks performed: test_web_monitor_historique (14 tests, 4 new; the one of the paths fails without the fix), test_web_monitor (93), test_web_monitor_enquete, test_attack_daily_report, the alert history class of test_app_log_live, test_i18n, test_docs and test_conventions pass; ruff (rules of run-all.sh) without a finding; the history of odoo18 of 2026-12-31 displayed in columns. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: rlq.sh --fetch on each server.
 
 ### 2.112.20261230.220434 - geoiplookup on the other distributions
 

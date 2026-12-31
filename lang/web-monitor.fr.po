@@ -3078,3 +3078,13 @@ msgstr "installation proposée en fin de sommaire ("
 
 msgid "); nginx-hardening.sh --update installs it too"
 msgstr ") ; nginx-hardening.sh --update l'installe aussi"
+
+# 2.113: headings of the columns of the alert history
+msgid "Date, time"
+msgstr "Date, heure"
+
+msgid "Alert type"
+msgstr "Nature"
+
+msgid "What happened"
+msgstr "Événement"

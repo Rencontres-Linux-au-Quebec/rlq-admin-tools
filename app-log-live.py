@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.334.20261231.094015"
+__version__ = "1.335.20261231.105136"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -7580,9 +7580,9 @@ def alert_history_lines(days, live=None):
     if not os.path.isfile(tool):
         return head + ["  " + TR("web-monitor.py not found next to this program: history impossible.")]
     try:
-        r = subprocess.run([sys.executable, tool, "--alert-history", "--days", str(days)], capture_output=True, text=True, timeout=120,
+        r = subprocess.run([sys.executable, tool, "--alert-history", "--days", str(days), "--lang", LANGUAGE], capture_output=True, text=True, timeout=120,
                            env=dict(os.environ, NGINX_TOOLS_CONFIG_CREER="0", WEB_MONITOR_COLOR="yes" if COLOR else "no"))     # 1.231: the colours of this screen
-        return head + (r.stdout + r.stderr).rstrip("\n").split("\n")
+        return head + [raw(l) for l in (r.stdout + r.stderr).rstrip("\n").split("\n")]       # 1.335: already in the language of the user
     except (OSError, subprocess.TimeoutExpired) as e:
         return head + [color_code(STYLES["error"], "  " + TR("web-monitor.py --alert-history cannot be run ({e}).").format(e=e))]
 
@@ -13023,7 +13023,8 @@ def main():
     if args.changelog:
         return show_changelog()
     if args.alert_history:                                   # 1.215: alert history, then exit (also key ! and the menu)
-        print("\n".join(alert_history_lines(int(args.days) if args.days and args.days > 0 else 7)))
+        text = "\n".join(alert_history_lines(int(args.days) if args.days and args.days > 0 else 7))
+        sys.stdout.write(translate_protected(text) + "\n")       # 1.335: not print(), which translates the lines of web-monitor.py again
         return 0
     if args.install_service or args.uninstall_service:       # 1.216: systemd service app-log-live (--daemon), then exit
         return install_service(args.uninstall_service, args.config)

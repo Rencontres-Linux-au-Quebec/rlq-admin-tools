@@ -96,6 +96,8 @@ sudo web-monitor.py --unban-odoo-user user@example.org   # rétablit le compte e
 - les **bannissements et levées**, manuels et automatiques ; un bannissement automatique a pour justification « fail2ban `<prison>` » ;
 - les **bannissements automatiques refusés** par la porte de `nginx-log-audit.sh` (score insuffisant ou adresse protégée).
 
+Depuis la version 2.113, les adresses IP sont alignées dans leur propre colonne : date, nature, IP, événement. Quand une alerte vise plusieurs adresses, chacune a sa ligne.
+
 ## Exemples d'utilisation
 
 ### Scénario 1 : mise en place sur un serveur

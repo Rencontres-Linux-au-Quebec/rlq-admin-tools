@@ -101,6 +101,64 @@ class HistoriqueDesAlertes(unittest.TestCase):
         self.assertEqual(self.m.alert_colour("inconnu", ""), "")
 
 
+class AddressColumn(unittest.TestCase):
+    """2.113: the addresses of the alert history are aligned in one column (request of 2026-12-31)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.m = charger()
+
+    def show(self, alerts, bans=()):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        when = f"{datetime.datetime.now() - datetime.timedelta(minutes=5):%Y-%m-%d %H:%M}"
+        for name, rows in (("alert-history.tsv", alerts), ("bans.tsv", bans)):
+            with open(os.path.join(folder.name, name), "w", encoding="utf-8") as f:
+                f.writelines("\t".join((when,) + row) + "\n" for row in rows)
+        before = (self.m.STATE_DIR, self.m.CHK_STATE, self.m.colors_on)
+        self.m.STATE_DIR = self.m.CHK_STATE = folder.name
+        self.m.colors_on = lambda: False
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                self.m.show_alert_history(1)
+        finally:
+            self.m.STATE_DIR, self.m.CHK_STATE, self.m.colors_on = before
+        return out.getvalue().splitlines()
+
+    def test_every_address_at_the_same_place(self):
+        lines = self.show([("Attack", "35.185.251.150 //blog/wp-includes/wlwmanifest.xml", "attack"),
+                           ("Recommended", "Score 3/7 | IP : 34.105.43.39, 8.8.4.4", "alert"),
+                           ("Error", "[crit] SSL_read() failed, client: 138.246.253.45, server: x", "nginx"),
+                           ("Odoo", "127.0.0.1 - - [31/Dec/2026] timed out", "problem"),
+                           ("No address", "nothing here", "health")],
+                          [("banni", "80.94.95.40", "fail2ban nginx-catchall", "root")])
+        places = set()
+        for ip in ("35.185.251.150", "34.105.43.39", "8.8.4.4", "138.246.253.45", "127.0.0.1", "80.94.95.40"):
+            line = next(l for l in lines if ip in l)
+            places.add(line.index(ip))
+        self.assertEqual(len(places), 1, "\n".join(lines))
+        heading = next(l for l in lines if " IP " in l)
+        self.assertEqual({heading.index(" IP ") + 1}, places)
+        text = "\n".join(lines)
+        self.assertIn("client: 138.246.253.45", text)                 # an nginx message stays complete
+        self.assertNotIn("IP : ", text)
+        self.assertTrue(any("nothing here" in l for l in lines))
+
+    def test_addresses_of_an_event(self):
+        f = self.m.event_addresses
+        self.assertEqual(f("1.2.3.4", "fail2ban x"), (["1.2.3.4"], "", "fail2ban x"))
+        self.assertEqual(f("T", "2001:db8::1 /.env"), (["2001:db8::1"], "T", "/.env"))
+        self.assertEqual(f("T", "version 1.2.3 of 4.5"), ([], "T", "version 1.2.3 of 4.5"))
+        self.assertEqual(f("T", ""), ([], "T", ""))
+
+    def test_list_cut_at_300_characters(self):
+        full = "x | IP : " + ", ".join(["10.20.30.140"] * 40)
+        addresses, _, detail = self.m.event_addresses("T", full[:300])
+        self.assertEqual(set(addresses), {"10.20.30.140"})
+        self.assertTrue(detail.endswith("..."), detail)                # the last one may be incomplete: never shown as an address
+
+
 class CouleursDeLAppli(unittest.TestCase):
     """2.99 : app-log-live.py lance web-monitor.py avec une sortie capturée ; WEB_MONITOR_COLOR=yes (son écran est en couleur) rend les couleurs
     de l'historique des alertes, sans NO_COLOR ; sans cette variable, la sortie capturée reste sans couleur."""
@@ -117,6 +175,10 @@ class CouleursDeLAppli(unittest.TestCase):
         env.update(extra or {})
         return subprocess.run([sys.executable, script_path("web-monitor.py"), "--alert-history", "--days", "1", "--lang", "fr"],
                               capture_output=True, text=True, timeout=120, env=env).stdout
+
+    def test_paths_never_translated(self):
+        """2.113: a word of a path was translated ("daily" -> "quotidienne")."""
+        self.assertIn("/x/collect-daily/bans.tsv", self.lancer("no", {"NGINX_LOG_AUDIT_STATE_DIR": "/x/collect-daily"}))
 
     def test_couleur_demandee_par_app_log_live(self):
         self.assertIn("\x1b[1;31m", self.lancer("yes"))
