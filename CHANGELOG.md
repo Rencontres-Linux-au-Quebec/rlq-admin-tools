@@ -4363,6 +4363,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.334.20261231.094015 - Source maps of old assets no longer written in the alert history
+
+- Title: Source maps of old assets no longer written in the alert history.
+- Reason for the request: request of 2026-12-31: on odoo18, the .map files of old assets still filled the alert history with "Odoo error" problems.
+- Changes: LiveHistory.observe(). test_app_log_live.py: test_1334_stale_source_map_not_in_the_history.
+- Bugs fixed: symptom: a problem written for each stale .map file. Diagnosis: 1.331 took them out of the error counts, not out of the alert history. Fix: the history uses the same test, source_map().
+- Safeguards and edge cases: another error of the same module, or the same text from another module, is still written. The stale .map files are still counted apart in the health summary. The lines already in the history stay there.
+- Checks performed: the new test fails without the fix and passes with it; test_app_log_live complete (418 tests), test_app_log_live_propres_sondes, test_app_log_live_slow_disk, test_i18n, test_docs and test_conventions pass; ruff (rules of run-all.sh) without a finding. The complete run-all.sh was not run, and nothing was run on a real server.
+- Action required: rlq.sh --fetch on each server, then restart app-log-live.service where it runs.
+
 ### 1.333.20261231.090749 - Test of the slow DNS search no longer fails on a loaded server
 
 - Title: Test of the slow DNS search no longer fails on a loaded server.

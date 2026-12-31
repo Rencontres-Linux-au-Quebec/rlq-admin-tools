@@ -6684,6 +6684,16 @@ class AppLogLive215(unittest.TestCase):
         self.assertIn("Tentative d'injection SQL", titres)
         self.assertIn("Énumération des combinaisons de filtres", titres)
 
+    def test_1334_stale_source_map_not_in_the_history(self):
+        """1.334 (odoo18, 2026-12-31): the .map files of old assets, already out of the count of errors (1.331), were still written as problems."""
+        L, module = self.ligne, "odoo.addons.web.controllers.binary"
+        stale = ".map should have been generated through debug assets, (version {} most likely outdated)"
+        self.h.observe(L(stale.format("a37655"), "odoo", "db", module, "ERROR", dt=1))
+        self.assertEqual(self.lignes(), [])
+        self.h.observe(L("Parsing asset bundle x.js has failed", "odoo", "db", module, "ERROR", dt=2))      # same module, real error
+        self.h.observe(L(stale.format("fe"), "odoo", "db", "odoo.http", "ERROR", dt=3))                      # same text, other module
+        self.assertEqual([c[3] for c in self.lignes()], ["problem", "problem"], self.lignes())
+
     def test_1264_fichier_statique_absent_pas_une_alerte(self):
         """1.264 (YunoHost, 2026-12-14) : la feuille de style absente du portail (404) écrivait une alerte « nginx error » à chaque page ;
         une autre erreur d'open() (droits) reste une alerte."""
