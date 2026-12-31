@@ -638,6 +638,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.38.20261230.204755 - --first-setup proposes the public address
+
+- Title: --first-setup proposes the public address.
+- Reason for the request: request of 2026-12-30: the public IP address must be shown automatically (curl ifconfig.me) at the step of the white list.
+- Changes: public_ip(), address_is_public() (new); first_setup_white_list(): without an ssh session, or when it comes from the local network or a VPN, the public address given by ifconfig.me is proposed, then the local one; several addresses are accepted, separated by spaces, one line each in the file. Files: rlq.sh, doc (40-first-setup.md).
+- Bugs fixed: symptom: "Your IP address :" with nothing proposed on a PC. Diagnosis: only the address of the ssh session was looked for. Fix: public_ip().
+- Safeguards and edge cases: ssh from a public address: this address is proposed and ifconfig.me is not asked, because it would give the address of the server, not the one of the administrator. The answer is used only when it is a public IP address; no answer after 5 seconds (IPv4, then any): a message, and the question is asked as before. Without curl: python3. Nothing is written without the answer of the administrator.
+- Checks performed: ShellCheck 0.11.0; test_rlq_first_setup (1 new test, 5 cases, fake curl), test_rlq_applicable, test_docs, test_i18n, test_completions, test_saisie_terminal, test_requis. ifconfig.me not reached from the session. run-all.sh not run in full.
+- Action required: none.
+
 ### 1.37.20261230.194531 - --first-setup works on any Linux
 
 - Title: --first-setup works on any Linux.

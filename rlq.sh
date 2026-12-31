@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.37.20261230.194531"
+SCRIPT_VERSION="1.38.20261230.204755"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -674,16 +674,36 @@ first_setup_label() {
     t "${texts%%|*}" "${texts#*|}"
 }
 
-# first_setup_white_list: asks for the address of the administrator (the one of this ssh session is proposed) and adds it to the white list.
+# public_ip (1.38): the public address of this machine or of its router, asked to ifconfig.me (IPv4 first). Nothing when there is no answer.
+public_ip() {
+    local answer=""
+    if command -v curl >/dev/null 2>&1; then
+        answer="$(curl -4 -fsS --max-time 5 https://ifconfig.me/ip 2>/dev/null)" || answer="$(curl -fsS --max-time 5 https://ifconfig.me/ip 2>/dev/null)" || answer=""
+    else
+        answer="$(python3 -I -c 'import urllib.request as u; print(u.urlopen("https://ifconfig.me/ip", timeout=5).read(100).decode())' 2>/dev/null)" || answer=""
+    fi
+    answer="$(printf '%s' "$answer" | tr -d '[:space:]')"
+    if address_is_public "$answer"; then printf '%s\n' "$answer"; fi
+}
+address_is_public() { python3 -I -c 'import ipaddress,sys; sys.exit(not ipaddress.ip_address(sys.argv[1]).is_global)' "$1" 2>/dev/null; }
+
+# first_setup_white_list: asks for the address of the administrator and adds it to the white list. Proposed: the address of this ssh session; 1.38: without
+# ssh, or when it comes from the local network or a VPN, the public address too (public_ip). Several addresses are separated by spaces.
 first_setup_white_list() {
-    local file="${RLQ_PLATFORM_ROOT:-}/etc/default/nginx-tools-white-list.conf" found address name model
+    local file="${RLQ_PLATFORM_ROOT:-}/etc/default/nginx-tools-white-list.conf" found public address name model addresses=()
     found="${SSH_CONNECTION:-}"; found="${found%% *}"
     # sudo removes SSH_CONNECTION: the address is then the one of this terminal
     [ -n "$found" ] || found="$(who -m --ips 2>/dev/null | awk '{print $NF}' | tr -d '()')"
-    python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1])' "$found" 2>/dev/null || found=""
+    python3 -c 'import ipaddress,sys; sys.exit(ipaddress.ip_address(sys.argv[1]).is_loopback)' "$found" 2>/dev/null || found=""
+    if ! address_is_public "$found"; then
+        tl "  Recherche de votre adresse publique (ifconfig.me)..." "  Looking for your public address (ifconfig.me)..."
+        public="$(public_ip)"
+        if [ -n "$public" ]; then found="$public${found:+ $found}"
+        else tl "  Adresse publique introuvable (pas de réponse d'ifconfig.me)." "  Public address not found (no answer from ifconfig.me)."; fi
+    fi
     { tty_ligne; read -e -r -p "  $(t "Votre adresse IP" "Your IP address")${found:+ [$found]} : " address; } </dev/tty || address=""
-    address="${address:-$found}"
-    if ! python3 -c 'import ipaddress,sys; ipaddress.ip_network(sys.argv[1])' "$address" 2>/dev/null; then
+    read -r -a addresses <<< "${address:-$found}"
+    if ! python3 -c 'import ipaddress,sys; [ipaddress.ip_network(a) for a in sys.argv[1:]] or sys.exit(1)' "${addresses[@]}" 2>/dev/null; then
         tl "  Adresse absente ou invalide : rien n'est écrit. À faire à la main dans $file, une adresse par ligne." \
            "  Address missing or invalid: nothing written. To do by hand in $file, one address per line."
         return 0
@@ -695,9 +715,9 @@ first_setup_white_list() {
         model="$REPO_DIR/doc/$LANGUE/nginx-tools-white-list.conf.example"
         if [ -f "$model" ]; then cat "$model" > "$file" || return 1; fi
     fi
-    printf '%-18s  # %s\n' "$address" "${name:-admin}" >> "$file" || return 1
+    for address in "${addresses[@]}"; do printf '%-18s  # %s\n' "$address" "${name:-admin}" >> "$file" || return 1; done
     chmod 644 "$file"
-    echo "  $file : $address"
+    echo "  $file : ${addresses[*]}"
 }
 
 # first_setup_after PLATFORM...: what no program can do from here.

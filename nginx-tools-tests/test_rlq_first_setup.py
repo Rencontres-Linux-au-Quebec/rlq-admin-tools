@@ -59,12 +59,15 @@ class PremiereInstallation(unittest.TestCase):
         os.makedirs(outils)
         with open(os.path.join(outils, "systemctl"), "w", encoding="utf-8") as f:
             f.write(SYSTEMCTL)
-        os.chmod(os.path.join(outils, "systemctl"), 0o755)
+        with open(os.path.join(outils, "curl"), "w", encoding="utf-8") as f:       # ifconfig.me: never the real network
+            f.write('#!/bin/bash\necho "$*" >> "$LOG.curl"\n[ -n "$PUBLIQUE" ] || exit 6\necho "$PUBLIQUE"\n')
+        for nom in ("systemctl", "curl"):
+            os.chmod(os.path.join(outils, nom), 0o755)
         self.env = dict(os.environ, RLQ_ADMIN_DIR=self.repo, RLQ_PLATFORM_ROOT=self.racine, LOG=self.log, NO_COLOR="1", ECHEC="", HOME=self.d, TERM="dumb",
                         RLQ_PROFILE_FILE=os.path.join(self.d, "profil.sh"), RLQ_ZSHRC_FILE=os.path.join(self.d, "zsh-etc", "zshrc"), RLQ_BASH_COMPLETION_DIR=os.path.join(self.d, "bash"),
-                        RLQ_ZSH_COMPLETION_DIR=os.path.join(self.d, "zsh"), SSH_CONNECTION="198.51.100.7 50000 192.0.2.1 22",
+                        RLQ_ZSH_COMPLETION_DIR=os.path.join(self.d, "zsh"), SSH_CONNECTION="1.1.1.1 50000 192.0.2.1 22",
                         NGINX_TOOLS_UPDATES_DIR=self.maj, NGINX_TOOLS_ETC_DEFAULT=os.path.join(self.racine, "etc/default"),
-                        NGINX_TOOLS_NGINX_ROOT=self.racine, PATH=outils + ":" + os.environ["PATH"], ARRETES="", ECHOUES="")
+                        NGINX_TOOLS_NGINX_ROOT=self.racine, PATH=outils + ":" + os.environ["PATH"], ARRETES="", ECHOUES="", PUBLIQUE="8.8.4.4")
 
     def ecrire(self, nom, corps):
         with open(os.path.join(self.repo, nom), "w", encoding="utf-8") as f:
@@ -190,7 +193,7 @@ class PremiereInstallation(unittest.TestCase):
                                           "nginx-log-audit.sh --unban-expired --yes --no-prompt", "web-monitor.py --install-timer --interval-hours 1"])
         with open(os.path.join(self.racine, "etc/default/nginx-tools-white-list.conf"), encoding="utf-8") as f:
             lignes = [l for l in f.read().splitlines() if l.strip() and not l.lstrip().startswith("#")]
-        self.assertEqual([re.sub(r" +", " ", l).strip() for l in lignes], ["198.51.100.7 # Maison x"])
+        self.assertEqual([re.sub(r" +", " ", l).strip() for l in lignes], ["1.1.1.1 # Maison x"])
         self.assertNotIn("[TODO]", out.split("Bilan :")[1])
         self.assertIn("nginx-hardening.sh --update   (après chaque bbb-install.sh)", out)          # no block in apply-config.sh
         os.unlink(self.log)
@@ -198,6 +201,30 @@ class PremiereInstallation(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("Tout est en place", out)
         self.assertEqual(self.journal(), [])
+
+    @unittest.skipUnless(os.geteuid() == 0, "root required")
+    def test_adresse_publique_proposee(self):
+        fichier = os.path.join(self.racine, "etc/default/nginx-tools-white-list.conf")
+        cas = (("", "8.8.4.4", "", ["8.8.4.4"]),                                          # no ssh: a PC, a console
+               ("192.168.1.5 50000 192.168.1.2 22", "8.8.4.4", "", ["8.8.4.4", "192.168.1.5"]),   # ssh from the local network
+               ("1.1.1.1 50000 192.0.2.1 22", "8.8.4.4", "", ["1.1.1.1"]),                # ssh from the Internet: the public address is the server's
+               ("", "<html>error</html>", "", []),
+               ("", "", "9.9.9.9 10.0.0.0/24", ["9.9.9.9", "10.0.0.0/24"]))
+        for ssh, publique, reponse, attendu in cas:
+            with self.subTest(ssh=ssh, publique=publique):
+                for f in (fichier, self.log + ".curl"):
+                    if os.path.exists(f):
+                        os.unlink(f)
+                self.env.update(SSH_CONNECTION=ssh, PUBLIQUE=publique)
+                out = self.terminal([(QUESTION, "n")] * 3 + [(QUESTION, ""), ("Votre adresse IP", reponse)]
+                                    + ([("Nom de ce lieu", "PC")] if attendu else []) + [(QUESTION, "q")])[1]
+                lues = []
+                if os.path.exists(fichier):
+                    with open(fichier, encoding="utf-8") as f:
+                        lues = [l.split()[0] for l in f if l.strip() and not l.lstrip().startswith("#")]
+                self.assertEqual(lues, attendu, out)
+                self.assertEqual(os.path.exists(self.log + ".curl"), not ssh.startswith("1.1.1.1"))
+                self.assertEqual("Adresse publique introuvable" in out, "8.8" not in publique, out)
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_etape_passee_echec_et_arret(self):
