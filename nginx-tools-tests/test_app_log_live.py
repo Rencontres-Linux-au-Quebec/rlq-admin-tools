@@ -7566,3 +7566,32 @@ class AppLogLive302(unittest.TestCase):
             source = f.read()
         self.assertIn('"ALERTES : "', source)                         # the line read here
         self.assertIn("return 1 if alerts else 0", source)
+
+
+class AppLogLive1336(unittest.TestCase):
+    """1.336 --bbb-events: one short line per event of BigBlueButton, the other lines are left out."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("live1336", script_path("app-log-live.py"))
+        cls.m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.m)
+
+    def resume(self, database, text):
+        return self.m.bbb_event_summary(type("L", (), {"database": database, "text": text})())
+
+    def test_1336_evenements_de_personnes_et_de_reunions(self):
+        join = 'o.bigbluebutton.api.MeetingService --analytics-- data={"role":"MODERATOR","logCode":"user_joined_message","username":"Jean-Francois Messier"}'
+        self.assertIn("Jean-Francois Messier (MODERATOR)", self.resume(self.m.BBB_WEB, join))
+        start = 'o.bigbluebutton.api.MeetingService --analytics-- data={"logCode":"meeting_started","name":"Salle de Jean-Francois Messier"}'
+        self.assertIn("Salle de Jean-Francois Messier", self.resume(self.m.BBB_WEB, start))
+        doc = 'o.b.p.i.PresentationConversionCompletionService --analytics-- data={"filename":"default.pdf","logCode":"presentation_conversion_end"}'
+        self.assertIn("default.pdf", self.resume(self.m.BBB_WEB, doc))
+        raised = 'o.bigbluebutton.api.MeetingService --analytics-- data={"logCode":"user_raisehand_message","username":"Martial"}'
+        self.assertIn("user_raisehand_message", self.resume(self.m.BBB_WEB, raised))
+
+    def test_1336_autres_lignes_ignorees(self):
+        self.assertIsNone(self.resume(self.m.BBB_WEB, 'o.b.x --analytics-- data={"logCode":"update_activity_json"}'))
+        self.assertIsNone(self.resume(self.m.BBB_WEB, "Learning Dashboard updated for meeting x"))
+        self.assertIsNone(self.resume("nginx", 'o.b.x --analytics-- data={"logCode":"user_joined_message","username":"x"}'))
+        self.assertIsNone(self.resume(self.m.BBB_WEB, '--analytics-- data={"logCode":'))

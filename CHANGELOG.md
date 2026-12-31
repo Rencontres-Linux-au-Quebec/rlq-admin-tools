@@ -4443,6 +4443,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.336.20261231.152020 - BigBlueButton: --bbb-events shows the events of the people and of the meetings
+
+- Title: BigBlueButton: --bbb-events shows the events of the people and of the meetings.
+- Reason for the request: request of 2026-12-31: the BigBlueButton log is hard to read. The joins and leaves of the people, and their actions (raised hand, document), must be easy to see.
+- Changes: bbb_event_summary() (new): one short line per event read in the --analytics-- lines of bbb-web. emit(): with --bbb-events, only these lines are shown. New option --bbb-events (BigBlueButton only; no configuration key). lang/app-log-live.fr.po: 12 new messages. completions/bash and completions/zsh; help blocks of doc/fr and doc/en 07-app-log-live.md. test_app_log_live.py: AppLogLive1336 (2 tests).
+- Bugs fixed: none.
+- Safeguards and edge cases: the option changes the screen only: the daily log, the alert history and the counts of the status bar are unchanged. Other lines (nginx requests, network checks, learning dashboard) are hidden, not deleted. A logCode not known is shown as "action: CODE" (for example user_raisehand_message), so an unknown action is never lost. A meeting or a document without a name is shown with the logCode alone. The names of the people are shown as they are written in bbb-web.log (the secrets were already masked by 1.296).
+- Checks performed: the new tests pass. test_i18n, test_completions and test_changelog_plus_recent_en_premier pass. The French translation was checked with APP_LOG_LIVE_LANG=fr. Not run on a real server: an action that BigBlueButton does not write to bbb-web.log (for example a download made in the browser) cannot appear with this option.
+- Action required: none. On the BigBlueButton server, run: app-log-live.py --bbb-events
+
 ### 1.335.20261231.105136 - Alert history no longer translated twice
 
 - Title: Alert history no longer translated twice.

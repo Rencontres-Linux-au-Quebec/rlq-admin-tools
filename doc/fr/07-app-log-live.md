@@ -226,10 +226,10 @@ Les causes et les réglages sont dans `apps/_http_causes.py`.
 ```text
                        [--install-service] [--live] [--show-routine] [--show-day [DATE]]
                        [--uninstall-service] [--alert-history] [--accentuate-group NAME]
-                       [--changelog] [--ack CODE] [--ack-days N] [--ack-list] [--ack-note TEXT]
-                       [--apply] [--advise [DAYS]] [--unack CODE] [--cms CMS] [--connections PCT]
-                       [-c FILE] [--config-merge] [--chime [N]] [--days N] [--diagnose]
-                       [--diagnose-host NOM] [--disk-min GB] [--dns-max [N] |
+                       [--changelog] [--color WHEN] [--ack CODE] [--ack-days N] [--ack-list]
+                       [--ack-note TEXT] [--apply] [--advise [DAYS]] [--unack CODE] [--cms CMS]
+                       [--connections PCT] [-c FILE] [--config-merge] [--chime [N]] [--days N]
+                       [--diagnose] [--diagnose-host NOM] [--disk-min GB] [--dns-max [N] |
                        --dns-max-truncate [N]] [--domain-alias DOMAIN=TAG]
                        [--url-alias PATH=SHORT] [--exclude-ip IP,IP] [--export-ai [FILE]]
                        [--health MIN] [--hide-addons] [--hide-ip] [--highlight WORDS] [--idle MIN]
@@ -264,7 +264,7 @@ options :
                         arrêt
   --accounts-only       1.191: only the lines of the adresses depuis which an Odoo account logged
                         in (history and live); lines without an adresse stay; everything stays
-                        counted; g key to switch; ACCOUNTS_ONLY
+                        counted; g clé to switch; ACCOUNTS_ONLY
   --ack CODE            Marque un constat de l'analyse comme vérifié par un administrateur (CODE :
                         les 6 caractères affichés après son titre, ex. [a1b2c3]) ; il est alors
                         listé à part, hors du sommaire, pendant --ack-days, et revient si son
@@ -296,6 +296,9 @@ options :
                         vérifie la liste blanche et son score ; ouvrir odoo-mail-retry.py pour les
                         courriels en échec ; préchauffer Odoo avec odoo-warmup.py) ; terminal
                         requis
+  --bbb-events          BigBlueButton : affiche seulement les événements des personnes et des
+                        réunions (entrées, sorties, mains levées, documents, réunions démarrées et
+                        terminées), une ligne courte chacun ; les autres lignes sont cachées
   --buffer N            Dernières lignes affichées gardées en mémoire pour la touche f (affichées
                         de nouveau avec les options courantes) et la touche P (imprimées dans un
                         fichier) : 0 = aucune (défaut : 200)
@@ -306,6 +309,9 @@ options :
   --cms CMS             CMS du site : odoo (/wp-admin, xmlrpc.php, *.php… sont suspects),
                         wordpress (pages normales) ou auto (défaut : un wp-config.php sous
                         /var/www, /srv, /opt…)
+  --color WHEN          Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans
+                        un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR
+                        dans le fichier de configuration ou dans app-default.conf)
   -c, --config FILE     Fichier de configuration à lire SEUL (sinon : /etc/default/app-log-
                         live.conf, puis le fichier personnel .app-log-live.conf ; options en
                         MAJUSCULES : APP, CONNECTIONS, DAYS, DNS_MAX, ERRORS_ONLY, HEALTH,
@@ -384,7 +390,7 @@ options :
                         ERROR, traces), les courriels envoyés et les fichiers générés (rapports
                         PDF…) ; touche q à la volée
   --hide-bots           1.191: hide the lines of the robots (robots.txt or sitemap requested,
-                        robot nom or User-Agent); they stay counted; p key to switch; HIDE_BOTS
+                        robot nom or User-Agent); they stay counted; p clé to switch; HIDE_BOTS
   --hide-ip             N'affiche pas l'adresse IP entre crochets après le nom (par défaut)
   --hide-user-agent     Ne montre pas le texte du User-Agent des lignes nginx (la colonne du
                         système d'exploitation reste)
@@ -520,10 +526,11 @@ options :
                         avec --utc
   --sitemap URL         sitemap.xml d'Odoo (adresse http ou https ; par défaut : SITEMAP de la
                         configuration, sinon le site de ce serveur trouvé dans nginx) : les pages
-                        404 qui y figurent sont des pages importantes qui n'existent plus (comptées dans
-                        la santé) ; les autres pages 404 n'ont jamais existé (attaques : non
-                        comptées) ; les chemins refusés volontairement par --disable-uri sont
-                        étiquetés [désactivé] (non comptés). Étiquette avant la colonne OS
+                        404 qui y figurent sont des pages importantes qui n'existent plus
+                        (comptées dans la santé) ; les autres pages 404 n'ont jamais existé
+                        (attaques : non comptées) ; les chemins refusés volontairement par
+                        --disable-uri sont étiquetés [désactivé] (non comptés). Étiquette avant la
+                        colonne OS
   --sitemap-historic SOURCE
                         Sitemap of the pages that existed (http or https adresse, local XML file,
                         or text file with one URL or path per line; also SITEMAP_HISTORIC): a 404
@@ -583,7 +590,7 @@ options :
   --version             affiche la version et quitte
   --visitor-report MIN  1.191: every MIN minutes, the visitors depuis the dernier report:
                         différent adresses (Odoo accounts, team, robots, anonymous), pages and
-                        requêtes per person; % key: at once; 0 = never (default 60);
+                        requêtes per person; % clé: at once; 0 = never (default 60);
                         VISITOR_REPORT
   --warmup-lines        1.199 : affiche chaque requête d'odoo-warmup.py une par une (par défaut :
                         une ligne de résumé par préchauffage ; ses erreurs sont toujours

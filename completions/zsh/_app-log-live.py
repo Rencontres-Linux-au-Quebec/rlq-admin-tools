@@ -12,6 +12,7 @@ _arguments -s \
   '--anonymize[By default on a terminal - IP addresses, e-mails, identifiers and tokens shown on screen replaced by stable pseudonyms (IP-4f2a9c, usager-9c1e03@anonyme.invalid; names of people - membre-4f2a9c, team ]' \
   '--app[Application behind nginx (profile apps/NAME.conf - odoo, bbb...) - detected automatically by default]:NAME:' \
   '--apply[With --advise - after the analysis, offer the corrections one by one, one question each (ban the addresses with nginx-log-audit.sh --ban, which checks the white list and its score; open odoo-mail-retr]' \
+  '--bbb-events[BigBlueButton - show only the events of the people and of the meetings (joins, leaves, raised hands, documents, meetings started and ended), one short line each; the other lines are hidden]' \
   '--buffer[Last displayed lines kept in memory for the f key (displayed again with the current options) and the P key (printed to a file) - 0 = none (default - 200)]:N:' \
   '--changelog[Show the change log]' \
   '--chime[Beep (in byobu/tmux too - see the tips shown) when a displayed line is an error - 0 = any error (4xx, 5xx, Odoo ERROR), 1 = 4xx, 2 = 5xx and 4xx (0 without value)]:N:' \

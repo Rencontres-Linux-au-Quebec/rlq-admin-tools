@@ -335,10 +335,10 @@ The causes and the settings are in `apps/_http_causes.py`.
 ```text
                        [--install-service] [--live] [--show-routine] [--show-day [DATE]]
                        [--uninstall-service] [--alert-history] [--accentuate-group NAME]
-                       [--changelog] [--ack CODE] [--ack-days N] [--ack-list] [--ack-note TEXT]
-                       [--apply] [--advise [DAYS]] [--unack CODE] [--cms CMS] [--connections PCT]
-                       [-c FILE] [--config-merge] [--chime [N]] [--days N] [--diagnose]
-                       [--diagnose-host NOM] [--disk-min GB] [--dns-max [N] |
+                       [--changelog] [--color WHEN] [--ack CODE] [--ack-days N] [--ack-list]
+                       [--ack-note TEXT] [--apply] [--advise [DAYS]] [--unack CODE] [--cms CMS]
+                       [--connections PCT] [-c FILE] [--config-merge] [--chime [N]] [--days N]
+                       [--diagnose] [--diagnose-host NOM] [--disk-min GB] [--dns-max [N] |
                        --dns-max-truncate [N]] [--domain-alias DOMAIN=TAG]
                        [--url-alias PATH=SHORT] [--exclude-ip IP,IP] [--export-ai [FILE]]
                        [--health MIN] [--hide-addons] [--hide-ip] [--highlight WORDS] [--idle MIN]
@@ -402,6 +402,9 @@ options:
                         question each (ban the addresses with nginx-log-audit.sh --ban, which
                         checks the white list and its score; open odoo-mail-retry.py for the
                         failed e-mails; warm Odoo up with odoo-warmup.py); terminal required
+  --bbb-events          BigBlueButton: show only the events of the people and of the meetings
+                        (joins, leaves, raised hands, documents, meetings started and ended), one
+                        short line each; the other lines are hidden
   --buffer N            Last displayed lines kept in memory for the f key (displayed again with
                         the current options) and the P key (printed to a file): 0 = none (default:
                         200)
@@ -412,6 +415,9 @@ options:
   --cms CMS             Site CMS: odoo (/wp-admin, xmlrpc.php, *.php… are suspect), wordpress
                         (normal pages) or auto (default: a wp-config.php under /var/www, /srv,
                         /opt…)
+  --color WHEN          Colors: auto = on a terminal only (default); always = in a pipe or a file
+                        as well (--color always | less -R); never = none (COLOR in the
+                        configuration file or in app-default.conf)
   -c, --config FILE     Configuration file to read ALONE (otherwise: /etc/default/app-log-
                         live.conf, then the personal file .app-log-live.conf; options in
                         UPPERCASE: APP, CONNECTIONS, DAYS, DNS_MAX, ERRORS_ONLY, HEALTH, HIDE_IP,
@@ -603,9 +609,9 @@ options:
                         HH:MM[:SS] (today), today, yesterday, @EPOCH, now, or relative (-2h, '-30
                         min', '0.5 day', '3 days ago'). Local time, or UTC with --utc
   --sitemap URL         Odoo sitemap.xml (http or https address; default: SITEMAP of the
-                        configuration, otherwise the site of this server found in nginx): the 404 pages
-                        listed in it are important pages that no longer exist (counted in the
-                        health); the other 404 pages never existed (attacks: not counted); the
+                        configuration, otherwise the site of this server found in nginx): the 404
+                        pages listed in it are important pages that no longer exist (counted in
+                        the health); the other 404 pages never existed (attacks: not counted); the
                         paths refused on purpose by --disable-uri are tagged [disabled] (not
                         counted). Tag before the OS column
   --sitemap-historic SOURCE
