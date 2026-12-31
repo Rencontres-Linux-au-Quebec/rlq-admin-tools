@@ -8356,6 +8356,46 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.7.20261230.193536 - --combine and its effects with GraphicsMagick
+
+- Title: --combine and its effects with GraphicsMagick.
+- Reason for the request: request of 2026-12-30: --combine and the 3D effect did not work with GraphicsMagick; support both programs.
+- Changes: combine_tile and the end of combine_images become combine_load (any program), combine_im and combine_gm; new functions step, bevel, shadow_color. The programs are tried in the order of --engine. combine_gm paints a canvas with the background and four blurred rectangles (the shadows), then puts each image on it (gm convert, gm composite). doc/fr and doc/en, test_convert_img.py.
+- Bugs fixed: symptom: --combine refused without ImageMagick. Diagnosis: the assembly used groups, +clone, -shadow and -layers, that gm convert does not have. Fix: combine_gm().
+- Safeguards and edge cases: the result has the same size and the images are at the same places with both programs; the color of the shadow follows the background; the color profile of the first picture is given back; if the first program fails, the second one starts the assembly again.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (34 tests, 1 new) and 18 other modules pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The assembly with ImageMagick gives exactly the same pixels as version 1.6. GraphicsMagick could not be installed in the session: its commands were run by a stand-in that uses ImageMagick and refuses the options that GraphicsMagick does not document; the result was looked at on the screen. Not tried: the real GraphicsMagick (test RealPrograms, skipped here). The complete run-all.sh was not run.
+- Action required: none.
+
+### 1.6.20261230.190351 - ImageMagick and GraphicsMagick
+
+- Title: ImageMagick and GraphicsMagick.
+- Reason for the request: request of 2026-12-30: ImageMagick failed on HDR pictures of 200 megapixels, GraphicsMagick did not; support both.
+- Changes: new option --engine and key ENGINE: imagemagick, graphicsmagick, or both in the order to try; auto (default) is ImageMagick, then GraphicsMagick when it fails. New functions choose_engines, engine_command, run_engines, engine_failure, exif_upright, picture_size (instead of image_size). check_software: package graphicsmagick (optional). --combine: the images are read by either program, then put together by ImageMagick. OMP_NUM_THREADS=1 with several jobs. doc/fr and doc/en, templates, completions, tests.
+- Bugs fixed: symptom: "unreadable or damaged picture" for a good picture of 200 megapixels. Diagnosis: the default policy.xml of Debian and Ubuntu (memory 256 MiB, map 512 MiB, disk 1 GiB, width 16 KP): "width or height exceeds limit", then "cache resources exhausted"; seen with a picture of 16320 x 12240 under these limits. Fix: GraphicsMagick is tried, and the message and the summary tell the real reason.
+- Safeguards and edge cases: a program asked alone is the only one used. The options that GraphicsMagick does not have (-auto-level, -brightness-contrast, -splice, -transpose, -transverse) keep ImageMagick. The EXIF orientation is reset after GraphicsMagick, which can leave the old value. A program killed for lack of memory gives the advice --jobs 1.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (33 tests, 6 new) and 18 other modules pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The new test RealPrograms runs the two real programs: it passes with ImageMagick 6.9.12 and was SKIPPED for GraphicsMagick, which could not be installed in the session: GraphicsMagick was only simulated. Not tried: a real iPhone picture, ImageMagick 7. The complete run-all.sh was not run.
+- Action required: sudo apt-get install graphicsmagick (or accept the question at startup).
+
+### 1.5.20261230.183855 - Exact size, options of ImageMagick, four images in one with a 3D effect
+
+- Title: Exact size, options of ImageMagick, four images in one with a 3D effect.
+- Reason for the request: request of 2026-12-30: --max-mb 100 makes another file with ".100mb" before the extension; --resize 1200x and x627 keep the proportions, 1200x627 gives exactly this size; support the options and conventions of ImageMagick and GraphicsMagick; put four images in one (top left, top right, bottom left, bottom right), with a 3D effect around each image.
+- Changes: --resize WIDTHxHEIGHT is exact (was a frame), and accepts the flags of ImageMagick (^, !, <, >); --max-mb adds ".100mb" to the name (was ".max-100mb"), also when the format changes. New options --combine, --effect and --suffix. Options of ImageMagick with one dash (IM_WITH_VALUE, IM_ALONE), given to it in their order; -quality sets QUALITY. New functions resize_geometry, image_size, combine_tile, combine_images, already_made, is_target, run. SOURCE TARGET also when TARGET exists and has the name of the source with something more. Menu: images 1200 wide. doc/fr and doc/en, templates, completions, tests.
+- Bugs fixed: symptom: the second run of "photo.png photo.2160p.webp" took the image already made for a source. Diagnosis: a target that existed was not seen as a target. Fix: is_target().
+- Safeguards and edge cases: -resize 1200x627 (one dash) keeps the proportions, as in ImageMagick. The options that read or write other files (-write, -draw, values "@file") are refused. An option without a size gives photo.edited.jpg, never the original. --combine: each image whole and in its proportions; with --resize WIDTHxHEIGHT, the tiles are computed for this size, so nothing is distorted; the EXIF data of the first picture (date, GPS) are not copied; an original is never replaced; the temporary folder is removed in every case.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (27 tests, 5 new) and 18 other modules (conventions, translations, configuration, completions, documentation, colors, menu, report) pass. Tried with ImageMagick 6.9.12 on JPEG, PNG and WebP images: sizes, the gm command of the request, the four effects, looked at on the screen. Not tried: a real iPhone picture, ImageMagick 7. The complete run-all.sh was not run.
+- Action required: none.
+
+### 1.4.20261230.181224 - WebP, size, largest weight and date in the name
+
+- Title: WebP, size, largest weight and date in the name.
+- Reason for the request: request of 2026-12-30: convert .png to .webp; give the files that do not start with a date a name with the date, in lower case (IMG_2111.JPG to 20260602_192728.img_2111.jpg); options --resize (1200x627, 1200x, 50%, with the size before the extension) and --max-mb.
+- Changes: sources .heic, .jpg, .jpeg, .png and .webp; new options --from, --resize, --max-mb, --date-name, --rename and the common option --color (apps/_color.sh); --format webp and auto; two names on the command line: IMAGE NEW_IMAGE; new keys COLOR, DATE_NAME, FROM, MAX_MB. Default of FORMAT: auto (was jpg): .heic still gives jpg, the others keep their format. New functions image_kind, exif_dates, read_date, choose_target, rename_one, types_read. Menu: PNG to WebP, names with the date. doc/fr and doc/en (41-convert-img.md, convert-img.conf.example), completions, test_convert_img.py; test_conventions.py: convert-img.sh removed from WITHOUT_COLOR.
+- Bugs fixed: none in a published version.
+- Safeguards and edge cases: in a folder, only .heic is read unless --from, --resize, --max-mb, --date-name or --rename is given. 1200x627 is a frame: no distortion, no crop, the real size is shown. An image already resized (from its name) is not taken again in a folder. --max-mb lowers the quality down to 60, then the size; 1 MB = 1,000,000 bytes. --rename never replaces a file, even with --force, and refuses --format, --resize, --max-mb and --output-dir. Without an EXIF date, the date of the file is used and shown. A transparent image gets a white background in JPEG. The new image never replaces its original.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (22 tests, 9 new), test_conventions, test_i18n, test_completions, test_docs, test_requis, test_color, test_menu, test_config_order, test_config_defaut, test_config_commune, test_cles_modeles, test_valeurs, test_old_config, test_rlq_applicable, test_saisie_terminal, test_ctrl_c, test_theme and test_rapport pass. Tried with ImageMagick 6.9.12 on JPEG, PNG, WebP and HEIF (AV1) images: size, date, orientation, color profile. Not tried: a real iPhone picture, ImageMagick 7, an image over 100 MB. The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.3.20261230.174250 - Program renamed: heic2img.sh becomes convert-img.sh
 
 - Title: Program renamed: heic2img.sh becomes convert-img.sh.

@@ -1,68 +1,152 @@
-# convert-img.sh - conversion d'images (.heic en JPEG ou en PNG)
+# convert-img.sh - conversion, taille et nom des images
 
-Convertit toutes les photos `.heic` (iPhone, iPad) d'un dossier et de ses sous-dossiers. **Les originaux ne sont jamais modifiés ni supprimés.**
+Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png` et `.webp` en JPEG, en PNG ou en WebP, une par une ou par dossier (sous-dossiers compris). Peut aussi les redimensionner et les renommer selon leur date. **Les originaux ne sont jamais modifiés** ; `--rename` change seulement leur nom.
 
 - **Conservé** : date de prise de vue, appareil, position GPS, profil de couleur, orientation, date du fichier.
-- **Perdu** : ce que le JPEG et le PNG ne savent pas garder, comme l'effet HDR et la carte de profondeur d'Apple.
+- **Perdu** : l'effet HDR et la carte de profondeur d'Apple ; la transparence dans un JPEG (fond blanc).
 - **Relance sans risque** : une image déjà présente est ignorée, sauf avec `--force`.
 
 > **Droits** : aucun droit particulier. En root, les images gardent le propriétaire de la photo.
 
 ## Sommaire
 
-- [Pour commencer](#pour-commencer)
-- [Qualité](#qualité)
+- [Convertir](#convertir)
+- [Redimensionner](#redimensionner)
+- [Options d'ImageMagick](#options-dimagemagick)
+- [ImageMagick ou GraphicsMagick](#imagemagick-ou-graphicsmagick)
+- [Quatre images en une](#quatre-images-en-une)
+- [Date dans le nom](#date-dans-le-nom)
 - [Logiciels nécessaires](#logiciels-nécessaires)
 - [Configuration](#configuration)
 - [Toutes les options](#toutes-les-options)
 
-## Pour commencer
+## Convertir
 
 ```bash
-convert-img.sh --dry-run ~/Photos                    # montre les photos à convertir, n'écrit rien
-convert-img.sh ~/Photos                              # JPEG, qualité 95, à côté des originaux
-convert-img.sh --format png ~/Photos                 # PNG
+convert-img.sh ~/Photos                              # tous les .heic en JPEG, qualité 95
+convert-img.sh --from png --format webp ~/Images     # tous les .png en WebP
+convert-img.sh logo.png logo.webp                    # une image, avec le nom voulu
 convert-img.sh --output-dir ~/Converties ~/Photos    # dans un autre dossier, avec les mêmes sous-dossiers
 ```
 
-## Qualité
+Dans un dossier, seuls les `.heic` sont lus par défaut ; `--from` choisit d'autres types (`--from png,jpg`, `--from all`). Une image nommée directement est toujours lue.
 
-- **JPEG** : qualité 95 par défaut (`--quality`, clé `QUALITY`), couleurs sans réduction (4:4:4).
-- **PNG** : aucune perte après le décodage, mais des fichiers beaucoup plus gros.
+## Redimensionner
+
+```bash
+convert-img.sh --resize 1200x627 banniere.png        # banniere.1200x627.png : exactement cette taille
+convert-img.sh --resize 1200x banniere.png           # banniere.1200x.png : largeur 1200, hauteur proportionnelle
+convert-img.sh --resize 50% ~/Images                 # photo.50%.jpg pour chaque image
+convert-img.sh --max-mb 100 affiche.png              # affiche.100mb.png, si l'image dépasse 100 Mo
+```
+
+- `1200x` (largeur) et `x627` (hauteur) gardent les proportions. `1200x627` donne **exactement** cette taille : l'image est déformée si ses proportions sont différentes.
+- `--suffix 2160p` remplace la taille dans le nom : `photo.2160p.jpg`.
+- `--max-mb` : crée une autre image, réduit d'abord la qualité (JPEG et WebP, jusqu'à 60), puis la taille. 1 Mo = 1 000 000 octets.
+- Dans un dossier, une image déjà redimensionnée (d'après son nom) n'est pas reprise.
+
+## Options d'ImageMagick
+
+Les options habituelles d'ImageMagick et de GraphicsMagick s'écrivent avec **un seul tiret** et gardent leur sens. Une commande `gm convert` se reprend telle quelle :
+
+```bash
+convert-img.sh photo.jpg -resize 3840x2160^ -gravity center -extent 3840x2160 -quality 91 photo.2160p.webp
+convert-img.sh --format webp --suffix 2160p -resize 3840x2160^ -gravity center -extent 3840x2160 ~/Images    # tout un dossier, en parallèle
+```
+
+- `-resize 1200x627` garde les proportions (sens d'ImageMagick) ; `--resize 1200x627` donne exactement cette taille.
+- `-resize 1200x627^ -gravity center -extent 1200x627` donne aussi exactement cette taille, **sans déformer** : ce qui dépasse est coupé.
+- La liste des options acceptées est à la fin de l'aide. Celles qui lisent ou écrivent d'autres fichiers (`-write`, `-draw`...) sont refusées.
+
+## ImageMagick ou GraphicsMagick
+
+```bash
+convert-img.sh --engine graphicsmagick,imagemagick ~/Photos    # GraphicsMagick d'abord, ImageMagick s'il échoue
+convert-img.sh --engine graphicsmagick --jobs 1 ~/Photos       # GraphicsMagick seulement, une image à la fois
+```
+
+- `auto` (défaut) : ImageMagick, puis GraphicsMagick si le premier échoue. Le programme qui a servi est indiqué quand ce n'est pas le premier.
+- **Très grandes images (200 Mpixels)** : sur Debian et Ubuntu, `/etc/ImageMagick-6/policy.xml` limite la mémoire, le disque et la largeur (16 000 pixels), et ImageMagick refuse l'image. GraphicsMagick ne lit pas ce fichier.
+- Une image de 200 Mpixels demande plus d'un Go de mémoire, et `--jobs` multiplie ce besoin. En cas d'échec : `--jobs 1`.
+- `--combine` et ses effets fonctionnent avec les deux ; l'ombre peut varier légèrement d'un programme à l'autre. Pour de très grandes photos, donner la taille finale : `--resize 3840x2160`.
+- Seul ImageMagick a `-auto-level`, `-brightness-contrast`, `-splice`, `-transpose` et `-transverse`.
+
+## Quatre images en une
+
+```bash
+convert-img.sh --combine affiche.jpg --effect 3d --resize 1200x627 haut-gauche.png haut-droite.png bas-gauche.png bas-droite.png
+```
+
+- `--effect` : `3d` (cadre en relief et ombre), `frame` (cadre), `shadow` (ombre) ou `none` (défaut).
+- Chaque image est montrée en entier, dans ses proportions, au milieu de sa case. Le fond est blanc ; `-background '#203040'` le change.
+- Avec `--resize 1200x627`, l'image finale a exactement cette taille et rien n'est déformé. Sans `--resize`, chaque case a la taille de la première image.
+- La date et la position GPS des photos ne sont pas copiées dans l'image finale.
+
+## Date dans le nom
+
+```bash
+convert-img.sh --rename --dry-run ~/Photos           # montre les nouveaux noms, ne change rien
+convert-img.sh --rename ~/Photos                     # IMG_2111.JPG devient 20260602_192728.img_2111.jpg
+convert-img.sh --date-name ~/Photos                  # garde IMG_2111.JPG et crée 20260602_192728.img_2111.jpg
+```
+
+- La date est celle de la prise de vue (EXIF). Sans date EXIF, c'est celle du fichier, et le programme le dit.
+- Un nom qui commence déjà par une date n'est pas changé.
+- `--rename` ne remplace jamais un fichier, même avec `--force`.
 
 ## Logiciels nécessaires
 
-ImageMagick (`imagemagick`) et le décodeur HEVC de libheif (`libheif-plugin-libde265` sur Ubuntu 24.04 et Debian 13, inclus dans libheif sur les versions plus anciennes). Le programme les vérifie au démarrage : en root dans un terminal, il propose de les installer ; sinon, il affiche la commande.
+ImageMagick (`imagemagick`), GraphicsMagick (`graphicsmagick`, facultatif, pour les très grandes images) et le décodeur HEVC de libheif (`libheif-plugin-libde265` sur Ubuntu 24.04 et Debian 13, inclus dans libheif sur les versions plus anciennes). Le programme les vérifie au démarrage : en root dans un terminal, il propose de les installer ; sinon, il affiche la commande.
 
 ## Configuration
 
-`/etc/default/convert-img.conf` (créé au premier lancement en root), puis `~/.convert-img.conf` : le dernier l'emporte, et la ligne de commande est prioritaire. Clés principales : `FORMAT`, `QUALITY`, `OUTPUT_FOLDER`.
+`/etc/default/convert-img.conf` (créé au premier lancement en root), puis `~/.convert-img.conf` : le dernier l'emporte, et la ligne de commande est prioritaire. Clés principales : `ENGINE`, `FORMAT`, `FROM`, `QUALITY`, `OUTPUT_FOLDER`.
 
 ## Toutes les options
 
 <!-- AIDE:DEBUT -->
 ```text
 Usage : convert-img.sh [OPTION]... [CHEMIN]...
-Convertit en JPEG ou en PNG les photos .heic d'un dossier et de ses sous-dossiers. Les originaux ne sont jamais modifiés.
-CHEMIN : dossier ou fichier .heic (défaut : le dossier courant).
+        convert-img.sh --combine NOUVELLE_IMAGE [OPTION]... HAUT_GAUCHE HAUT_DROITE BAS_GAUCHE BAS_DROITE
+Convertit des images .heic, .jpg, .png et .webp en JPEG, en PNG ou en WebP, les redimensionne ou les renomme selon leur date.
+Les originaux ne sont jamais modifiés (--rename change seulement leur nom).
+CHEMIN : dossier (avec ses sous-dossiers) ou image ; défaut : le dossier courant. Aussi : IMAGE NOUVELLE_IMAGE.
 
 Options (par ordre alphabétique) :
   --changelog              affiche le journal des modifications de ce programme
+  --color WHEN             couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
+  --combine NEW_IMAGE      réunit QUATRE images en une seule : haut-gauche, haut-droite, bas-gauche, bas-droite (voir --effect et --resize)
   -c, --config FILE        ce fichier de configuration SEUL (défaut : /etc/default/convert-img.conf, puis ~/.convert-img.conf)
   --config-merge           réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs, puis quitte
+  --date-name              nouvelles images nommées d'après la date de la photo, en minuscules : IMG_2111.JPG -> 20260602_192728.img_2111.jpg (clé DATE_NAME)
   --dry-run                montre ce qui serait converti, n'écrit rien
+  --effect EFFECT          avec --combine, autour de chaque image : 3d (cadre en relief et ombre), frame (cadre), shadow (ombre) ou none (défaut)
+  --engine ORDER           programme de conversion : imagemagick, graphicsmagick, ou les deux dans l'ordre d'essai (graphicsmagick,imagemagick) ; auto = imagemagick, puis graphicsmagick s'il échoue (actuel : auto ; clé ENGINE)
   --force                  remplace les images déjà présentes (clé FORCE)
-  --format FORMAT          jpg ou png (actuel : jpg ; clé FORMAT)
+  --format FORMAT          jpg, png, webp ou auto = .heic en jpg, les autres gardent leur format (actuel : auto ; clé FORMAT)
+  --from TYPES             types lus dans un dossier : heic, jpg, png, webp, séparés par des virgules, ou all ; auto = heic, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : auto ; clé FROM)
   -h, --help               affiche cette aide et quitte
   --jobs N                 photos converties en même temps, 0 = une par processeur (actuel : 0 ; clé JOBS)
   --lang LANG              langue des messages : fr ou en (clé LANGUAGE)
+  --max-mb N               poids maximal de chaque image en Mo, ex. 100 ou 0.5 : une autre image est créée, photo.100mb.jpg, de qualité puis de taille réduites ; 0 = sans limite (actuel : 0 ; clé MAX_MB)
   --menu                   menu interactif des opérations courantes (terminal requis)
   --output-dir FOLDER      écrit les images dans ce dossier, avec les mêmes sous-dossiers (clé OUTPUT_FOLDER ; défaut : à côté des originaux)
-  --quality N              qualité du JPEG, de 1 à 100 (actuelle : 95 ; clé QUALITY)
+  --quality N              qualité du JPEG et du WebP, de 1 à 100 (actuelle : 95 ; clé QUALITY)
+  --rename                 renomme les ORIGINAUX qui ne commencent pas par une date, sans les convertir : IMG_2111.JPG devient 20260602_192728.img_2111.jpg
   --report-err             rapport d'erreurs à copier-coller à la fin
+  --resize SIZE            1200x (largeur) ou x627 (hauteur) gardent les proportions ; 1200x627 donne exactement cette taille, proportions changées ; 50% ; ajouté au nom : photo.1200x.png
+  --suffix TEXT            texte mis avant l'extension, à la place de la taille : --suffix 2160p donne photo.2160p.webp
   --theme N                thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (clé THEME)
   -v, --verbose            affiche chaque commande de conversion lancée (clé VERBOSE)
   --version                affiche la version et quitte
+
+Options d'ImageMagick et de GraphicsMagick, avec UN tiret et leur sens d'origine, dans l'ordre donné :
+  -background -blur -border -bordercolor -brightness-contrast -colors -colorspace -crop -density -depth -extent
+  -filter -frame -fuzz -gamma -gravity -interlace -level -mattecolor -modulate -quality -raise -resize -rotate
+  -sharpen -shave -splice -thumbnail -transparent -type -unsharp -auto-level -auto-orient -despeckle -enhance
+  -equalize -flip -flop -monochrome -negate -normalize -strip -transpose -transverse -trim
+  Exemple : convert-img.sh photo.jpg -resize 3840x2160^ -gravity center -extent 3840x2160 -quality 91 photo.2160p.webp
+  -resize 1200x627 garde les proportions (sens d'ImageMagick) ; --resize 1200x627 donne exactement cette taille.
 
 Configuration : /etc/default/convert-img.conf (créé au premier lancement en root), puis ~/.convert-img.conf ; la ligne de commande est prioritaire.
 Codes de sortie : 0 tout est converti ou déjà présent ; 1 au moins une erreur ; 2 erreur d'usage ou logiciel manquant.
