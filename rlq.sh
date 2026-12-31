@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.39.20261230.220434"
+SCRIPT_VERSION="1.40.20261230.225859"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -567,7 +567,7 @@ first_setup_state() {
         white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null && FS_STATE=ok ;;
         system)
             if ! hardening_supported; then
-                FS_STATE=na; FS_REASON="$(t "system-hardening.sh ne modifie que Debian 12 et plus, Ubuntu 20.04 et plus et Proxmox VE 9 ; vérification seulement : sudo $REPO_DIR/system-hardening.sh --check" "system-hardening.sh only changes Debian 12 and later, Ubuntu 20.04 and later and Proxmox VE 9; check only: sudo $REPO_DIR/system-hardening.sh --check")"
+                FS_STATE=na; FS_REASON="$(t "system-hardening.sh ne modifie que Debian 12 et plus, Ubuntu 20.04 et plus, Proxmox VE 9, Fedora 42 et plus, RHEL et dérivés 9 et plus ; vérification seulement : sudo $REPO_DIR/system-hardening.sh --check" "system-hardening.sh only changes Debian 12 and later, Ubuntu 20.04 and later, Proxmox VE 9, Fedora 42 and later, RHEL and derivatives 9 and later; check only: sudo $REPO_DIR/system-hardening.sh --check")"
                 return 0
             fi
             first_setup_updates system-hardening
@@ -622,6 +622,8 @@ hardening_supported() {
     case "$id" in
         debian) [ "$major" -ge 12 ] ;;
         ubuntu) [ "$major" -ge 20 ] ;;
+        fedora) [ "$major" -ge 42 ] ;;
+        rhel|rocky|almalinux|centos|ol) [ "$major" -ge 9 ] ;;
         *) return 1 ;;
     esac
 }

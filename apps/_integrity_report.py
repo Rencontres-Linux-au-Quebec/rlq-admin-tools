@@ -9,7 +9,7 @@
 # ========================================================================================================================
 # _integrity_report.py - what is new in the daily report of AIDE, and which changes a package update explains (used by system-hardening.sh).
 #
-"""Reads the last report of AIDE, the one before it and the logs of dpkg, and changes nothing.
+"""Reads the last report of AIDE, the one before it and the logs of dpkg, and changes nothing. Fedora and RHEL: the RPM database instead of dpkg (--rpm).
 
 AIDE compares with a baseline: a report repeats every day all that changed since then (53,000 lines on yuno, 2026-12-23). This module keeps what
 is new since the previous check and sorts the system files:
@@ -24,16 +24,18 @@ import gzip
 import hashlib
 import os
 import re
+import subprocess
 import sys
+import time
 
-__version__ = "1.0.20261223.142505"
+__version__ = "1.1.20261230.225859"
 
 SYSTEM = re.compile(r"^/(etc|usr|bin|sbin|boot|lib|lib64|root)(/|$)")
 ENTRY = re.compile(r"^([fdlpsbcDF?!])([^:/]*): (/.*)$")
 BLOCK = re.compile(r"^[A-Z][A-Za-z ]*: (/.*)$")
 SECTIONS = {"Added entries:": "added", "Removed entries:": "removed", "Changed entries:": "changed"}
 # Written by the scripts of the packages: no sum to compare with
-REGENERATED = re.compile(r"^/boot/(initrd\.img-|grub/)|^(/usr)?/lib/modules/[^/]+/modules\.|/__pycache__(/|$)|\.pyc$|^/etc/ld\.so\.cache$"
+REGENERATED = re.compile(r"^/boot/(initrd\.img-|initramfs-|grub/|grub2/|loader/)|^/etc/pki/ca-trust/extracted/|^/etc/selinux/[^/]+/(contexts|policy)/|^(/usr)?/lib/modules/[^/]+/modules\.|/__pycache__(/|$)|\.pyc$|^/etc/ld\.so\.cache$"
                          r"|^/usr/share/(mime/|info/dir|applications/mimeinfo\.cache|icons/.*/icon-theme\.cache|glib-2\.0/schemas/gschemas\.compiled)"
                          r"|^/usr/lib/locale/locale-archive$|/(gconv-modules|loaders|giomodule)\.cache$")
 UPDATES = ("install", "upgrade", "remove", "purge")
@@ -52,6 +54,8 @@ class Check:
         found = re.search(r"^Start timestamp: (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)", text, re.MULTILINE)
         self.start = found.group(1) if found else ""
         self.finished = bool(re.search(r"^End timestamp: ", text, re.MULTILINE))
+        # until AIDE 0.16 (RHEL 9, Ubuntu 20.04) the letter C is the checksum; since 0.17 it is H, and C is the capabilities
+        old = bool(re.search(r"^Start timestamp: .*\(AIDE 0\.1[0-6]\b", text, re.MULTILINE))
         self.entries, self.details = {}, {}
         kind, path, lines, detailed = None, None, [], False
         for line in text.splitlines():
@@ -71,7 +75,8 @@ class Check:
             elif kind:
                 found = ENTRY.match(line)
                 if found:
-                    self.entries[found.group(3)] = (kind, found.group(1) + found.group(2).rstrip())
+                    flags = found.group(2).rstrip()
+                    self.entries[found.group(3)] = (kind, found.group(1) + (flags.replace("C", "H") if old else flags))
 
 
 def matters(kind, flags):
@@ -95,6 +100,39 @@ def updated_packages(pattern, since, until):
             if len(field) > 3 and field[2] in UPDATES and since < line[:19] <= until:
                 names.add(field[3])
     return names
+
+
+def rpm(*args):
+    """Output of rpm (text); empty when it is missing."""
+    try:
+        return subprocess.run(["rpm", *args], capture_output=True, text=True, errors="replace", timeout=600, env=dict(os.environ, LC_ALL="C"), check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def rpm_updated(since, until):
+    """{name-version-release.architecture} installed or updated between two local times (the RPM database keeps no trace of a removal)."""
+    names = set()
+    for line in rpm("-qa", "--qf", "%{INSTALLTIME} %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n").splitlines():
+        when, _, name = line.partition(" ")
+        if when.isdigit() and since < time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(when))) <= until:
+            names.add(name)
+    return names
+
+
+def rpm_sums(names):
+    """{path: digest} of the files of these packages (SHA-256 in general)."""
+    sums, names = {}, sorted(names)
+    for i in range(0, len(names), 200):
+        for line in rpm("-q", "--qf", "[%{FILENAMES}\t%{FILEDIGESTS}\n]", *names[i:i + 200]).splitlines():
+            path, _, total = line.partition("\t")
+            if total:
+                sums[path] = total
+    return sums
+
+
+def packages_between(options, since, until):
+    return rpm_updated(since, until) if options.rpm else updated_packages(options.dpkg_logs, since, until)
 
 
 def twin(path):
@@ -129,8 +167,10 @@ def package_sums(folder, names):
     return sums
 
 
-def md5(path):
-    total = hashlib.md5(usedforsecurity=False)          # the sums that dpkg holds
+def digest(path, length):
+    """Digest of a file with the algorithm of the package: MD5 for dpkg (32 characters), SHA-256 or another one for RPM."""
+    name = {64: "sha256", 96: "sha384", 128: "sha512", 40: "sha1"}.get(length)
+    total = hashlib.new(name) if name else hashlib.md5(usedforsecurity=False)
     with open(path, "rb") as f:
         for part in iter(lambda: f.read(1 << 20), b""):
             total.update(part)
@@ -156,7 +196,7 @@ def sort_entries(entries, sums, updated):
             # an owner or a mode that changed is never explained by the content
             if total and flags[0] == "f" and not (kind == "changed" and any(c in "pugAXC" for c in flags[1:])):
                 try:
-                    same = not os.path.islink(path) and md5(path) == total
+                    same = not os.path.islink(path) and digest(path, len(total)) == total
                 except OSError:
                     same = False
             (explained if same else check).append((kind, flags, path))
@@ -193,8 +233,8 @@ def report(options, fr):
     before = None if options.all else previous_log(options.log, now.start)
     entries, compared = new_entries(now, before, options.baseline)
     since = before.start if compared else options.baseline
-    updated = updated_packages(options.dpkg_logs, since, now.start)
-    check, explained, unverifiable, others, minor = sort_entries(entries, package_sums(options.dpkg, updated) if updated else {}, updated)
+    updated = packages_between(options, since, now.start)
+    check, explained, unverifiable, others, minor = sort_entries(entries, (rpm_sums(updated) if options.rpm else package_sums(options.dpkg, updated)) if updated else {}, updated)
     first = (f"# check={now.start.replace(' ', 'T')} previous={(before.start if compared else '-').replace(' ', 'T')} baseline={options.baseline.replace(' ', 'T')} "
            f"new={len(entries)} to_check={len(check)} packages={len(updated)}")
     out = [first,
@@ -236,6 +276,7 @@ def main():
     p.add_argument("--lang", default="en", choices=("en", "fr"))
     p.add_argument("--limit", type=int, default=200, help="rows per section, 0: all")
     p.add_argument("--log", default="/var/log/aide/aide.log")
+    p.add_argument("--rpm", action="store_true", help="packages of the RPM database (Fedora, RHEL) instead of dpkg")
     options = p.parse_args()
     if not re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)?", options.baseline):
         p.error("--baseline: YYYY-MM-DD HH:MM:SS")
@@ -247,7 +288,7 @@ def main():
             if options.action == "start":
                 print(check.start if check.finished else "")
             else:
-                print(len(updated_packages(options.dpkg_logs, options.baseline, check.start)))
+                print(len(packages_between(options, options.baseline, check.start)))
     except (OSError, EOFError, ValueError) as error:
         print(f"_integrity_report.py: {error}", file=sys.stderr)
         return 1

@@ -1,6 +1,6 @@
 # system-hardening.sh - correctifs de sécurité, audit et intégrité du système
 
-Durcit le système d'exploitation lui-même, où qu'il tourne : un **hôte Proxmox VE 9** (Debian 13), une **machine virtuelle** (Ubuntu 20.04 et plus, Debian 12 et plus) ou un **conteneur LXC** (Debian 12 et plus). Comme `nginx-hardening.sh`, il **vérifie seulement** par défaut ; `--update` applique les changements.
+Durcit le système d'exploitation lui-même, où qu'il tourne : un **hôte Proxmox VE 9** (Debian 13), une **machine virtuelle** (Ubuntu 20.04 et plus, Debian 12 et plus) ou un **conteneur LXC** (Debian 12 et plus). [Fedora et RHEL](#fedora-et-rhel) : depuis la version 1.41. Comme `nginx-hardening.sh`, il **vérifie seulement** par défaut ; `--update` applique les changements.
 
 > **Droits** : un utilisateur ordinaire peut lancer la vérification. `--update` demande root ou le rôle `rlq-upd-linux` (`sudo rlq-role-run.sh linux-update`) ; `--rollback` demande root ou le rôle `rlq-rollback` (`sudo rlq-role-run.sh linux-rollback`).
 
@@ -9,6 +9,7 @@ Durcit le système d'exploitation lui-même, où qu'il tourne : un **hôte Proxm
 - [Pour commencer (sans root)](#pour-commencer-sans-root)
 - [Ce qui est mis en place](#ce-qui-est-mis-en-place)
 - [Conteneurs LXC et hôte Proxmox](#conteneurs-lxc-et-hôte-proxmox)
+- [Fedora et RHEL](#fedora-et-rhel)
 - [Options avancées (root ou rôle sudo)](#options-avancées-root-ou-rôle-sudo)
 - [Fichiers écrits](#fichiers-écrits)
 - [Guide par profil](#guide-par-profil)
@@ -46,6 +47,31 @@ Avant d'accepter, la liste complète est gardée 180 jours dans `/var/lib/system
 Dans un conteneur LXC non privilégié, l'audit du noyau ne peut pas tourner : le noyau appartient à l'hôte. Le programme met alors en place les mises à jour automatiques, AIDE et le sommaire quotidien, et indique que l'audit se fait sur l'hôte. Sur l'**hôte Proxmox**, `--update` écrit aussi des surveillances des fichiers sensibles de chaque conteneur en marche (`AUDIT_WATCH_CONTAINERS=no` pour les laisser de côté). Après le redémarrage d'un conteneur, relancer `--update` sur l'hôte.
 
 > **Attention** : `--collect-account` donne au compte de collecte un `sudo` sans mot de passe (`NOPASSWD: ALL`). Son seul verrou est la clé SSH de ce compte : qui détient cette clé obtient root sans mot de passe sur la VM. Ne donner cette clé qu'à la collecte de `collect-all-advise.sh`, la protéger comme un accès root et la retirer dès que la collecte n'est plus nécessaire.
+
+## Fedora et RHEL
+
+Depuis la version 1.41, `--update` accepte **Fedora 42 et plus**, et **RHEL, Rocky, AlmaLinux, CentOS Stream et Oracle Linux 9 et plus**. Pas les systèmes en lecture seule (Silverblue).
+
+> **À essayer d'abord sur une machine de test**, avec un instantané et un accès à la console : cette partie n'a été vérifiée que sur des systèmes simulés.
+
+| Étape | Ce qui change par rapport à Debian |
+|---|---|
+| Correctifs de sécurité | `dnf-automatic` (`/etc/dnf/automatic.conf`, copie gardée pour `--rollback`) |
+| auditd | Fedora désactive l'audit par défaut (règle `task,never`) : le programme le réactive ; redémarrer ensuite |
+| AIDE | Exclusions dans un bloc à la fin de `/etc/aide.conf` ; contrôle quotidien par `rlq-aide-check.timer` vers 04 h 15 |
+| Pare-feu | Machine virtuelle ou physique : **jamais modifié**, seulement vérifié. Conteneur : `firewalld`, ports SSH, 80 et 443 ouverts avant son démarrage, arrêté si l'un d'eux reste fermé |
+| fail2ban | Conteneur seulement ; jail `sshd` activée. Sur RHEL, activer EPEL d'abord |
+| `--ipv6-drop`, `--ipv6-accept` | Non offerts : `firewalld` filtre déjà IPv6 |
+
+Essai conseillé :
+
+```bash
+sudo system-hardening.sh --check       # l'état avant
+sudo system-hardening.sh --update      # AIDE lit tous les fichiers : 5 à 30 minutes
+sudo system-hardening.sh --check
+sudo systemctl start rlq-aide-check.service ; journalctl -u rlq-aide-check -n 30
+sudo system-hardening.sh --rollback    # revient en arrière (les paquets restent)
+```
 
 ## Services à l'écoute sur le réseau (1.24)
 
@@ -186,7 +212,7 @@ sudo system-hardening.sh --baseline-update
 ```text
 Usage : system-hardening.sh [OPTION]...
 Durcissement du système : correctifs de sécurité automatiques (unattended-upgrades), audit (auditd), intégrité des fichiers (AIDE).
-Sans --update, vérifie seulement et ne modifie rien. Hôte Proxmox VE 9, VM Ubuntu 20.04+ ou Debian 12+, conteneur LXC Debian 12+.
+Sans --update, vérifie seulement et ne modifie rien. Hôte Proxmox VE 9, VM Ubuntu 20.04+ ou Debian 12+, conteneur LXC Debian 12+, Fedora 42+, RHEL et dérivés 9+.
 
 Options (par ordre alphabétique) :
   --baseline-update    accepte les fichiers actuels comme nouvelle référence d'AIDE (après des changements voulus)
@@ -195,6 +221,7 @@ Options (par ordre alphabétique) :
   --clean-ssh-keys     liste les clés SSH des comptes avec leur dernière connexion, puis demande, pour chaque ancienne clé, s'il faut la retirer (root, dans un terminal)
   --collect-account NAME compte de collecte (collect-all-advise.sh) sur une VM : clé seulement, sudo sans mot de passe ; avec --collect-key
   --collect-key FILE   fichier de la clé publique de ce compte (une ligne : ssh-ed25519 AAAA... commentaire)
+  --color WHEN         couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   -c, --config FILE    ce fichier de configuration SEUL (défaut : /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)
   --config-merge       réécrit le fichier de configuration d'après la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte
   --disable-services NAMES avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive
@@ -237,6 +264,7 @@ Configuration (clés, une par ligne ; modèle : doc/en/system-hardening.conf.exa
   NOTIFY_TIME=07:30
   NOTIFY_ALWAYS=no
   PCP_LOCAL=no
+  ROOT_MAIL_TO=
   SSH_KEYS_REVOKED=
   SUDO_ADMINS=
   SUDO_ADMIN_MINUTES=15

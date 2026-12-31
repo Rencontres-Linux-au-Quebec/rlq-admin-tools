@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.217.20261230.225859 - system-hardening.sh --update on Fedora and RHEL
+
+- Title: system-hardening.sh --update on Fedora and RHEL.
+- Reason for the request: request of 2026-12-30: --update of system-hardening.sh on Fedora and RHEL.
+- Changes: system-hardening.sh 1.41, rlq.sh 1.40, apps/_integrity_report.py 1.1.
+- Bugs fixed: see each program.
+- Safeguards and edge cases: see each program.
+- Checks performed: see each program.
+- Action required: see system-hardening.sh 1.41.
+
 ### 1.216.20261230.220434 - The administration programs on Fedora, RHEL, openSUSE and Arch
 
 - Title: The administration programs on Fedora, RHEL, openSUSE and Arch.
@@ -657,6 +667,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.40.20261230.225859 - Step System of --first-setup on Fedora and RHEL
+
+- Title: Step System of --first-setup on Fedora and RHEL.
+- Reason for the request: request of 2026-12-30: --update of system-hardening.sh on Fedora and RHEL.
+- Changes: hardening_supported: same rule as system-hardening.sh 1.41.
+- Bugs fixed: none.
+- Safeguards and edge cases: older versions: the step is still said not to be offered.
+- Checks performed: test_rlq_first_setup.py.
+- Action required: none.
 
 ### 1.39.20261230.220434 - CrowdSec step and zsh on the other distributions
 
@@ -17678,6 +17698,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## system-hardening.sh
 
+### 1.41.20261230.225859 - --update on Fedora 42 and later, RHEL and derivatives 9 and later
+
+- Title: --update on Fedora 42 and later, RHEL and derivatives 9 and later.
+- Reason for the request: request of 2026-12-30: --update of system-hardening.sh on Fedora and RHEL.
+- Changes: detect_system (DNF=1); dnf_auto_* (dnf-automatic, or its version for dnf5); audit_tasks_* (rule task,never of Fedora removed at the end of the rules); aide_block*, rpm_aide_* (exclusions in /etc/aide.conf, rlq-aide-check.service and .timer); fw_firewalld_apply and fw_firewalld_rollback (container only); jail sshd of fail2ban (container only); PCP in /etc/sysconfig; --rollback undoes everything. Files: system-hardening.sh, doc/fr and doc/en 19-system-hardening.md and 00-overview.md.
+- Bugs fixed: the baseline created by "aide --init" as aide.db.new.gz was left aside.
+- Safeguards and edge cases: the firewall of a virtual or physical machine is never changed; in a container, the ports of SSH, 80 and 443 are written before firewalld starts, and it is stopped again when one is closed; automatic.conf is copied before the change; --ipv6-drop is refused (firewalld filters IPv6); read-only systems and older versions: check only. Debian, Ubuntu and Proxmox: unchanged.
+- Checks performed: test_system_hardening_fedora.py (new, 7 tests), test_system_hardening.py and the related modules; ShellCheck and ruff without a finding. Simulated systems only: not run on a real Fedora or RHEL.
+- Action required: try it first on a test machine with a snapshot and a console; restart after the first --update, so that the audit covers every program.
+
 ### 1.40.20261230.220434 - Correct checks on Fedora, RHEL, openSUSE and Arch
 
 - Title: Correct checks on Fedora, RHEL, openSUSE and Arch.
@@ -18643,6 +18673,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## apps/_integrity_report.py
+
+### 1.1.20261230.225859 - RPM packages, and the checksum letter of AIDE 0.16
+
+- Title: RPM packages, and the checksum letter of AIDE 0.16.
+- Reason for the request: request of 2026-12-30: --update of system-hardening.sh on Fedora and RHEL.
+- Changes: option --rpm: packages and sums of the RPM database; Check: until AIDE 0.16 the letter C is the checksum, not the capabilities.
+- Bugs fixed: with AIDE 0.16 (Ubuntu 20.04, RHEL 9), a file replaced by an update was reported "to check".
+- Safeguards and edge cases: the RPM database keeps no trace of a removal; without rpm: no package, everything is to check.
+- Checks performed: test_system_hardening_fedora.py (AIDE 0.16 and 0.18), test_integrity_report.py.
+- Action required: none.
 
 ### 1.0.20261223.142505 - New differences of AIDE
 

@@ -173,7 +173,7 @@ class PremiereInstallation(unittest.TestCase):
             for nom in os.listdir(dossier) if os.path.isdir(dossier) else ():
                 if nom != "apt-get" and not os.path.lexists(os.path.join(outils, nom)):
                     os.symlink(os.path.join(dossier, nom), os.path.join(outils, nom))
-        for os_release in ("ID=fedora\nVERSION_ID=43\n", "ID=arch\n", "ID=debian\nVERSION_ID=11\n"):
+        for os_release in ("ID=fedora\nVERSION_ID=41\n", "ID=arch\n", "ID=debian\nVERSION_ID=11\n"):
             with self.subTest(os_release):
                 if os.path.isdir(os.path.join(self.racine, "etc/bigbluebutton")):
                     self.linux(os_release)

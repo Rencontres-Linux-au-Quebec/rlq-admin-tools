@@ -181,7 +181,7 @@ Les programmes d'administration y démarrent et trouvent le gestionnaire de paqu
 
 | Programme | Hors Debian et Ubuntu |
 |---|---|
-| `system-hardening.sh` | Vérification seulement : `--update` reste réservé à Debian 12 et plus, Ubuntu 20.04 et plus et Proxmox VE 9 |
+| `system-hardening.sh` | `--update` aussi sur Fedora 42 et plus, RHEL et dérivés 9 et plus ; vérification seulement sur openSUSE et Arch |
 | `nginx-hardening.sh` | Paquets et propriétaire des journaux de la distribution ; ports d'Odoo fermés dans `firewalld` s'il est actif. Sinon, les règles iptables ne survivent pas au redémarrage |
 | `nginx-log-audit.sh` | Bannissements manuels remis au démarrage par `rlq-bans.service` (nftables) |
 | `sync-crowdsec-blocklist.sh` | Règles remises au démarrage par le cron (`--install-cron`) ; `cronie` est installé s'il manque |
