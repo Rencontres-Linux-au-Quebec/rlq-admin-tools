@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.330.20261230.204514"
+__version__ = "1.331.20261230.215031"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -4569,6 +4569,16 @@ UNIQUE_VIOLATION_RE = re.compile(r"duplicate key|unique constraint|UniqueViolati
 PUSH_DUPLICATE_WARNING_RE = re.compile(r"endpoint must be unique|point de terminaison doit [êe]tre unique", re.I)
 
 
+
+# 1.331: a source map (.map, read by the debugger of a browser) of a version of the assets that no longer exists. Odoo writes an ERROR and answers 404.
+SOURCE_MAP_RE = re.compile(r"\s*\.map should have been generated through debug assets\b")
+
+
+def source_map(L):
+    """1.331: True for this ERROR of Odoo: asked by a robot, or by the developer tools of a browser; the page does not need the file."""
+    return L.level == "ERROR" and (L.logger or "").endswith("web.controllers.binary") and bool(SOURCE_MAP_RE.match(L.text or ""))
+
+
 # 1.200: a web request with missing parameters. Odoo drops the unknown parameters ("<function ...> called ignoring args {...}", WARNING odoo.http) and
 # calls the route without its required ones -> TypeError "missing N required positional arguments", ERROR odoo.http "Exception during request
 # handling", error 500. Typical source: the link scanner of an e-mail provider (Microsoft Safe Links...) that replays the link of an e-mail just sent with
@@ -6249,6 +6259,8 @@ class Stats:
         self.user_refusal_time = []                              # 1.202: [first instant, last instant]
         self.request_error_key = None                            # 1.202: key of the last ERROR "Exception during request handling" counted
         self.refusal_last = None                                 # 1.202: (key, exception, message, instant) of the last move, to undo it
+        self.source_maps = 0                                     # 1.331: source maps of old assets, out of the Odoo errors
+        self.source_map_time = []                                # 1.331: [first instant, last instant]
         self.hidden_conflicts = 0                                # 1.204: concurrent update conflicts inside the rendering of a page, out of the Odoo errors
         self.hidden_conflict_time = []                           # 1.204: [first instant, last instant]
         self.websocket_leftovers = self.closed_sockets = 0        # 1.320: live chat connections closed while Odoo was not answering / traces of a closed connection
@@ -6563,6 +6575,11 @@ class Stats:
             t = L.instant or time.time()
             self.push_duplicates_time = [min(self.push_duplicates_time[0], t), max(self.push_duplicates_time[1], t)] if self.push_duplicates_time else [t, t]
             return
+        if source_map(L):                                                    # 1.331: not an Odoo error, counted apart
+            self.source_maps += 1
+            t = L.instant or time.time()
+            self.source_map_time = [min(self.source_map_time[0], t), max(self.source_map_time[1], t)] if self.source_map_time else [t, t]
+            return
         if benign in ("user-refusal", "user-refusal-revert"):
             self.move_refusal(L, undo=benign == "user-refusal-revert")       # 1.202: business refusal: out of the Odoo errors
             return
@@ -6756,6 +6773,7 @@ class Stats:
         c.missing_params_functions, c.missing_params_time = Counter(self.missing_params_functions), list(self.missing_params_time)
         c.user_refusal_time = list(self.user_refusal_time)                      # 1.202
         c.hidden_conflict_time = list(self.hidden_conflict_time)                # 1.204
+        c.source_map_time = list(self.source_map_time)                          # 1.331
         c.websocket_time = list(self.websocket_time)                            # 1.320
         c.nginx_errors_time = {k: list(v) for k, v in self.nginx_errors_time.items()}
         c.nginx_errors_times = {k: list(v) for k, v in getattr(self, "nginx_errors_times", {}).items()}
@@ -6777,6 +6795,7 @@ class Stats:
         d.missing_params_functions = self.missing_params_functions - old.missing_params_functions
         d.user_refusals = self.user_refusals - old.user_refusals                 # 1.202
         d.hidden_conflicts = self.hidden_conflicts - old.hidden_conflicts         # 1.204
+        d.source_maps = self.source_maps - old.source_maps                       # 1.331
         d.websocket_leftovers, d.closed_sockets = self.websocket_leftovers - old.websocket_leftovers, self.closed_sockets - old.closed_sockets      # 1.320
         d.slow_requests, d.slow_info = self.slow_requests[len(old.slow_requests):], self.slow_info[len(old.slow_info):]
         d.slow_first, d.first_requests = self.slow_first[len(old.slow_first):], self.first_requests[len(old.first_requests):]
@@ -7115,6 +7134,11 @@ class Stats:
                 conflict_detail.append(TR("first at {first}, last at {last}").format(first=clock_of(self.hidden_conflict_time[0]), last=clock_of(self.hidden_conflict_time[1])))
             indicator(0, TR("Update conflicts inside the display of a page (not retried by Odoo, harmless): ") + f"{self.hidden_conflicts}",
                       conflict_detail, (10 ** 9, 10 ** 9), self.hidden_conflicts)
+        if self.source_maps:                                                  # 1.331: before, counted as Odoo errors (health "problem")
+            map_detail = [TR("a robot, or the developer tools of a browser, asked for the source map of old assets: Odoo answers 404, the pages do not need it")]
+            if self.source_map_time:
+                map_detail.append(TR("first at {first}, last at {last}").format(first=clock_of(self.source_map_time[0]), last=clock_of(self.source_map_time[1])))
+            indicator(0, TR("Source maps (.map) of old assets (harmless): ") + f"{self.source_maps}", map_detail, (10 ** 9, 10 ** 9), self.source_maps)
         if self.websocket_leftovers or self.closed_sockets:                   # 1.320: before, counted as Odoo errors (health "problem")
             chat_detail = [TR("the browser or nginx had already left when Odoo answered; many at the same time: Odoo was blocked for a while, often by a saturated disk (backup of a VM...)")]
             if self.websocket_time:
@@ -7489,6 +7513,7 @@ def advisor_facts(stats):
             "user_refusal_messages": [{"kind": k, "message": m, "n": n} for (k, m), n in stats.user_refusal_messages.most_common(10)],
             "user_refusal_times": list(stats.user_refusal_time),
             "websocket_leftovers": stats.websocket_leftovers, "closed_sockets": stats.closed_sockets,      # 1.320
+            "source_maps": stats.source_maps, "source_map_times": list(stats.source_map_time),      # 1.331
             "hidden_conflicts": stats.hidden_conflicts, "hidden_conflict_times": list(stats.hidden_conflict_time),      # 1.204
             "push_after_conflict": sum(1 for t in stats.push_instants if any(0 <= t - c <= 5 for c in stats.conflict_times)), "banned_during": during,
             "known_ips": sorted(set(stats.people) | set(stats.protected_ones)),
@@ -8682,6 +8707,9 @@ def consistency_checks(stats, facts, details):
     if stats.push_duplicates or stats.push_duplicate_warnings:
         checks.append((True, TR("Odoo errors: {n} ERROR / CRITICAL counted; {p} push duplicates counted apart (harmless)").format(
             n=sum(v for k, v in stats.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")), p=stats.push_duplicates)))
+    if stats.source_maps:                                                      # 1.331
+        checks.append((True, TR("Odoo errors: {n} ERROR / CRITICAL counted; {c} source maps of old assets counted apart (harmless)").format(
+            n=sum(v for k, v in stats.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")), c=stats.source_maps)))
     if stats.hidden_conflicts:                                                 # 1.204
         checks.append((True, TR("Odoo errors: {n} ERROR / CRITICAL counted; {c} update conflicts inside the display of a page counted apart (not Odoo errors)").format(
             n=sum(v for k, v in stats.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")), c=stats.hidden_conflicts)))
@@ -8917,6 +8945,7 @@ class StatusBar:
     def observe(self, L, banned_ip, slow_threshold, ip=None, benign=False):
         """Counts one displayed line (banned_ip: its address, when the line carries a [banned: ...] label; ip: its first address; benign: an error
         without severity, 1.178: retried conflict or push duplicate, not counted as an Odoo error, as in the summary)."""
+        benign = benign or source_map(L)                                # 1.331
         problem = False
         counted = False                                                 # 1.233: a 4xx that costs points (not a never-listed 404)
         self.current_when = L.instant or time.time()                    # 1.279: the time of the cause, for key *
@@ -12007,7 +12036,7 @@ def follow(cmd, people, resolver, options, output):
         out += [f"- {stamp(t)} · {plain(text)}" for t, text in events] or ["- " + TR("no event")]
         counters = {"requests": stats.requests, "lines": stats.lines, "errors_5xx": sum(stats.errors[5].values()), "errors_4xx": sum(stats.errors[4].values()),
                     "odoo_errors": sum(v for k, v in stats.odoo_errors.items() if k[0] in ("ERROR", "CRITICAL")), "odoo_warnings": sum(v for k, v in stats.odoo_errors.items() if k[0] == "WARNING"),
-                    "push_duplicates": stats.push_duplicates, "missing_params": stats.missing_params, "user_refusals": stats.user_refusals, "hidden_conflicts": stats.hidden_conflicts, "conflicts": stats.conflicts, "final_failures": stats.final_failures, "mails_log": stats.mails,
+                    "push_duplicates": stats.push_duplicates, "missing_params": stats.missing_params, "user_refusals": stats.user_refusals, "hidden_conflicts": stats.hidden_conflicts, "source_maps": stats.source_maps, "conflicts": stats.conflicts, "final_failures": stats.final_failures, "mails_log": stats.mails,
                     "slow_requests": len(stats.slow_requests), "suspicious": sum(stats.suspect_urls.values()), "account_forms": sum(stats.account_ips.values()),
                     "banned_seen": len(stats.banned), "banned_during": len(facts.get("banned_during") or ()), "to_ban": len(facts.get("to_ban") or ()),
                     "hot_pairs": [{"url": h["url"], "n": h["n"]} for h in facts.get("hot_pairs") or ()]}
