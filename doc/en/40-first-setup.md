@@ -51,7 +51,7 @@ The same commands, to run by hand in this order if you prefer:
 | PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh`, and a block in `/etc/zsh/zshrc` when zsh is installed (zsh does not read `/etc/profile.d`) |
 | Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` |
 | Configuration | `rlq.sh --config-merge` | all | `/etc/default/*.conf` |
-| White list | by hand, or asked by `--first-setup` | all | `/etc/default/nginx-tools-white-list.conf` |
+| White list | by hand, or asked by `--first-setup`, which proposes the address of your SSH session or, without SSH or from the local network, your public address (`ifconfig.me`) | all | `/etc/default/nginx-tools-white-list.conf` |
 | System | `system-hardening.sh --update` | all | security updates, auditd, AIDE, fail2ban, timer `system-hardening-notify` |
 | nginx | `nginx-hardening.sh --update` | BigBlueButton, Odoo, YunoHost | security rules, jail of the probes, logs 6 months, mail relay (asked) |
 | CrowdSec | `sync-crowdsec-blocklist.sh`, then `sync-crowdsec-blocklist.sh --install-cron` | all (optional on a plain Linux) | `/etc/cron.d/sync-crowdsec-blocklist` |
