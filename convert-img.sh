@@ -32,7 +32,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.6.20261230.190351"
+readonly SCRIPT_VERSION="1.7.20261230.193536"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -65,6 +65,7 @@ ONLY_TARGET=""           # name of the image given on the command line (SOURCE T
 readonly SIZE_IN_NAME='[.]([0-9]+x[0-9]*|x[0-9]+|[0-9]+%|[0-9]+p|[0-9.]+mb)[.][^.]+$'       # image made by --resize or --max-mb
 IM=""                    # ImageMagick command: magick (7) or convert (6); empty: not there
 ENGINE_LIST=()           # programs to try, in this order: im, gm (only the ones that are there)
+TILE_WIDTH=0; TILE_HEIGHT=0; MARGIN=0; FRAME=0; BACKGROUND="white"; WHOLE=""      # --combine: see combine_load
 WORK=""                  # temporary folder of --combine
 RESULTS=""               # temporary file: one word per picture (ok, skipped, error, planned)
 
@@ -301,9 +302,6 @@ check_software() {
     elif command -v convert >/dev/null 2>&1; then IM="convert"
     fi
     choose_engines
-    if [[ -n "$COMBINE" && -z "$IM" ]]; then
-        stop "$(t "--combine demande ImageMagick : sudo apt-get install imagemagick" "--combine needs ImageMagick: sudo apt-get install imagemagick")"
-    fi
     # The two checks below are about ImageMagick alone; GraphicsMagick tells by itself what it cannot do.
     if [[ "${ENGINE_LIST[*]}" != im ]]; then return 0; fi
     local formats
@@ -590,38 +588,95 @@ convert_one() {
 # resize_geometry: --resize for ImageMagick. WIDTHxHEIGHT gives exactly this size ("!"); any other form, or a flag of ImageMagick, is kept.
 resize_geometry() { if [[ "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then echo "$RESIZE!"; else echo "$RESIZE"; fi; }
 
-# combine_tile SOURCE KIND TILE WIDTH HEIGHT MARGIN FRAME BACKGROUND: one of the four images, whole and in its proportions, with its effect, in the middle of
-# a WIDTHxHEIGHT tile.
-combine_tile() {
-    local source="$1" kind="$2" tile="$3" width="$4" height="$5" margin="$6" frame="$7" background="$8" error
+# --combine works in three steps: combine_load (the size of each image, with any program), then combine_im or combine_gm (the effect around
+# each image, and the four tiles in one). Settings: TILE_WIDTH, TILE_HEIGHT, MARGIN, FRAME, BACKGROUND, WHOLE (exact size of the whole).
+
+# combine_load SOURCE KIND NUMBER: $WORK/NUMBER.png, the image whole and in its proportions, at the size it has in its tile. Runs in a
+# background subshell: the settings changed here are its own.
+combine_load() {
+    RESIZE=""; IM_ARGS=(-resize "$(( TILE_WIDTH - 2 * (MARGIN + FRAME) ))x$(( TILE_HEIGHT - 2 * (MARGIN + FRAME) ))")
+    if ! run_engines "$1" "$WORK/$3.png" "$2" png "$QUALITY" 100; then
+        engine_failure > "$WORK/$3.error"
+        rm -f -- "$WORK/$3.png"
+    fi
+}
+
+# step COMMAND...: one command of the assembly; shown with --verbose; its messages are added to $WORK/log.
+step() {
+    if (( VERBOSE )); then printf '+ %s\n' "$*" >&2; fi
+    "$@" 2>>"$WORK/log"
+}
+
+# bevel: geometry of the raised frame, for both programs.
+bevel() { echo "${FRAME}x${FRAME}+$(( FRAME * 2 / 5 ))+$(( FRAME * 2 / 5 ))"; }
+
+# combine_im: the assembly with ImageMagick, in $WORK/all.png.
+combine_im() {
+    local i
     local -a cmd
-    # First the size, with the program that can read the image; then the effect, with ImageMagick (GraphicsMagick has no shadow). This
-    # function runs in a background subshell: the settings changed here are its own.
-    RESIZE=""; IM_ARGS=(-resize "$(( width - 2 * (margin + frame) ))x$(( height - 2 * (margin + frame) ))")
-    if ! run_engines "$source" "$tile.src" "$kind" png "$QUALITY" 100; then engine_failure > "$tile.error"; return 0; fi
-    cmd=("$IM" png:-)
-    if (( frame > 0 )); then
-        cmd+=(-mattecolor '#c8c8c8' -frame "${frame}x${frame}+$(( frame * 2 / 5 ))+$(( frame * 2 / 5 ))")
-    fi
+    for i in 1 2 3 4; do
+        cmd=("$IM" "$WORK/$i.png")
+        if (( FRAME > 0 )); then cmd+=(-mattecolor '#c8c8c8' -frame "$(bevel)"); fi
+        if [[ "$EFFECT" == shadow || "$EFFECT" == 3d ]]; then
+            cmd+=('(' +clone -background black -shadow "60x$(( MARGIN / 4 + 1 ))+$(( MARGIN / 3 ))+$(( MARGIN / 3 ))" ')' +swap)
+            cmd+=(-background "$BACKGROUND" -layers merge +repage)
+        fi
+        cmd+=(-background "$BACKGROUND" -gravity center -extent "${TILE_WIDTH}x${TILE_HEIGHT}" +repage "$WORK/tile$i.png")
+        step "${cmd[@]}" || return 1
+    done
+    # The EXIF data of the first picture (date, GPS position) are not the ones of the whole: only the color profile is kept.
+    cmd=("$IM" '(' "$WORK/tile1.png" "$WORK/tile2.png" +append ')' '(' "$WORK/tile3.png" "$WORK/tile4.png" +append ')' -append)
+    if [[ -n "$WHOLE" ]]; then cmd+=(-gravity NorthWest -crop "$WHOLE+0+0" +repage); fi          # odd size: one pixel too many
+    step "${cmd[@]}" +profile '!icc,*' "$WORK/all.png"
+}
+
+# shadow_color: the color of the background under a black shadow at 60%, as #rrggbb.
+shadow_color() {
+    local red=255 green=255 blue=255
+    read -r red green blue <<< "$(gm convert -size 1x1 "xc:$BACKGROUND" -depth 8 rgb:- 2>/dev/null | od -An -v -tu1 | head -n 1)"
+    printf '#%02x%02x%02x' $(( ${red:-255} * 2 / 5 )) $(( ${green:-255} * 2 / 5 )) $(( ${blue:-255} * 2 / 5 ))
+}
+
+# combine_gm: the assembly with GraphicsMagick, in $WORK/all.png. It has no group of operations and no shadow for one image: a canvas is
+# painted with the background and four blurred rectangles (the shadows), then each image is put on it.
+combine_gm() {
+    local i row size width height left top offset=$(( MARGIN / 3 )) color=""
+    local -a lefts=() tops=() shadows=()
+    for i in 1 2 3 4; do
+        if (( FRAME > 0 )); then
+            step gm convert "$WORK/$i.png" -mattecolor '#c8c8c8' -frame "$(bevel)" "$WORK/framed$i.miff" || return 1
+        else
+            step gm convert "$WORK/$i.png" "$WORK/framed$i.miff" || return 1
+        fi
+        size="$(gm identify -format '%w %h\n' "$WORK/framed$i.miff" 2>>"$WORK/log" | head -n 1)"
+        [[ "$size" =~ ^([0-9]+)\ ([0-9]+)$ ]] || return 1
+        width="${BASH_REMATCH[1]}"; height="${BASH_REMATCH[2]}"
+        left=$(( (i - 1) % 2 * TILE_WIDTH + (TILE_WIDTH - width) / 2 ))
+        row=$(( i > 2 ))
+        top=$(( row * TILE_HEIGHT + (TILE_HEIGHT - height) / 2 ))
+        lefts+=("$left"); tops+=("$top")
+        shadows+=(-draw "rectangle $(( left + offset )),$(( top + offset )) $(( left + width + offset - 1 )),$(( top + height + offset - 1 ))")
+    done
+    local -a cmd=(gm convert -size "${WHOLE:-$(( 2 * TILE_WIDTH ))x$(( 2 * TILE_HEIGHT ))}" "xc:$BACKGROUND")
     if [[ "$EFFECT" == shadow || "$EFFECT" == 3d ]]; then
-        cmd+=('(' +clone -background black -shadow "60x$(( margin / 4 + 1 ))+$(( margin / 3 ))+$(( margin / 3 ))" ')' +swap)
-        cmd+=(-background "$background" -layers merge +repage)
+        color="$(shadow_color)"
+        cmd+=(-fill "$color" "${shadows[@]}" -blur "0x$(( MARGIN / 4 + 1 ))")
     fi
-    cmd+=(-background "$background" -gravity center -extent "${width}x${height}" +repage png:-)
-    if (( VERBOSE )); then printf '+ %s < %q > %q\n' "${cmd[*]}" "$tile.src" "$tile" >&2; fi
-    if ! error="$("${cmd[@]}" 2>&1 >"$tile" <"$tile.src")"; then
-        if (( VERBOSE )); then printf '%s\n' "$error" >&2; fi
-        ENGINE_ERROR="$error"
-        engine_failure > "$tile.error"
-        rm -f -- "$tile"
-    fi
-    rm -f -- "$tile.src"
+    step "${cmd[@]}" "$WORK/canvas.miff" || return 1
+    for i in 0 1 2 3; do
+        step gm composite -geometry "+${lefts[i]}+${tops[i]}" "$WORK/framed$(( i + 1 )).miff" "$WORK/canvas.miff" "$WORK/next.miff" || return 1
+        mv -f -- "$WORK/next.miff" "$WORK/canvas.miff" || return 1
+    done
+    # The canvas has no color profile: the one of the first picture is given back, if it has one.
+    cmd=(gm convert "$WORK/canvas.miff")
+    if gm convert "$WORK/1.png" "icc:$WORK/profile.icc" 2>/dev/null && [[ -s "$WORK/profile.icc" ]]; then cmd+=(-profile "$WORK/profile.icc"); fi
+    step "${cmd[@]}" "$WORK/all.png"
 }
 
 # combine_images TOP_LEFT TOP_RIGHT BOTTOM_LEFT BOTTOM_RIGHT: one image of four tiles. With --resize WIDTHxHEIGHT, the tiles are computed for this
 # exact size (nothing is distorted); otherwise a tile has the size of the first image, and --resize applies to the whole.
 combine_images() {
-    local i width height margin=0 frame=0 smallest background="white" target
+    local i width height smallest target engine done_by=""
     local -a kinds=()
     target="$(realpath -m -- "$COMBINE")"
     for i in 1 2 3 4; do
@@ -646,38 +701,41 @@ combine_images() {
             report error "$C_RED" "[FAIL]" "$1: $(t "photo illisible ou endommagée (détail : --verbose)" "unreadable or damaged picture (details: --verbose)")"; return 0
         fi
     fi
+    MARGIN=0; FRAME=0; BACKGROUND="white"; WHOLE=""
     smallest=$(( width < height ? width : height ))
-    if [[ "$EFFECT" != none ]]; then margin=$(( smallest * 4 / 100 + 1 )); fi
-    if [[ "$EFFECT" == frame || "$EFFECT" == 3d ]]; then frame=$(( smallest * 2 / 100 + 3 )); fi
-    if [[ ! "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then width=$(( width + 2 * (margin + frame) )); height=$(( height + 2 * (margin + frame) )); fi
-    if (( width <= 2 * (margin + frame) + 1 || height <= 2 * (margin + frame) + 1 )); then
+    if [[ "$EFFECT" != none ]]; then MARGIN=$(( smallest * 4 / 100 + 1 )); fi
+    if [[ "$EFFECT" == frame || "$EFFECT" == 3d ]]; then FRAME=$(( smallest * 2 / 100 + 3 )); fi
+    if [[ "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then WHOLE="$RESIZE"; else width=$(( width + 2 * (MARGIN + FRAME) )); height=$(( height + 2 * (MARGIN + FRAME) )); fi
+    TILE_WIDTH="$width"; TILE_HEIGHT="$height"
+    if (( width <= 2 * (MARGIN + FRAME) + 1 || height <= 2 * (MARGIN + FRAME) + 1 )); then
         report error "$C_RED" "[FAIL]" "$target: $(t "taille trop petite pour quatre images" "size too small for four images")"; return 0
     fi
     for (( i = 0; i + 1 < ${#IM_ARGS[@]}; i++ )); do
-        if [[ "${IM_ARGS[i]}" == -background ]]; then background="${IM_ARGS[i+1]}"; fi
+        if [[ "${IM_ARGS[i]}" == -background ]]; then BACKGROUND="${IM_ARGS[i+1]}"; fi
     done
 
     WORK="$(mktemp -d)" || exit 2
     for i in 1 2 3 4; do
         while (( $(jobs -rp | wc -l) >= JOBS )); do wait -n 2>/dev/null; done
-        combine_tile "${!i}" "${kinds[i-1]}" "$WORK/$i.png" "$width" "$height" "$margin" "$frame" "$background" &
+        combine_load "${!i}" "${kinds[i-1]}" "$i" &
     done
     while (( $(jobs -rp | wc -l) > 0 )); do wait 2>/dev/null; done
     for i in 1 2 3 4; do
         if [[ ! -s "$WORK/$i.png" ]]; then
-            report error "$C_RED" "[FAIL]" "${!i}: $(cat "$WORK/$i.png.error" 2>/dev/null)"; return 0
+            report error "$C_RED" "[FAIL]" "${!i}: $(cat "$WORK/$i.error" 2>/dev/null)"; return 0
         fi
     done
-    # The EXIF data of the first picture (date, GPS position) are not the ones of the whole: only the color profile is kept.
-    local -a cmd=("$IM" '(' "$WORK/1.png" "$WORK/2.png" +append ')' '(' "$WORK/3.png" "$WORK/4.png" +append ')' -append)
-    if [[ "$RESIZE" =~ ^[0-9]+x[0-9]+$ ]]; then cmd+=(-gravity NorthWest -crop "$RESIZE+0+0" +repage); fi          # odd size: one pixel too many
-    cmd+=(+profile '!icc,*' "$WORK/all.png")
-    if (( VERBOSE )); then printf '+ %s\n' "${cmd[*]}" >&2; fi
-    if ! ENGINE_ERROR="$("${cmd[@]}" 2>&1)"; then
-        if (( VERBOSE )); then printf '%s\n' "$ENGINE_ERROR" >&2; fi
+    for engine in "${ENGINE_LIST[@]}"; do
+        if [[ "$engine" == im ]]; then combine_im; else combine_gm; fi && [[ -s "$WORK/all.png" ]] && done_by="$engine"
+        if [[ -n "$done_by" ]]; then break; fi
+        if (( VERBOSE )); then cat -- "$WORK/log" >&2 2>/dev/null; fi
+        rm -f -- "$WORK/all.png" "$WORK/log"
+    done
+    if [[ -z "$done_by" ]]; then
         report error "$C_RED" "[FAIL]" "$target: $(t "assemblage impossible, essayer une taille plus petite : --resize 4000x3000" "cannot put the images together, try a smaller size: --resize 4000x3000")"
         return 0
     fi
+    ENGINE_LIST=("$done_by")
     chmod --reference="$1" -- "$WORK/all.png" 2>/dev/null
     if (( EUID == 0 )); then chown --reference="$1" -- "$WORK/all.png" 2>/dev/null; fi
     ( convert_one "$WORK/all.png" "$target" png "$(extension_kind "$target")" "" )

@@ -25,6 +25,7 @@ FAKE = """#!/bin/bash
 if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; echo "     WEBP* WEBP      rw+   WebP Image Format"; exit 0; fi
 if [ "$1" = -ping ]; then echo "640x480"; exit 0; fi
 case "$*" in *"%w %h"*) echo "640 480"; exit 0 ;; esac
+case "$*" in */tile?.png) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
 case "$*" in *-append*) for a in "$@"; do last="$a"; done; { echo "$*"; cat "$2" "$3" "$7" "$8"; } > "$last"; exit 0 ;; esac
 content="$(tr -d '\\0')"
 case "$content" in
@@ -233,12 +234,31 @@ class ConvertImg(unittest.TestCase):
         out = self.run_program("--combine", "all.png", "--resize", "1201x627", "-v", *four)
         self.assertIn("-crop 1201x627+0+0", out)
         self.assertEqual(out.count("-extent 601x314"), 4)
-        tiles = dict(re.findall(r"-resize 601x314 \S+ png:- < (\S+) > \S+/(\d)\.png\.src", out))
+        tiles = dict(re.findall(r"-resize 601x314 \S+ png:- < (\S+) > \S+/(\d)\.png", out))
         self.assertEqual(tiles, {"1.png": "1", "2.png": "2", "3.png": "3", "4.heic": "4"})
-        self.assertRegex(out, r"\( \S+/1\.png \S+/2\.png \+append \) \( \S+/3\.png \S+/4\.png \+append \) -append")
+        self.assertRegex(out, r"\( \S+/tile1\.png \S+/tile2\.png \+append \) \( \S+/tile3\.png \S+/tile4\.png \+append \) -append")
         self.assertNotIn("-frame", out)
         self.assertEqual(self.names(), ["1.png", "2.png", "3.png", "4.heic", "all.png"])
         self.assertIn("already exists", self.run_program("--combine", "all.png", *four))
+
+    def test_combine_with_graphicsmagick(self):
+        """GraphicsMagick has no group, no +append and no shadow for one image: only simple commands, the same size, the same places."""
+        self.graphicsmagick("""if [ "$1" = identify ]; then echo "480 280"; exit 0; fi
+for a in "$@"; do last="$a"; done
+case "$last" in *:-) ;; icc:*) exit 1 ;; *) echo made > "$last"; exit 0 ;; esac
+[ "$last" = rgb:- ] && { printf '\\144\\144\\144'; exit 0; }
+cat > /dev/null; echo "gm $*" """)
+        four = self.four()
+        out = self.run_program("--engine", "gm", "--combine", "all.png", "--effect", "3d", "--resize", "1201x627", "-v", *four)
+        commands = [x for x in out.splitlines() if x.startswith("+ ")]
+        self.assertEqual([x for x in commands if not x.startswith(("+ gm convert ", "+ gm composite ", "+ cat "))], [])
+        self.assertNotRegex(out, r" \( | \+clone| -shadow| -layers| \+append| \+repage")
+        self.assertEqual(out.count(" -frame "), 4)
+        self.assertEqual(re.findall(r"composite -geometry (\S+) \S+/framed(\d)", out), [("+60+17", "1"), ("+661+17", "2"), ("+60+331", "3"), ("+661+331", "4")])
+        self.assertRegex(out, r"-size 1201x627 xc:white -fill #282828 -draw rectangle 64,21 543,300 .* -blur 0x4 ")
+        self.assertEqual(self.names(), ["1.png", "2.png", "3.png", "4.heic", "all.png"])
+        out = self.run_program("--engine", "gm", "--combine", "all.png", "--force", "--resize", "1201x627", "-v", *four)
+        self.assertNotRegex(out, "-frame|-draw|-blur")
 
     def test_effects(self):
         four = self.four()
@@ -436,6 +456,11 @@ class RealPrograms(unittest.TestCase):
                         self.assertNotIn(struct.pack(">HHIH", 0x0112, 3, 1, 6), f.read())
         out = self.convert(engine, "a.png", "-resize", "90x90^", "-gravity", "center", "-extent", "90x90", "-quality", "91", "a.square.webp")
         self.assertIn("a.square.webp (90x90)", out)
+        for effect in ("none", "frame", "shadow", "3d"):
+            for size, expected in (("301x201", "301x201"), ("300x", "300x")):
+                with self.subTest(engine=engine, effect=effect, size=size):
+                    out = self.convert(engine, "--force", "--combine", "four.jpg", "--effect", effect, "--resize", size, "a.png", "a.jpg", "turned.jpg", "a.png")
+                    self.assertIn(f"four.jpg ({expected}", out)
 
     @unittest.skipUnless(shutil.which("magick") or shutil.which("convert"), "ImageMagick is not installed")
     def test_imagemagick(self):

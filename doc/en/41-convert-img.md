@@ -68,7 +68,7 @@ convert-img.sh --engine graphicsmagick --jobs 1 ~/Pictures       # GraphicsMagic
 - `auto` (default): ImageMagick, then GraphicsMagick when the first one fails. The program used is shown when it is not the first one.
 - **Very large images (200 megapixels)**: on Debian and Ubuntu, `/etc/ImageMagick-6/policy.xml` limits the memory, the disk and the width (16,000 pixels), and ImageMagick refuses the image. GraphicsMagick does not read this file.
 - A 200 megapixel image needs more than 1 GB of memory, and `--jobs` multiplies it. When it fails: `--jobs 1`.
-- `--combine` reads the images with both, but putting them together and the effects need ImageMagick.
+- `--combine` and its effects work with both; the shadow can be slightly different from one program to the other. For very large pictures, give the final size: `--resize 3840x2160`.
 - Only ImageMagick has `-auto-level`, `-brightness-contrast`, `-splice`, `-transpose` and `-transverse`.
 
 ## Four images in one

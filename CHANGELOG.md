@@ -8356,6 +8356,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.7.20261230.193536 - --combine and its effects with GraphicsMagick
+
+- Title: --combine and its effects with GraphicsMagick.
+- Reason for the request: request of 2026-12-30: --combine and the 3D effect did not work with GraphicsMagick; support both programs.
+- Changes: combine_tile and the end of combine_images become combine_load (any program), combine_im and combine_gm; new functions step, bevel, shadow_color. The programs are tried in the order of --engine. combine_gm paints a canvas with the background and four blurred rectangles (the shadows), then puts each image on it (gm convert, gm composite). doc/fr and doc/en, test_convert_img.py.
+- Bugs fixed: symptom: --combine refused without ImageMagick. Diagnosis: the assembly used groups, +clone, -shadow and -layers, that gm convert does not have. Fix: combine_gm().
+- Safeguards and edge cases: the result has the same size and the images are at the same places with both programs; the color of the shadow follows the background; the color profile of the first picture is given back; if the first program fails, the second one starts the assembly again.
+- Checks performed: ShellCheck 0.11.0 and ruff without a finding; test_convert_img (34 tests, 1 new) and 18 other modules pass, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session, other programs). The assembly with ImageMagick gives exactly the same pixels as version 1.6. GraphicsMagick could not be installed in the session: its commands were run by a stand-in that uses ImageMagick and refuses the options that GraphicsMagick does not document; the result was looked at on the screen. Not tried: the real GraphicsMagick (test RealPrograms, skipped here). The complete run-all.sh was not run.
+- Action required: none.
+
 ### 1.6.20261230.190351 - ImageMagick and GraphicsMagick
 
 - Title: ImageMagick and GraphicsMagick.
