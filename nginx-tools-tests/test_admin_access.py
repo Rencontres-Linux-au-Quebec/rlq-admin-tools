@@ -125,16 +125,29 @@ class OneLinePerConsole(unittest.TestCase):
         self.step(0, p1=("105", "lxc-attach", "root", 86400))
         self.assertEqual(self.step(5), ["Console root guest 105 lxc-attach shell of the host from 2026-12-28 13:09:47 to 13:09:52 (24 h 00)"])
 
-    def test_age_read_from_ps(self):
+    def fake_ps(self, *lines):
         folder = tempfile.mkdtemp(prefix="test-rlq-ps-")
         self.addCleanup(shutil.rmtree, folder, True)
         with open(os.path.join(folder, "ps"), "w") as f:
-            f.write("#!/bin/bash\necho '  77 root   12 lxc-attach -n 104 -- true'\necho '  78 root   3 grep lxc-attach -n 104'\n")
+            f.write("#!/bin/bash\n" + "".join(f"echo '{line}'\n" for line in lines))
         os.chmod(os.path.join(folder, "ps"), 0o755)
         before = os.environ["PATH"]
         self.addCleanup(os.environ.__setitem__, "PATH", before)
         os.environ["PATH"] = folder + ":" + before
+
+    def test_age_read_from_ps(self):
+        self.fake_ps("  77 root   12 lxc-attach -n 104 -- true", "  78 root   3 grep lxc-attach -n 104")
         self.assertEqual(self.m.console_processes(), {"77": ("104", "lxc-attach", "root", 12)})
+
+    def test_negative_age_of_ps_is_a_console_just_opened(self):
+        """1.332 (2026-12-31): "Console still open ... since 1896-05-04 11:09:47", then "(1145324 h 37)" for a console of 5 seconds."""
+        for age in (4123168608, 2**32 - 1, 2**64 - 1):
+            with self.subTest(age=age):
+                self.fake_ps(f"  77 root {age} lxc-attach -n 102 -- true")
+                processes = self.m.console_processes()
+                self.assertEqual(processes, {"77": ("102", "lxc-attach", "root", 0)})
+                self.assertEqual(self.step(0, p77=processes["77"]), [])
+                self.assertEqual(self.step(5), ["Console root guest 102 lxc-attach shell of the host from 13:09:47 to 13:09:52 (5 s)"])
 
 
 STATUS = """{"MagicDNSSuffix": "x.ts.net", "Self": {"DNSName": "pve.x.ts.net.", "TailscaleIPs": ["100.70.0.1"]}, "Peer": {
