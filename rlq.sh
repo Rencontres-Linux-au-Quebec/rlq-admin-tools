@@ -2,7 +2,7 @@
 # rlq.sh - everyday commands of the Rencontres Linux Québec admin tools (repository rlq-admin-tools).
 # Options (all start with --): --applicable (the programs that can run on this machine), --changelog, --config-merge (--config-merge of every program that has it; --config-merge-all
 # is accepted too), --fetch (update
-# to origin/main), --first-setup (every step of a new server, or the check of one: BigBlueButton, Odoo, Proxmox, YunoHost; --check: the check only), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
+# to origin/main), --first-setup (every step of a new server, or the check of one: any Linux, with more steps for BigBlueButton, Odoo, Proxmox and YunoHost; --check: the check only), --force, --help, --install (PATH and aliases for every user), --install-completions (bash and zsh completion files, root), --lang (en or fr), --list (the administration programs and their
 # versions), --menu (dialog menu, also the default on a terminal), --move-old-config (old versions of the files of /etc/default to old-cfg), --status, --version.
 # Options: --help, --version. Environment (tests only): RLQ_ADMIN_DIR, RLQ_PROFILE_FILE, RLQ_ZSHRC_FILE, RLQ_DIALOG,
 # RLQ_BASH_COMPLETION_DIR, RLQ_ZSH_COMPLETION_DIR.
@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.36.20261230.180746"
+SCRIPT_VERSION="1.37.20261230.194531"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -56,10 +56,11 @@ Options:
                       writes, and writes nothing when it refuses). No file is created for a
                       program that cannot run here (--applicable). --config-merge-all is accepted too.
   --fetch             update $REPO_DIR to origin/main (checkout main, fetch, reset --hard, chmod a+rx *.py)
-  --first-setup       a new server, after the git clone, or the check of a server already set up. Detects BigBlueButton,
-                      Odoo, Proxmox and YunoHost, shows the state of each step (configuration, hardening, bans,
-                      timers, backups), then runs those that remain, one question for each (root, on a terminal;
-                      otherwise the state and the commands only). Exit code 1 when something remains.
+  --first-setup       a new server, after the git clone, or the check of a server already set up. Any Linux; detects
+                      BigBlueButton, Odoo, Proxmox and YunoHost, which have more steps. Shows the state of
+                      each step (configuration, hardening, bans, timers, backups), then runs those that
+                      remain, one question for each (root, on a terminal; otherwise the
+                      state and the commands only). Exit code 1 when something remains.
   --force             with --fetch: also when the repository holds local changes (they are lost)
   --help              this help (also -h)
   --install           add $REPO_DIR to the PATH of every user and the aliases rlq_fetch, rlq_status, rlq_version (root)
@@ -300,6 +301,7 @@ platform_present() {
     local r="${RLQ_PLATFORM_ROOT:-}"
     case "$1" in
         linux) [ "$(uname -s 2>/dev/null)" = "Linux" ] ;;
+        plain) platform_present linux && ! plateformes_applicables "bbb,odoo,proxmox,yunohost" ;;      # 1.37
         nginx) command -v nginx >/dev/null 2>&1 ;;
         odoo) command -v odoo >/dev/null 2>&1 || command -v odoo-bin >/dev/null 2>&1 || compgen -G "$r/etc/odoo*" >/dev/null || [ -d "$r/opt/odoo" ] ;;
         proxmox) command -v pveversion >/dev/null 2>&1 || [ -d "$r/etc/pve" ] ;;
@@ -490,16 +492,17 @@ cmd_config_merge_all() {
 
 # --- 1.28 / 1.29: first-setup: from the git clone to a working suite, and the check of a server already set up ----------------------------------
 # Each step: ID|PLATFORMS|KIND|FRENCH|ENGLISH. PLATFORMS: those of platform_present that need it, separated by commas. KIND: need, or option (asked with
-# "no" as the default answer, never counted as missing). The order matters: the trusted address first, so that no ban reaches the administrator; the ufw
+# "no" as the default answer, never counted as missing). 1.37: linux = every machine, plain = a Linux without any of the four applications. The order matters: the trusted address first, so that no ban reaches the administrator; the ufw
 # hook after the first download of the list it restores. A step already done is skipped, so the option can be run again at any time.
 FIRST_SETUP_STEPS=(
-    "path|bbb,odoo,proxmox,yunohost|need|PATH et alias pour tous les comptes|PATH and aliases for every account"
-    "completions|bbb,odoo,proxmox,yunohost|need|Complétion des commandes (touche Tab)|Completion of the commands (Tab key)"
-    "config|bbb,odoo,proxmox,yunohost|need|Fichiers de configuration de /etc/default|Configuration files of /etc/default"
-    "white-list|bbb,odoo,proxmox,yunohost|need|Votre adresse dans la liste blanche (jamais bannie)|Your address in the white list (never banned)"
-    "system|bbb,odoo,proxmox,yunohost|need|Système : mises à jour de sécurité, auditd, AIDE, fail2ban, avis quotidien|System: security updates, auditd, AIDE, fail2ban, daily notice"
+    "path|linux|need|PATH et alias pour tous les comptes|PATH and aliases for every account"
+    "completions|linux|need|Complétion des commandes (touche Tab)|Completion of the commands (Tab key)"
+    "config|linux|need|Fichiers de configuration de /etc/default|Configuration files of /etc/default"
+    "white-list|linux|need|Votre adresse dans la liste blanche (jamais bannie)|Your address in the white list (never banned)"
+    "system|linux|need|Système : mises à jour de sécurité, auditd, AIDE, fail2ban, avis quotidien|System: security updates, auditd, AIDE, fail2ban, daily notice"
     "nginx|bbb,odoo,yunohost|need|nginx : règles de sécurité, bannissement des sondes, journaux 6 mois, courriel|nginx: security rules, ban of the probes, logs 6 months, e-mail"
     "crowdsec|bbb,odoo,proxmox,yunohost|need|Liste d'attaquants de CrowdSec : premier téléchargement, puis mise à jour automatique|CrowdSec list of attackers: first download, then automatic update"
+    "crowdsec|plain|option|Liste d'attaquants de CrowdSec : premier téléchargement, puis mise à jour automatique|CrowdSec list of attackers: first download, then automatic update"
     "ufw-hook|bbb|need|Liste de CrowdSec remise à chaque démarrage d'ufw|CrowdSec list restored each time ufw starts"
     "ban-expiry|bbb,odoo,yunohost|need|Levée quotidienne des bannissements échus|Daily lift of the expired bans"
     "monitor|bbb,odoo,yunohost|need|Surveillance toutes les heures (web-monitor.py)|Monitoring every hour (web-monitor.py)"
@@ -508,8 +511,8 @@ FIRST_SETUP_STEPS=(
     "pve-watch|proxmox|need|Surveillance de l'hôte et de ses machines toutes les 15 minutes|Watch of the host and its guests every 15 minutes"
     "collect|proxmox|need|Collecte quotidienne des journaux et des rapports (un seul fichier)|Daily collection of the logs and reports (a single file)"
     "backup-job|proxmox|need|Tâche de sauvegarde des machines dans Proxmox|Backup job of the guests in Proxmox"
-    "units|bbb,odoo,proxmox,yunohost|need|Services installés avec les réglages des programmes d'aujourd'hui|Services installed with the settings of the programs of today"
-    "attack-hourly|bbb,odoo,yunohost|option|Rapport d'attaques toutes les heures|Attack report every hour"
+    "units|linux|need|Services installés avec les réglages des programmes d'aujourd'hui|Services installed with the settings of the programs of today"
+    "attack-hourly|bbb,odoo,yunohost,plain|option|Rapport d'attaques toutes les heures|Attack report every hour"
     "host-health|proxmox|option|Santé des disques et des machines toutes les heures (host-perf-audit.py)|Health of the disks and guests every hour (host-perf-audit.py)"
     "ban-sync|proxmox|option|Liste d'adresses bannies partagée (rapport seulement, tant que APPLY=yes n'est pas réglé)|Shared list of banned addresses (report only, until APPLY=yes is set)"
 )
@@ -541,6 +544,7 @@ first_setup_commands() {
 #   ok       in place                          todo     missing: the commands of the step
 #   again    in place, but to run again        look     in place, but something to read or to do by hand (FS_REASON says what)
 #   root     cannot be read by this account
+#   na       the program of the step does not support this Linux (FS_REASON says why): never asked, never counted
 first_setup_state() {
     local r="${RLQ_PLATFORM_ROOT:-}" f
     FS_STATE=todo; FS_REASON=""
@@ -554,11 +558,19 @@ first_setup_state() {
         config) [ -f "$r/etc/default/system-hardening.conf" ] && FS_STATE=ok ;;      # --config-merge creates it on every Linux server
         white-list) grep -qE '^[[:space:]]*[^#[:space:]]' "$r/etc/default/nginx-tools-white-list.conf" 2>/dev/null && FS_STATE=ok ;;
         system)
+            if ! hardening_supported; then
+                FS_STATE=na; FS_REASON="$(t "system-hardening.sh ne modifie que Debian 12 et plus, Ubuntu 20.04 et plus et Proxmox VE 9 ; vérification seulement : sudo $REPO_DIR/system-hardening.sh --check" "system-hardening.sh only changes Debian 12 and later, Ubuntu 20.04 and later and Proxmox VE 9; check only: sudo $REPO_DIR/system-hardening.sh --check")"
+                return 0
+            fi
             first_setup_updates system-hardening
             if [ "$FS_STATE" = ok ] && [ -f "$r/etc/systemd/system/system-hardening-notify.timer" ]; then first_setup_unit system-hardening-notify.timer; fi
             if [ "$FS_STATE" = ok ] && [ -e "$r/lib/systemd/system/fail2ban.service" ]; then first_setup_unit_active fail2ban.service look; fi ;;
         nginx) first_setup_updates nginx-hardening ;;
-        crowdsec) [ -f "$r/etc/cron.d/sync-crowdsec-blocklist" ] && FS_STATE=ok ;;
+        crowdsec)
+            if [ -f "$r/etc/cron.d/sync-crowdsec-blocklist" ]; then FS_STATE=ok
+            elif ! command -v apt-get >/dev/null 2>&1; then
+                FS_STATE=na; FS_REASON="$(t "sync-crowdsec-blocklist.sh installe ses paquets avec apt-get, absent ici" "sync-crowdsec-blocklist.sh installs its packages with apt-get, missing here")"
+            fi ;;
         ufw-hook)
             f="$r/etc/ufw/after.init"
             if [ -e "$f" ] && [ ! -r "$f" ]; then FS_STATE=root
@@ -590,6 +602,20 @@ first_setup_state() {
         ban-sync) first_setup_unit pve-ban-sync.timer ;;
     esac
     return 0
+}
+
+# hardening_supported (1.37): 0 when system-hardening.sh --update accepts this system (same rule as its SUPPORTED). Without os-release: 0, the program decides.
+hardening_supported() {
+    local file="${RLQ_PLATFORM_ROOT:-}/etc/os-release" id major
+    [ -r "$file" ] || return 0
+    id="$(sed -n 's/^ID=//p' "$file" | tr -d "\"'" | head -n 1)"
+    major="$(sed -n 's/^VERSION_ID=//p' "$file" | tr -d "\"'" | head -n 1)"; major="${major%%.*}"
+    case "$major" in ""|*[!0-9]*) return 1 ;; esac
+    case "$id" in
+        debian) [ "$major" -ge 12 ] ;;
+        ubuntu) [ "$major" -ge 20 ] ;;
+        *) return 1 ;;
+    esac
 }
 
 # first_setup_unit NAME.timer: installed, started, and its last run not failed.
@@ -681,6 +707,10 @@ first_setup_after() {
     tl "À faire ensuite, à la main :" "To do next, by hand:"
     for platform in "$@"; do
         case "$platform" in
+            linux)
+                echo "  sudo $REPO_DIR/system-hardening.sh --check"
+                tl "  après l'installation de BigBlueButton, d'Odoo, de YunoHost ou de Proxmox : relancer rlq.sh --first-setup, qui ajoute leurs étapes" \
+                   "  after the installation of BigBlueButton, Odoo, YunoHost or Proxmox: run rlq.sh --first-setup again, it adds their steps" ;;
             bbb)
                 echo "  bbb-conf --check"
                 tl "  une réunion d'essai (micro, caméra, partage d'écran)" "  a test meeting (microphone, camera, screen sharing)"
@@ -720,6 +750,7 @@ first_setup_show() {
     fi
     case "$FS_STATE" in
         ok) echo "  ${vert}[OK]${fin}    $2. $label"; return 0 ;;
+        na) echo "  [--]    $2. $label $(t "(non offert sur ce système)" "(not available on this system)")"; echo "              $FS_REASON"; return 0 ;;
         root) echo "  [?]     $2. $label : $(t "root requis pour vérifier" "root required to check")"; return 0 ;;
         todo) echo "  ${rouge}[TODO]${fin}  $2. $label" ;;
         *) echo "  ${jaune}[ATTN]${fin}  $2. $label"; [ -z "$FS_REASON" ] || echo "              $FS_REASON" ;;
@@ -757,7 +788,12 @@ cmd_first_setup() {
     for platform in proxmox yunohost bbb odoo; do
         platform_present "$platform" && { platforms+=("$platform"); names+="${names:+, }$(platform_label "$platform")"; }
     done
-    [ "${#platforms[@]}" -gt 0 ] || die "$(t "ni BigBlueButton, ni Odoo, ni Proxmox, ni YunoHost ici : installer d'abord le logiciel (pour BigBlueButton : bbb-install.sh), puis relancer" "no BigBlueButton, Odoo, Proxmox or YunoHost here: install the software first (for BigBlueButton: bbb-install.sh), then run this again")"
+    platform_present linux || die "$(t "--first-setup demande Linux" "--first-setup needs Linux")"
+    # 1.37: any Linux; without one of the four applications, the common steps only
+    if [ "${#platforms[@]}" -eq 0 ]; then
+        platforms=(linux)
+        names="$(t "Linux, sans BigBlueButton, Odoo, Proxmox ni YunoHost (étapes communes seulement)" "Linux, without BigBlueButton, Odoo, Proxmox or YunoHost (common steps only)")"
+    fi
     cd "$REPO_DIR" || die "$REPO_DIR not found (clone it first)"
     if [ "$COLOR_ON" = 1 ]; then vert=$'\e[1;32m'; jaune=$'\e[1;33m'; rouge=$'\e[1;31m'; fin=$'\e[0m'; fi
     for entry in "${FIRST_SETUP_STEPS[@]}"; do

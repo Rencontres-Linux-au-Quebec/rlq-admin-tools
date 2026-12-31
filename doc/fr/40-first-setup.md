@@ -1,10 +1,10 @@
 # Nouveau serveur, ou vérification d'un serveur : `--first-setup`
 
-En bref : installer le logiciel (BigBlueButton, Odoo, YunoHost ou Proxmox), cloner la suite, puis lancer **`rlq.sh --first-setup`**. Le programme reconnaît le serveur, montre l'état de chaque étape, puis fait celles qui manquent, avec une question pour chacune. Sur un serveur déjà installé, la même commande sert de **vérification**.
+En bref : installer le logiciel s'il y en a un (BigBlueButton, Odoo, YunoHost ou Proxmox), cloner la suite, puis lancer **`rlq.sh --first-setup`**. La commande fonctionne sur **tout Linux**. Le programme reconnaît le serveur, montre l'état de chaque étape, puis fait celles qui manquent, avec une question pour chacune. Sur un serveur déjà installé, la même commande sert de **vérification**.
 
 ## Avant
 
-1. Le logiciel fonctionne déjà (pour BigBlueButton : `bbb-install.sh`, puis `bbb-conf --check`). Nos programmes ajoutent des règles aux siennes : ils ont besoin de ses fichiers.
+1. Le logiciel, s'il y en a un, fonctionne déjà (pour BigBlueButton : `bbb-install.sh`, puis `bbb-conf --check`). Nos programmes ajoutent des règles aux siennes : ils ont besoin de ses fichiers.
 2. Une clé SSH est installée pour votre compte.
 3. Vous connaissez votre adresse IP publique : elle va dans la liste blanche, avant tout bannissement automatique.
 
@@ -17,6 +17,12 @@ sudo /opt/rlq-admin-tools/rlq.sh --first-setup
 ```
 
 Une étape déjà faite est sautée : la commande peut être relancée après une interruption, ou pour vérifier. Sans terminal ou sans root, elle montre seulement la liste.
+
+## Un Linux ordinaire
+
+Sans BigBlueButton, Odoo, YunoHost ni Proxmox, seules les étapes communes sont montrées : PATH et alias, complétion, configuration, liste blanche, système et services installés. La liste de CrowdSec et le rapport d'attaques sont facultatifs. Si l'un des quatre logiciels est installé plus tard, relancer la commande : ses étapes s'ajoutent.
+
+`system-hardening.sh --update` accepte seulement Debian 12 et plus, Ubuntu 20.04 et plus et Proxmox VE 9, et la liste de CrowdSec demande `apt-get`. Ailleurs (Fedora, Arch, etc.), ces deux étapes sont marquées « non offert sur ce système » : elles ne sont ni demandées ni comptées.
 
 ## Vérifier un serveur déjà installé
 
@@ -31,7 +37,7 @@ Rien n'est demandé, rien n'est modifié. Code de sortie : 0 quand tout est en p
 | `[OK]` | en place ; pour une minuterie : installée, démarrée, et son dernier passage n'a pas échoué |
 | `[TODO]` | absent : la commande est écrite dessous |
 | `[ATTN]` | en place, mais à refaire (programme plus récent que le dernier `--update`, réglages ou fichiers de nginx changés depuis, minuterie arrêtée) ou à lire (échec, alerte trouvée) |
-| `[--]` | étape facultative, absente : ne compte pas |
+| `[--]` | étape facultative absente, ou non offerte sur ce système : ne compte pas |
 | `[?]` | illisible sans root |
 
 Pour `system-hardening.sh` et `nginx-hardening.sh`, la preuve est la trace laissée par leur dernier `--update` (`/var/lib/nginx-tools/updates/`) : la même que les indicateurs MAJ-SYS et MAJ-NGX d'`app-log-live.py`.
@@ -48,7 +54,7 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 | Liste blanche | à la main, ou demandée par `--first-setup` | tous | `/etc/default/nginx-tools-white-list.conf` |
 | Système | `system-hardening.sh --update` | tous | mises à jour de sécurité, auditd, AIDE, fail2ban, minuterie `system-hardening-notify` |
 | nginx | `nginx-hardening.sh --update` | BigBlueButton, Odoo, YunoHost | règles de sécurité, prison des sondes, journaux 6 mois, relais de courriel (demandé) |
-| CrowdSec | `sync-crowdsec-blocklist.sh`, puis `sync-crowdsec-blocklist.sh --install-cron` | tous | `/etc/cron.d/sync-crowdsec-blocklist` |
+| CrowdSec | `sync-crowdsec-blocklist.sh`, puis `sync-crowdsec-blocklist.sh --install-cron` | tous (facultatif sur un Linux ordinaire) | `/etc/cron.d/sync-crowdsec-blocklist` |
 | ufw | `sync-crowdsec-blocklist.sh --ufw-hook` | BigBlueButton | bloc dans `/etc/ufw/after.init` |
 | Bannissements échus | `nginx-log-audit.sh --unban-expired --yes --no-prompt` | BigBlueButton, Odoo, YunoHost | `/etc/cron.d/nginx-log-audit-expiry`, chaque jour à 04:23 |
 | Surveillance | `web-monitor.py --install-timer --interval-hours 1` | BigBlueButton, Odoo, YunoHost | minuterie `web-monitor`, toutes les heures |
@@ -58,7 +64,7 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 | Collecte quotidienne | `collect-daily-to-send.sh --setup`, puis `collect-daily-to-send.sh --install-timer` | Proxmox | minuterie `collect-daily-to-send` |
 | Sauvegarde des machines | dans l'interface de Proxmox | Proxmox | `/etc/pve/jobs.cfg` |
 | Services installés | la commande affichée (`--install-timer` ou `--install-service` du programme) | tous | chaque service systemd de la suite a les réglages que son programme écrirait aujourd'hui ; aussi vérifié après `rlq.sh --fetch` |
-| Facultatif : rapport d'attaques | `attack-daily-report.py --enable-hourly` | BigBlueButton, Odoo, YunoHost | minuterie `attack-daily-report-hourly` |
+| Facultatif : rapport d'attaques | `attack-daily-report.py --enable-hourly` | BigBlueButton, Odoo, YunoHost, Linux ordinaire | minuterie `attack-daily-report-hourly` |
 | Facultatif : santé de l'hôte | `host-perf-audit.py --install-timer` | Proxmox | minuterie `host-perf-audit-health` |
 | Facultatif : bannissements partagés | `pve-ban-sync.py --install-timer` | Proxmox | minuterie `pve-ban-sync`, rapport seulement tant que `APPLY=yes` n'est pas réglé |
 

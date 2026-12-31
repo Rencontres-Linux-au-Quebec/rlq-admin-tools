@@ -58,7 +58,7 @@ Shared components live in `apps/` (profile detection, report generator, i18n, an
 
 ## Installation
 
-To set up a new server, or to check one (`rlq.sh --first-setup` for BigBlueButton, Odoo, Proxmox and YunoHost, from the git clone to the timers), see [New server, or check of a server](40-first-setup.md).
+To set up a new server, or to check one (`rlq.sh --first-setup` for any Linux, with the steps of BigBlueButton, Odoo, Proxmox and YunoHost, from the git clone to the timers), see [New server, or check of a server](40-first-setup.md).
 To upgrade BigBlueButton (before and after `bbb-install.sh`), see [Upgrading BigBlueButton](39-bbb-upgrade.md).
 
 The programs are installed and updated with **Git**. The full procedure, the first installation, the update and first steps with Git are in [Installation and updates with Git](32-installation-git.md).

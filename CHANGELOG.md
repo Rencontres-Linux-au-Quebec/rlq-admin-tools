@@ -638,6 +638,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.37.20261230.194531 - --first-setup works on any Linux
+
+- Title: --first-setup works on any Linux.
+- Reason for the request: request of 2026-12-30: --first-setup must work on every Linux; it refused a PC with Ubuntu 24.04 without BigBlueButton, Odoo, Proxmox or YunoHost.
+- Changes: FIRST_SETUP_STEPS: the common steps are for the platform linux; the CrowdSec list and the hourly attack report are optional on a plain Linux; platform_present(): plain (new), a Linux without any of the four applications; hardening_supported() (new); first_setup_state(): state na (new); first_setup_after(): advice for a plain Linux; cmd_first_setup(). Files: rlq.sh, completions, doc (00-overview.md, 40-first-setup.md).
+- Bugs fixed: symptom: "ERROR: no BigBlueButton, Odoo, Proxmox or YunoHost here" (exit code 2) on a plain Linux, while --applicable lists five programs that can run there. Diagnosis: cmd_first_setup() stopped when none of the four applications was found, and no step was declared for Linux itself. Fix: the common steps are shown and run on any Linux.
+- Safeguards and edge cases: a system that system-hardening.sh --update refuses (other than Debian 12, Ubuntu 20.04 and later), or without apt-get for the CrowdSec list: the step is shown as not available, never asked, never counted. The steps of nginx are not offered on a plain Linux, even with nginx: its hardening only has profiles for Odoo, BigBlueButton and YunoHost. The steps of the four applications are unchanged.
+- Checks performed: ShellCheck 0.11.0; test_rlq_first_setup (3 new tests: plain Linux, all its steps on a terminal, Fedora, Arch and Debian 11 without apt-get), test_rlq_applicable, test_docs, test_i18n, test_completions, test_pve_watch, test_pve_dashboard, test_color, test_menu, test_ctrl_c, test_saisie_terminal, test_updates, test_units pass; test_conventions passes, except four sub-tests of test_sbin_ajoutes_a_la_fin_sans_masquer (nix PATH of the session). run-all.sh not run in full. Not run on a real plain Linux with root.
+- Action required: none. After rlq.sh --fetch: sudo rlq.sh --first-setup.
+
 ### 1.36.20261230.180746 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.

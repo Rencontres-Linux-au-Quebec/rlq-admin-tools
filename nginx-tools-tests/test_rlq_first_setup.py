@@ -1,4 +1,4 @@
-"""rlq.sh --first-setup: the steps of a new server, and the check of one (BigBlueButton, Odoo, Proxmox, YunoHost)."""
+"""rlq.sh --first-setup: the steps of a new server, and the check of one (any Linux, BigBlueButton, Odoo, Proxmox, YunoHost)."""
 import json
 import os
 import pty
@@ -134,13 +134,52 @@ class PremiereInstallation(unittest.TestCase):
                                         "--install-cron", "--ufw-hook", "--unban-expired", "--install-timer")]
         self.assertEqual(ordre, sorted(ordre))                      # the white list comes before anything that bans
 
-    @unittest.skipIf(any(shutil.which(c) for c in ("bbb-conf", "odoo", "odoo-bin", "pveversion", "yunohost")), "one of the platforms is installed here")
-    def test_refuse_sans_plateforme(self):
-        vide = os.path.join(self.d, "vide")
-        os.makedirs(vide)
-        rc, out = self.sans_terminal(RLQ_PLATFORM_ROOT=vide)
-        self.assertEqual(rc, 2)
-        self.assertIn("installer d'abord le logiciel", out)
+    SANS_PLATEFORME = unittest.skipIf(any(shutil.which(c) for c in ("bbb-conf", "odoo", "odoo-bin", "pveversion", "yunohost")), "one of the platforms is installed here")
+
+    def linux(self, os_release):
+        shutil.rmtree(os.path.join(self.racine, "etc/bigbluebutton"))
+        self.poser("etc/os-release", os_release)
+
+    @SANS_PLATEFORME
+    def test_linux_ordinaire_etapes_communes(self):
+        self.linux('ID=ubuntu\nVERSION_ID="24.04"\n')
+        rc, out = self.sans_terminal("--check")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("Détecté : Linux, sans BigBlueButton", out)
+        self.assertEqual((out.count("[TODO]"), out.count("[--]")), (5, 2), out)
+        self.assertEqual(out.count("Liste d'attaquants de CrowdSec"), 1, out)          # optional here, not listed twice
+        for absent in ("nginx-hardening.sh", "web-monitor", "odoo-", "pve-", "ufw-hook", "ERROR"):
+            self.assertNotIn(absent, out)
+        self.assertEqual(self.journal(), [])
+
+    @SANS_PLATEFORME
+    @unittest.skipUnless(os.geteuid() == 0, "root required")
+    def test_linux_ordinaire_toutes_les_etapes(self):
+        self.linux("ID=debian\nVERSION_ID=13\n")
+        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison"), (QUESTION, ""), (FACULTATIF, ""), (FACULTATIF, "")])
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.journal(), ["rlq.sh --install", "rlq.sh --install-completions", "rlq.sh --config-merge", "system-hardening.sh --update"])
+        self.assertIn("relancer rlq.sh --first-setup", out)
+        self.assertEqual(self.sans_terminal("--check")[0], 0)
+
+    @SANS_PLATEFORME
+    def test_linux_sans_apt_etapes_non_offertes(self):
+        outils = os.path.join(self.d, "sans-apt")
+        os.makedirs(outils)
+        for dossier in self.env["PATH"].split(":"):
+            for nom in os.listdir(dossier) if os.path.isdir(dossier) else ():
+                if nom != "apt-get" and not os.path.lexists(os.path.join(outils, nom)):
+                    os.symlink(os.path.join(dossier, nom), os.path.join(outils, nom))
+        for os_release in ("ID=fedora\nVERSION_ID=43\n", "ID=arch\n", "ID=debian\nVERSION_ID=11\n"):
+            with self.subTest(os_release):
+                if os.path.isdir(os.path.join(self.racine, "etc/bigbluebutton")):
+                    self.linux(os_release)
+                self.poser("etc/os-release", os_release)
+                rc, out = self.sans_terminal("--check", PATH=outils)
+                self.assertEqual(rc, 1, out)
+                self.assertEqual((out.count("[TODO]"), out.count("non offert sur ce système")), (4, 2), out)
+                self.assertNotIn("system-hardening.sh --update", out)
+                self.assertNotIn("--install-cron", out)
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_toutes_les_etapes_puis_relance(self):
