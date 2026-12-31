@@ -8,8 +8,54 @@
 # ========================================================================================================================
 # Library (sourced by the bash programs): missing software checked at startup, installed after a question (apps/_requis.py).
 #   requis_verifier PROGRAM "COMMAND:PACKAGE:REASON" ...
+#   requis_gestionnaire              prints the package manager: apt-get, dnf, zypper, pacman, or nothing (same rule as gestionnaire() in Python)
+#   requis_commande PACKAGE...       prints the command that installs these Debian packages here (names: apps/_requis-packages.tsv), or nothing
 # Never stops the program (always returns 0). Without python3: one line with the command, nothing is installed.
 # shellcheck shell=bash
+
+requis_gestionnaire() {
+    local line key ids="" like="" word manager path="$PATH:/usr/sbin:/sbin"
+    [[ -e /run/ostree-booted ]] && return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        key="${line%%=*}"; line="${line#*=}"; line="${line//[\"\']/}"
+        case "$key" in ID) ids="$line" ;; ID_LIKE) like="$line" ;; esac
+    done < <(cat "${NGINX_TOOLS_OS_RELEASE:-/etc/os-release}" 2>/dev/null)
+    for word in $ids $like; do
+        case "${word,,}" in
+            debian|debian-*|ubuntu|ubuntu-*) manager="apt-get" ;;
+            fedora|fedora-*|rhel|rhel-*|centos|centos-*) manager="dnf" ;;
+            suse|suse-*|opensuse|opensuse-*) manager="zypper" ;;
+            arch|arch-*) manager="pacman" ;;
+            *) continue ;;
+        esac
+        if PATH="$path" command -v "$manager" >/dev/null 2>&1; then echo "$manager"; return 0; fi
+    done
+    for manager in apt-get dnf zypper pacman; do
+        if PATH="$path" command -v "$manager" >/dev/null 2>&1; then echo "$manager"; return 0; fi
+    done
+    return 0
+}
+
+requis_commande() {
+    local manager package debian dnf zypper pacman names="" found
+    manager="$(requis_gestionnaire)"
+    for package in "$@"; do
+        found=""
+        if [[ "$manager" == apt-get ]]; then found="$package"
+        else
+            while IFS=$'\t' read -r debian dnf zypper pacman; do
+                [[ "$debian" == "$package" ]] || continue
+                case "$manager" in dnf) found="$dnf" ;; zypper) found="$zypper" ;; pacman) found="$pacman" ;; esac
+            done < <(cat "$(dirname "${BASH_SOURCE[0]}")/_requis-packages.tsv" 2>/dev/null)
+        fi
+        [[ -z "$found" || "$found" == - ]] || names+=" $found"
+    done
+    [[ -n "$names" ]] || return 0
+    case "$manager" in
+        pacman) echo "pacman -S --needed$names" ;;
+        *) echo "$manager install$names" ;;
+    esac
+}
 
 requis_verifier() {
     local programme="$1"; shift
@@ -32,6 +78,10 @@ requis_verifier() {
     for besoin in "$@"; do
         command -v "${besoin%%:*}" >/dev/null 2>&1 || { local reste="${besoin#*:}"; manquants+=("${reste%%:*}"); }
     done
-    (( ${#manquants[@]} > 0 )) && echo "[ATTN] apt-get install -y ${manquants[*]}" >&2
+    local commande=""
+    if (( ${#manquants[@]} > 0 )); then commande="$(requis_commande "${manquants[@]}")"; fi
+    if [[ -n "$commande" ]]; then echo "[ATTN] $commande" >&2
+    elif (( ${#manquants[@]} > 0 )) && [[ -z "$(requis_gestionnaire)" ]]; then echo "[ATTN] ${manquants[*]}" >&2
+    fi
     return 0
 }

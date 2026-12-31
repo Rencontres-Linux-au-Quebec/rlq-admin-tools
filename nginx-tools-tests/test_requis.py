@@ -121,6 +121,91 @@ class Requis(unittest.TestCase):
             self.r.verifier("prog.sh", self.besoins, "en", sortie)
         self.assertIn("absent (pkg-absent: reason) missing; to install: sudo apt-get install -y pkg-absent", sortie.getvalue())
 
+    def distribution(self, texte):
+        chemin = os.path.join(self.etat, "os-release")
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write(texte)
+        os.environ["NGINX_TOOLS_OS_RELEASE"] = chemin
+
+    AUTRES = (("dnf", 'NAME="Fedora Linux"\nID=fedora\n', "dnf install -y ImageMagick ImageMagick-heic"),
+              ("dnf", 'ID="rocky"\nID_LIKE="rhel centos fedora"\n', "dnf install -y ImageMagick ImageMagick-heic"),
+              ("zypper", 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n', "zypper --non-interactive install ImageMagick"),
+              ("pacman", "ID=arch\n", "pacman -S --needed --noconfirm imagemagick libheif libjpeg-turbo libwebp"),
+              ("pacman", "ID=manjaro\nID_LIKE=arch\n", "pacman -S --needed --noconfirm imagemagick libheif libjpeg-turbo libwebp"))
+
+    def test_autres_distributions(self):
+        """The manager of the distribution, even when apt-get is also there (Fedora and Arch have a package of apt)."""
+        self.besoins = [("absent", "imagemagick", "raison|reason")]
+        for g, texte, commande in self.AUTRES:
+            with self.subTest(systeme=texte):
+                shutil.rmtree(self.etat); os.makedirs(self.etat)
+                self.distribution(texte)
+                self.r.present = lambda c, g=g: c in ("apt-get", g)
+                self.assertIn("pour les installer : sudo " + commande, self.lancer(euid=1000))
+                tty = FauxTerminal("o\n")
+                with mock.patch.object(self.r.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+                    self.lancer(terminal=tty)
+                self.assertEqual([a.args[0] for a in run.call_args_list], [commande.split()])
+                self.assertIn(f"Installer maintenant ({commande}) ? [o/N]", "".join(tty.ecrit))
+
+    def test_paquet_sans_nom_connu_ou_hors_depots(self):
+        self.distribution("ID=fedora\n")
+        self.r.present = lambda c: c == "dnf"
+        self.besoins = [("absent", "pkg-absent", ""), ("decodeur", "libheif-plugin-libde265", "")]
+        sortie = self.lancer(euid=1000)
+        self.assertIn("absent (pkg-absent) manquant(s) : à installer avec les outils de la distribution", sortie)
+        self.assertNotIn("dnf", sortie)                  # never a guessed name
+        self.assertNotIn("libde265", sortie)             # "-": the program explains
+
+    def test_systeme_en_lecture_seule(self):
+        self.distribution("ID=fedora\n")
+        self.r.present = lambda c: c == "dnf"
+        self.r.OSTREE = self.etat
+        self.assertIsNone(self.r.gestionnaire())
+
+    def test_echec_de_pacman_et_code_de_zypper(self):
+        self.besoins = [("absent", "graphicsmagick", "")]
+        for g, ident, code, attendu in (("pacman", "arch", 1, "pacman -Syu"), ("zypper", "opensuse-leap", 103, "[OK]"), ("zypper", "opensuse-leap", 104, "[FAIL]")):
+            with self.subTest(gestionnaire=g, code=code):
+                self.distribution(f"ID={ident}\n")
+                self.r.present = lambda c, g=g: c == g
+                tty = FauxTerminal("o\n")
+                with mock.patch.object(self.r.subprocess, "run", return_value=subprocess.CompletedProcess([], code, "", "error: target not found")):
+                    self.lancer(terminal=tty)
+                self.assertIn(attendu, "".join(tty.ecrit))
+
+    def test_bash_et_python_choisissent_le_meme_gestionnaire(self):
+        """apps/_requis.sh has its own copy of the rule, for the systems without python3 (a minimal Arch)."""
+        binaires = os.path.join(self.etat, "bin")
+        os.makedirs(binaires)
+        for g in ("apt-get", "dnf", "zypper", "pacman"):
+            with open(os.path.join(binaires, g), "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(os.path.join(binaires, g), 0o755)
+        os.environ["PATH"] = binaires + ":" + os.environ["PATH"]
+        self.r = charger()
+        textes = [t for _, t, _ in self.AUTRES] + ["ID=debian\n", 'ID=linuxmint\nID_LIKE="ubuntu debian"\n', "ID=unknown\n", ""]
+        for texte in textes:
+            with self.subTest(systeme=texte):
+                chemin = os.path.join(self.etat, "os-release-bash")
+                with open(chemin, "w", encoding="utf-8") as f:
+                    f.write(texte)
+                os.environ["NGINX_TOOLS_OS_RELEASE"] = chemin
+                g = self.r.gestionnaire()
+                r = subprocess.run(["bash", "-c", f'set -u; . "{REQUIS_SH}"; requis_gestionnaire; requis_commande graphicsmagick libheif-plugin-libde265 imagemagick'],
+                                   capture_output=True, text=True, check=True)
+                paquets = [p for d in ("graphicsmagick", "libheif-plugin-libde265", "imagemagick") for p in self.r.paquets_de(d, g)]
+                lignes = r.stdout.splitlines()
+                self.assertEqual(lignes[0], g)
+                self.assertEqual([m for m in lignes[1].split() if m not in ("install", "-S", "--needed")], [g, *paquets])
+
+    def test_table_des_paquets(self):
+        with open(self.r.PAQUETS_TSV, encoding="utf-8") as f:
+            lignes = [x.rstrip("\n") for x in f if not x.startswith("#")]
+        self.assertEqual(lignes, sorted(lignes))
+        for ligne in lignes:
+            self.assertRegex(ligne, r"^[a-z0-9.+-]+(\t[A-Za-z0-9.+-]+( [A-Za-z0-9.+-]+)*){3}$")
+
     def test_bash_tout_present_sans_python(self):
         """apps/_requis.sh: every command present -> returns at once (python3 is not started: nginx-log-audit.sh runs under the fail2ban timeout)."""
         env = {k: v for k, v in os.environ.items() if k not in ("NGINX_TOOLS_INSTALL", "NGINX_TOOLS_TESTS")}

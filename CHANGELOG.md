@@ -48,6 +48,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.215.20261230.212623 - Missing software: dnf, zypper and pacman
+
+- Title: Missing software: dnf, zypper and pacman.
+- Reason for the request: request of 2026-12-30: convert-img.sh must support the other popular Linux distributions (Fedora, openSUSE, Arch Linux...).
+- Changes: apps/_requis.py 1.2 and apps/_requis.sh, used by every program; convert-img.sh 1.10.
+- Bugs fixed: see convert-img.sh 1.10.
+- Safeguards and edge cases: unchanged on Debian and Ubuntu.
+- Checks performed: see apps/_requis.py 1.2.
+- Action required: none.
+
 ### 1.214.20261230.180746 - --color in rlq.sh; yunohost-check.sh --list no longer runs without end
 
 - Title: --color in rlq.sh; yunohost-check.sh --list no longer runs without end.
@@ -8405,6 +8415,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required: none.
 
 ## convert-img.sh
+
+### 1.10.20261230.212623 - Fedora, RHEL, openSUSE and Arch Linux
+
+- Title: Fedora, RHEL, openSUSE and Arch Linux.
+- Reason for the request: request of 2026-12-30: convert-img.sh must support the other popular Linux distributions (Fedora, openSUSE, Arch Linux...).
+- Changes: the missing software is installed, or its command shown, with apt-get, dnf, zypper or pacman and the package names of the system (install_hint, hevc_hint, policy_file, formats_missing, check_software); python3 is checked too (dates of the pictures). Files: convert-img.sh, doc/fr and doc/en 41-convert-img.md, test_convert_img.py.
+- Bugs fixed: symptom: on another distribution than Debian and Ubuntu, the advice named apt-get and packages that do not exist there. Diagnosis: the names were written in the messages. Fix: they come from apps/_requis-packages.tsv. Also: the message of recent libheif versions about a missing HEVC decoder ("No decoding plugin installed") was reported as a damaged picture.
+- Safeguards and edge cases: Fedora and openSUSE do not ship the HEVC decoder: the program names the repository to enable (RPM Fusion, VideoLAN or Packman) and never adds it; ImageMagick without its HEIC, JPEG or WebP packages (separate on Fedora and Arch) is detected; RHEL and its derivatives need EPEL.
+- Checks performed: ShellCheck and ruff without a finding; test_convert_img (3 new tests) and the related modules; run without python3 and with a simulated pacman. Package managers simulated: not run on a real Fedora, openSUSE or Arch.
+- Action required: none on Debian and Ubuntu. On Fedora and openSUSE, enable the repository of the HEVC decoder to read iPhone pictures.
 
 ### 1.9.20261230.201735 - Date and GPS position kept by --remove-background
 
@@ -18036,6 +18056,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
 
 ## apps/_requis.py
+
+### 1.2.20261230.212623 - dnf, zypper and pacman, besides apt-get
+
+- Title: dnf, zypper and pacman, besides apt-get.
+- Reason for the request: request of 2026-12-30: convert-img.sh must support the other popular Linux distributions (Fedora, openSUSE, Arch Linux...).
+- Changes: gestionnaire(): the package manager of /etc/os-release (ID, ID_LIKE), else the first one found; paquets_de(): names of apps/_requis-packages.tsv (new); _installer(). apps/_requis.sh: requis_gestionnaire and requis_commande, the same rule for the systems without python3. Files: apps/_requis.py, apps/_requis.sh, apps/_requis-packages.tsv, doc/fr and doc/en 00-overview.md, test_requis.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: unchanged on Debian and Ubuntu; a package that is not in the table is named, never guessed; os-release comes first, because Fedora and Arch also have a package of apt; read-only systems (/run/ostree-booted): nothing is installed; codes 102 and 103 of zypper mean installed; after a failure of pacman, the full update is advised, never launched.
+- Checks performed: test_requis.py (6 new tests, one compares the rule of Bash with the one of Python). Package managers simulated: not run on a real Fedora, openSUSE or Arch.
+- Action required: none.
 
 ### 1.1.20261209.214528 - The terminal question appears on a real terminal
 
