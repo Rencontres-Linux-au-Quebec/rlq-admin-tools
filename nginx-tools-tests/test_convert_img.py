@@ -25,7 +25,8 @@ FAKE = """#!/bin/bash
 if [ "$1" = -list ]; then echo "     HEIC* HEIC      r--   Apple High efficiency Image Format"; echo "     WEBP* WEBP      rw+   WebP Image Format"; exit 0; fi
 if [ "$1" = -ping ]; then echo "640x480"; exit 0; fi
 case "$*" in *"%w %h"*) echo "640 480"; exit 0 ;; esac
-case "$*" in */tile?.png) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
+case "$*" in *rgb:-) if [ "$FAKE_SIDES" = plain ]; then head -c 12288 /dev/zero; else seq 1 9999 | head -c 12288; fi; exit 0 ;; esac
+case "$*" in */tile?.png|*/cut.png) for a in "$@"; do last="$a"; done; echo "$*" > "$last"; exit 0 ;; esac
 case "$*" in *-append*) for a in "$@"; do last="$a"; done; { echo "$*"; cat "$2" "$3" "$7" "$8"; } > "$last"; exit 0 ;; esac
 content="$(tr -d '\\0')"
 case "$content" in
@@ -229,6 +230,49 @@ class ConvertImg(unittest.TestCase):
             self.photo(name, (HEIC if name.endswith("heic") else self.PNG) + name.encode())
         return ("1.png", "2.png", "3.png", "4.heic")
 
+    def rembg(self, script='echo "$*" >> "$REMBG_LOG"; echo mask > "${@: -1}"'):
+        path = os.path.join(self.d, "bin", "rembg")
+        self.write(path, b"#!/bin/bash\n" + script.encode() + b"\n")
+        os.chmod(path, 0o755)
+        self.env["REMBG_LOG"] = os.path.join(self.d, "rembg.log")
+
+    def test_plain_background(self):
+        self.photo("a.jpg", JFIF)
+        out = self.run_program("--remove-background", "-v", "a.jpg", FAKE_SIDES="plain")
+        self.assertIn("a.nobg.png (background removed: color)", out)
+        self.assertRegex(out, r"-bordercolor #000000 -border 1x1 -fuzz 10% -fill none -draw (matte|alpha) 0,0 floodfill -shave 1x1")
+        self.assertEqual(self.names(), ["a.jpg", "a.nobg.png"])
+        self.assertEqual(self.read("a.jpg"), JFIF)
+        self.run_program("--remove-background", FAKE_SIDES="plain")
+        self.assertEqual(self.names(), ["a.jpg", "a.nobg.png"])
+
+    def test_background_of_a_photo(self):
+        self.rembg()
+        self.photo("a.heic")
+        out = self.run_program("--remove-background", "--bg-model", "silueta", "-v")
+        self.assertIn("a.nobg.png (background removed: ai)", out)
+        self.assertIn("-resize 640x480! ) -alpha off -compose CopyOpacity -composite", out)
+        with open(self.env["REMBG_LOG"], encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"^i -m silueta -om \S+/small\.png \S+/mask\.png\n$")
+        self.run_program("--remove-background", "--format", "jpg", "-background", "#204080", "--resize", "50x")
+        self.assertIn(b"-background #204080 -alpha remove", self.read("a.nobg.50x.jpg"))
+        self.assertEqual(self.names(), ["a.heic", "a.nobg.50x.jpg", "a.nobg.png"])
+
+    def test_background_failures(self):
+        self.photo("a.jpg", JFIF)
+        self.rembg("echo broken >&2; exit 1")
+        self.assertIn("rembg failed", self.run_program("--remove-background", code=1))
+        os.remove(os.path.join(self.d, "bin", "rembg"))
+        if not shutil.which("rembg"):
+            out = self.run_program("--remove-background", code=1)
+            self.assertIn("the background is not plain", out)
+            self.assertIn('pipx install "rembg[cpu,cli]"', out)
+            self.assertIn("rembg is missing", self.run_program("--remove-background", "--bg-method", "ai", code=2))
+        self.assertEqual(self.names(), ["a.jpg"])
+        for args in (("--bg-model", "withoutbg"), ("--bg-method", "x"), ("--remove-background", "--combine", "x.png", "1", "2", "3", "4"), ("--rename", "--remove-background")):
+            with self.subTest(args=args):
+                self.run_program(*args, code=2)
+
     def test_combine(self):
         four = self.four()
         out = self.run_program("--combine", "all.png", "--resize", "1201x627", "-v", *four)
@@ -407,7 +451,7 @@ cat > /dev/null; echo "gm $*" """)
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
                 (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
-                (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
+                (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--bg-method", "x"), 2), (("--bg-model", "x"), 2), (("--remove-background", "--bg-method", "color"), 1), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
                 (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--engine", "x"), 2), (("--engine", "gm", "-splice", "1x1"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))
         for args, code in runs:
@@ -456,6 +500,11 @@ class RealPrograms(unittest.TestCase):
                         self.assertNotIn(struct.pack(">HHIH", 0x0112, 3, 1, 6), f.read())
         out = self.convert(engine, "a.png", "-resize", "90x90^", "-gravity", "center", "-extent", "90x90", "-quality", "91", "a.square.webp")
         self.assertIn("a.square.webp (90x90)", out)
+        out = self.convert(engine, "--remove-background", "a.png")
+        self.assertIn("a.nobg.png (background removed: color)", out)
+        with open(os.path.join(self.d, "a.nobg.png"), "rb") as f:
+            png = f.read()
+        self.assertTrue(png[25] in (4, 6) or b"tRNS" in png, "no transparency")
         for effect in ("none", "frame", "shadow", "3d"):
             for size, expected in (("301x201", "301x201"), ("300x", "300x")):
                 with self.subTest(engine=engine, effect=effect, size=size):

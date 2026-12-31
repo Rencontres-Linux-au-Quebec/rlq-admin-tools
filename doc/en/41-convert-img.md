@@ -14,6 +14,7 @@ Converts `.heic` (iPhone, iPad), `.jpg`, `.png` and `.webp` images to JPEG, PNG 
 - [Change the size](#change-the-size)
 - [Options of ImageMagick](#options-of-imagemagick)
 - [ImageMagick or GraphicsMagick](#imagemagick-or-graphicsmagick)
+- [Remove the background](#remove-the-background)
 - [Four images in one](#four-images-in-one)
 - [Date in the name](#date-in-the-name)
 - [Software needed](#software-needed)
@@ -71,6 +72,23 @@ convert-img.sh --engine graphicsmagick --jobs 1 ~/Pictures       # GraphicsMagic
 - `--combine` and its effects work with both; the shadow can be slightly different from one program to the other. For very large pictures, give the final size: `--resize 3840x2160`.
 - Only ImageMagick has `-auto-level`, `-brightness-contrast`, `-splice`, `-transpose` and `-transverse`.
 
+## Remove the background
+
+```bash
+convert-img.sh --remove-background photo.jpg                                    # photo.nobg.png, transparent background
+convert-img.sh --remove-background --format webp ~/Pictures                     # every image of a folder
+convert-img.sh --remove-background --format jpg -background '#204080' photo.jpg    # another background color
+convert-img.sh --remove-background --bg-method color logo.jpg                   # plain background only, without rembg
+```
+
+- **Plain background** (logo, product on white): the background is erased from the sides. The same color inside the subject is kept.
+- **Real photo**: `rembg` finds the subject. It is installed with `pipx install "rembg[cpu,cli]"` (Python 3.11 or later); in a terminal, the program offers to do it. The model is downloaded at the first use.
+- The choice between the two is automatic (`--bg-method auto`).
+- Everything is done on the computer: no picture is sent on the Internet.
+- The subject is looked for in a small copy, then the outline is enlarged: the image keeps its size, even with 200 megapixels.
+- People: try `--bg-model u2net_human_seg`. Difficult outline: `--bg-model birefnet-general`, slower.
+- Each model has its own license: check it before a commercial use, above all `bria-rmbg`.
+
 ## Four images in one
 
 ```bash
@@ -113,6 +131,8 @@ The originals are never changed (--rename changes their name only).
 PATH: folder (with its sub-folders) or image; default: the current folder. Also: IMAGE NEW_IMAGE.
 
 Options (sorted alphabetically):
+  --bg-method METHOD       with --remove-background: ai (rembg, for a real photo), color (plain background) or auto = color when the background is plain, otherwise ai (current: auto; key BG_METHOD)
+  --bg-model MODEL         model of rembg: u2net, u2netp (light), u2net_human_seg (people), isnet-general-use, birefnet-general (slow, more precise)... (current: u2net; key BG_MODEL)
   --changelog              show the change log of this program
   --color WHEN             colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)
   --combine NEW_IMAGE      puts FOUR images in a single one: top left, top right, bottom left, bottom right (see --effect and --resize)
@@ -132,6 +152,7 @@ Options (sorted alphabetically):
   --menu                   interactive menu of the common operations (terminal required)
   --output-dir FOLDER      write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default: next to the originals)
   --quality N              JPEG and WebP quality, 1 to 100 (current: 95; key QUALITY)
+  --remove-background      removes the background: photo.nobg.png, transparent; in jpg, white background or the one of -background (see --bg-method)
   --rename                 renames the ORIGINALS that do not start with a date, without any conversion: IMG_2111.JPG becomes 20260602_192728.img_2111.jpg
   --report-err             error report to copy and paste at the end
   --resize SIZE            1200x (width) or x627 (height) keep the proportions; 1200x627 gives exactly this size, proportions changed; 50%; added to the name: photo.1200x.png

@@ -9,13 +9,15 @@
 # ========================================================================================================================
 # convert-img.sh - image conversion: .heic, .jpg, .png and .webp files, or the images of a folder and of its sub-folders, to JPEG, PNG or WebP.
 # Also: another size (--resize), a maximum weight (--max-mb), names that start with the date of the picture (--date-name, --rename),
-# four images in one (--combine), and the usual options of ImageMagick and GraphicsMagick (-resize, -gravity, -extent...), given as they are.
+# four images in one (--combine), the background removed (--remove-background), and the usual options of ImageMagick and GraphicsMagick (-resize, -gravity, -extent...), given as they are.
 #
 # The originals are never changed nor deleted (--rename changes their name only). The EXIF data, the ICC color profile and the date of the file are kept.
 # Conversion: ImageMagick (6 or 7), then GraphicsMagick when it fails (very large images), or the order of --engine; with the HEVC
 # decoder of libheif. They are checked at startup (apps/_requis.sh).
 #
 # Configuration (/etc/default/convert-img.conf, then ~/.convert-img.conf if it exists; the last one wins, the command line has priority):
+#   BG_METHOD=auto     --remove-background: ai (rembg), color (plain background) or auto
+#   BG_MODEL=u2net     model of rembg
 #   COLOR=auto         auto, always or never
 #   DATE_NAME=no       yes: the names of the new images start with the date of the picture, in lower case
 #   ENGINE=auto        order of the programs: imagemagick, graphicsmagick (auto: this order)
@@ -32,7 +34,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.7.20261230.193536"
+readonly SCRIPT_VERSION="1.8.20261230.201636"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -40,6 +42,8 @@ readonly SCRIPT_FILE SCRIPT_DIR
 readonly CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
 
 # Default values (the configuration files, then the command line, replace them).
+BG_METHOD="auto"
+BG_MODEL="u2net"
 DATE_NAME=0
 ENGINE="auto"
 FORCE=0
@@ -57,6 +61,8 @@ RENAME=0
 RESIZE=""
 SUFFIX=""                # --suffix: text before the extension, instead of the size
 COMBINE=""               # --combine: name of the image made of four others
+REMOVE_BG=0
+REMBG=""                 # path of rembg; empty: not there
 EFFECT="none"            # --effect: none, frame, shadow or 3d (frame and shadow)
 IM_ARGS=()               # options of ImageMagick given on the command line, in their order
 IM_SIZE=""               # size asked by them (-resize, then -extent), for the name
@@ -153,6 +159,10 @@ show_help() {
         "PATH: folder (with its sub-folders) or image; default: the current folder. Also: IMAGE NEW_IMAGE.")"
     echo
     printf '%s\n' "$(t "Options (par ordre alphabétique) :" "Options (sorted alphabetically):")"
+    opt "--bg-method METHOD" "$(t "avec --remove-background : ai (rembg, pour une vraie photo), color (fond de couleur unie) ou auto = color si le fond est uni, sinon ai (actuel : $BG_METHOD ; clé BG_METHOD)" \
+        "with --remove-background: ai (rembg, for a real photo), color (plain background) or auto = color when the background is plain, otherwise ai (current: $BG_METHOD; key BG_METHOD)")"
+    opt "--bg-model MODEL" "$(t "modèle de rembg : u2net, u2netp (léger), u2net_human_seg (personnes), isnet-general-use, birefnet-general (lent, plus précis)... (actuel : $BG_MODEL ; clé BG_MODEL)" \
+        "model of rembg: u2net, u2netp (light), u2net_human_seg (people), isnet-general-use, birefnet-general (slow, more precise)... (current: $BG_MODEL; key BG_MODEL)")"
     opt "--changelog" "$(t "affiche le journal des modifications de ce programme" "show the change log of this program")"
     opt "--color WHEN" "$(t "couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)" \
         "colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR)")"
@@ -184,6 +194,8 @@ show_help() {
     opt "--output-dir FOLDER" "$(t "écrit les images dans ce dossier, avec les mêmes sous-dossiers (clé OUTPUT_FOLDER ; défaut : à côté des originaux)" \
         "write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default: next to the originals)")"
     opt "--quality N" "$(t "qualité du JPEG et du WebP, de 1 à 100 (actuelle : $QUALITY ; clé QUALITY)" "JPEG and WebP quality, 1 to 100 (current: $QUALITY; key QUALITY)")"
+    opt "--remove-background" "$(t "enlève le fond : photo.nobg.png, transparent ; en jpg, fond blanc ou celui de -background (voir --bg-method)" \
+        "removes the background: photo.nobg.png, transparent; in jpg, white background or the one of -background (see --bg-method)")"
     opt "--rename" "$(t "renomme les ORIGINAUX qui ne commencent pas par une date, sans les convertir : IMG_2111.JPG devient 20260602_192728.img_2111.jpg" \
         "renames the ORIGINALS that do not start with a date, without any conversion: IMG_2111.JPG becomes 20260602_192728.img_2111.jpg")"
     opt "--report-err" "$(t "rapport d'erreurs à copier-coller à la fin" "error report to copy and paste at the end")"
@@ -420,6 +432,15 @@ read_date() {
 # starts_with_date NAME: 20260602..., 2026-06-02..., 2026_06_02...
 starts_with_date() { [[ "$1" =~ ^(19|20)[0-9]{2}[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12][0-9]|3[01])([^0-9]|$|[0-9]{6}) ]]; }
 
+# background_color: the value of the last -background given on the command line, otherwise white.
+background_color() {
+    local i color="white"
+    for (( i = 0; i + 1 < ${#IM_ARGS[@]}; i++ )); do
+        if [[ "${IM_ARGS[i]}" == -background ]]; then color="${IM_ARGS[i+1]}"; fi
+    done
+    echo "$color"
+}
+
 # engine_command ENGINE KIND FORMAT QUALITY SCALE: ENGINE_CMD, the command of ImageMagick (im) or of GraphicsMagick (gm).
 # Standard input and output: no program interprets the name of a file ("%", "[", "*", ":").
 engine_command() {
@@ -435,9 +456,9 @@ engine_command() {
     if (( scale < 100 )); then ENGINE_CMD+=(-resize "$scale%"); fi
     case "$format" in
         jpg)    # JPEG has no transparency
-            if [[ "$engine" == im ]]; then ENGINE_CMD+=(-background white -alpha remove -alpha off -quality "$quality" -sampling-factor 4:4:4 jpeg:-)
+            if [[ "$engine" == im ]]; then ENGINE_CMD+=(-background "$(background_color)" -alpha remove -alpha off -quality "$quality" -sampling-factor 4:4:4 jpeg:-)
             else
-                if [[ "$kind" == png || "$kind" == webp ]]; then ENGINE_CMD+=(-background white -flatten); fi
+                if [[ "$kind" == png || "$kind" == webp ]]; then ENGINE_CMD+=(-background "$(background_color)" -flatten); fi
                 ENGINE_CMD+=(-quality "$quality" -sampling-factor 1x1 jpeg:-)
             fi ;;
         webp) ENGINE_CMD+=(-quality "$quality" webp:-) ;;
@@ -527,12 +548,118 @@ picture_size() {
     return 1
 }
 
+# find_rembg: REMBG, the program that finds the subject of a photo (https://github.com/danielgatis/rembg), also where pipx puts it.
+find_rembg() {
+    REMBG="$(command -v rembg 2>/dev/null)"
+    if [[ -z "$REMBG" && -x "${HOME:-/root}/.local/bin/rembg" ]]; then REMBG="${HOME:-/root}/.local/bin/rembg"; fi
+    [[ -n "$REMBG" ]]
+}
+
+# check_rembg: rembg is not a package of Debian: in a terminal, one question installs it with pipx; otherwise the command is shown.
+check_rembg() {
+    local answer=""
+    if [[ "$BG_METHOD" == color ]] || find_rembg; then return 0; fi
+    if [[ -r "$SCRIPT_DIR/apps/_requis.sh" ]]; then
+        # shellcheck source=/dev/null  # library shipped next to the program
+        . "$SCRIPT_DIR/apps/_requis.sh"
+        requis_verifier "$SCRIPT_FILE" "pipx:pipx:installation de rembg (fond des photos)|installation of rembg (background of the photos)"
+    fi
+    if [[ -t 0 && -t 2 && "${NGINX_TOOLS_INSTALL:-}" != no ]] && (( ! DRY_RUN )) && command -v pipx >/dev/null 2>&1; then
+        printf '%s' "$(t "rembg est absent : il trouve le sujet d'une vraie photo. L'installer avec pipx (gros téléchargement) ? [o/N] " \
+            "rembg is missing: it finds the subject of a real photo. Install it with pipx (large download)? [y/N] ")" >&2
+        lire_ligne_editee answer 2>/dev/null || answer=""
+        case "${answer,,}" in o|oui|y|yes) pipx install "rembg[cpu,cli]" >&2; find_rembg ;; esac
+    fi
+    if [[ -z "$REMBG" && "$BG_METHOD" == ai ]]; then
+        stop "$(t "rembg est absent : pipx install \"rembg[cpu,cli]\" (Python 3.11 ou plus récent)" "rembg is missing: pipx install \"rembg[cpu,cli]\" (Python 3.11 or later)")"
+    fi
+    return 0
+}
+
+# border_color FILE ENGINE: "plain #rrggbb" or "photo #rrggbb": the usual color of the four sides, and whether nearly all of them have it.
+border_color() {
+    local -a tool=("$IM")
+    if [[ "$2" == gm ]]; then tool=(gm convert); fi
+    "${tool[@]}" png:- -resize '64x64!' -depth 8 rgb:- < "$1" 2>/dev/null | python3 -I -c '
+import statistics
+import sys
+
+data = sys.stdin.buffer.read()
+if len(data) != 64 * 64 * 3:
+    sys.exit(1)
+side = [data[3 * (64 * y + x):3 * (64 * y + x) + 3] for y in range(64) for x in range(64) if x in (0, 63) or y in (0, 63)]
+usual = [int(statistics.median(p[i] for p in side)) for i in range(3)]
+near = sum(all(abs(p[i] - usual[i]) <= 20 for i in range(3)) for p in side)
+print("plain" if near >= 0.95 * len(side) else "photo", "#%02x%02x%02x" % tuple(usual))'
+}
+
+# cut_out SOURCE KIND: $CUT/cut.png, the picture at its full size with a transparent background. CUT_METHOD: what was used; CUT_ERROR: the
+# reason when the code is 1. The subject is looked for in a small copy (rembg refuses the very large images), then the mask is enlarged.
+cut_out() {
+    local RESIZE="" engine border color size matte="matte"
+    local -a IM_ARGS=() cmd=()
+    if ! run_engines "$1" "$CUT/base.png" "$2" png "$QUALITY" 100; then CUT_ERROR="$(engine_failure)"; return 1; fi
+    engine="$USED_ENGINE"
+    read -r border color <<< "$(border_color "$CUT/base.png" "$engine")"
+    CUT_METHOD="$BG_METHOD"
+    if [[ "$CUT_METHOD" == auto ]]; then if [[ "$border" == plain ]]; then CUT_METHOD="color"; else CUT_METHOD="ai"; fi; fi
+    : > "$CUT/log"
+
+    if [[ "$CUT_METHOD" == color ]]; then
+        # From the sides only: the same color inside the subject is kept.
+        if [[ "$engine" == gm ]]; then cmd=(gm convert "$CUT/base.png" -matte)
+        else
+            cmd=("$IM" "$CUT/base.png" -alpha set -compose Copy)
+            if [[ "$IM" == magick ]]; then matte="alpha"; fi            # name of the operation in ImageMagick 7
+        fi
+        cmd+=(-bordercolor "${color:-white}" -border 1x1 -fuzz '10%' -fill none -draw "$matte 0,0 floodfill" -shave 1x1)
+        if [[ "$engine" == im ]]; then cmd+=(+repage); fi
+        if cut_step "${cmd[@]}" "$CUT/cut.png" && [[ -s "$CUT/cut.png" ]]; then return 0; fi
+        CUT_ERROR="$(t "impossible d'enlever le fond (détail : --verbose)" "cannot remove the background (details: --verbose)")"
+        return 1
+    fi
+
+    if [[ -z "$REMBG" ]]; then
+        echo rembg >> "$RESULTS"
+        CUT_ERROR="$(t "le fond n'est pas d'une couleur unie : rembg est nécessaire" "the background is not plain: rembg is needed")"
+        return 1
+    fi
+    IM_ARGS=(-resize '2048x2048>')
+    if ! run_engines "$CUT/base.png" "$CUT/small.png" png png "$QUALITY" 100; then CUT_ERROR="$(engine_failure)"; return 1; fi
+    # One at a time: rembg uses all the processors by itself, and downloads its model at the first run.
+    if ! cut_step env -u OMP_NUM_THREADS flock "$RESULTS" "$REMBG" i -m "$BG_MODEL" -om "$CUT/small.png" "$CUT/mask.png" || [[ ! -s "$CUT/mask.png" ]]; then
+        CUT_ERROR="$(t "rembg a échoué (détail : --verbose)" "rembg failed (details: --verbose)")"
+        return 1
+    fi
+    size="$(picture_size "$CUT/base.png" png)"; size="${size/ /x}!"
+    if [[ "$engine" == gm ]]; then
+        cut_step gm convert "$CUT/mask.png" -resize "$size" "$CUT/large.png" \
+            && cut_step gm composite -compose CopyOpacity "$CUT/large.png" "$CUT/base.png" "$CUT/cut.png"
+    else
+        cut_step "$IM" "$CUT/base.png" '(' "$CUT/mask.png" -resize "$size" ')' -alpha off -compose CopyOpacity -composite "$CUT/cut.png"
+    fi
+    if [[ ! -s "$CUT/cut.png" ]]; then
+        CUT_ERROR="$(t "impossible d'enlever le fond (détail : --verbose)" "cannot remove the background (details: --verbose)")"
+        return 1
+    fi
+}
+
+# cut_step COMMAND...: one command of cut_out; the command and its messages are shown with --verbose.
+cut_step() {
+    local code
+    if (( VERBOSE )); then printf '+ %s\n' "$*" >&2; fi
+    "$@" >"$CUT/log" 2>&1; code=$?
+    if (( VERBOSE )); then cat -- "$CUT/log" >&2; fi
+    return "$code"
+}
+
 # convert_one SOURCE TARGET KIND FORMAT NOTE: runs in a background subshell. The image is written in a temporary file, then renamed.
 convert_one() {
-    local source="$1" target="$2" kind="$3" format="$4" note="$5" folder error weight limit=0 quality="$QUALITY" scale=100 try=0 copied size
+    local source="$1" target="$2" kind="$3" format="$4" note="$5" folder error weight limit=0 quality="$QUALITY" scale=100 try=0 copied size picture="$1"
     USED_ENGINE=""
     TMP_FILE=""                                 # not local: read by the EXIT trap
-    trap 'if [[ -n "$TMP_FILE" ]]; then rm -f -- "$TMP_FILE" "$TMP_FILE.fix"; fi' EXIT
+    CUT=""                                      # folder of --remove-background
+    trap 'if [[ -n "$TMP_FILE" ]]; then rm -f -- "$TMP_FILE" "$TMP_FILE.fix"; fi; if [[ -n "$CUT" ]]; then rm -rf -- "$CUT"; fi' EXIT
     trap 'exit 143' TERM
     failed() { report error "$C_RED" "[FAIL]" "$source: $1"; exit 1; }
 
@@ -542,6 +669,13 @@ convert_one() {
         failed "$(t "impossible d'écrire dans $folder" "cannot write in $folder")"
     fi
     if [[ "$MAX_MB" != 0 ]]; then limit="$(max_bytes)"; fi
+    if (( REMOVE_BG )); then
+        CUT="$(mktemp -d)" || failed "$(t "impossible d'écrire dans le dossier temporaire" "cannot write in the temporary folder")"
+        CUT_ERROR=""
+        cut_out "$source" "$kind" || failed "$CUT_ERROR"
+        picture="$CUT/cut.png"; kind="png"
+        note+="${note:+, }$(t "fond enlevé : $CUT_METHOD" "background removed: $CUT_METHOD")"
+    fi
 
     while :; do
         # Already in the format, same size: same content, without any loss.
@@ -549,8 +683,8 @@ convert_one() {
         if [[ "$kind" == "$format" && -z "$RESIZE" && ${#IM_ARGS[@]} -eq 0 ]] && (( try == 0 )); then
             copied=1
             if (( VERBOSE )); then printf '+ cat < %q > %q\n' "$source" "$target" >&2; fi
-            error="$(cat 2>&1 >"$TMP_FILE" <"$source")" || failed "$error"
-        elif run_engines "$source" "$TMP_FILE" "$kind" "$format" "$quality" "$scale"; then
+            error="$(cat 2>&1 >"$TMP_FILE" <"$picture")" || failed "$error"
+        elif run_engines "$picture" "$TMP_FILE" "$kind" "$format" "$quality" "$scale"; then
             ENGINE_LIST=("$USED_ENGINE")                 # --max-mb: the next tries with the program that works
         else failed "$(engine_failure)"
         fi
@@ -710,9 +844,7 @@ combine_images() {
     if (( width <= 2 * (MARGIN + FRAME) + 1 || height <= 2 * (MARGIN + FRAME) + 1 )); then
         report error "$C_RED" "[FAIL]" "$target: $(t "taille trop petite pour quatre images" "size too small for four images")"; return 0
     fi
-    for (( i = 0; i + 1 < ${#IM_ARGS[@]}; i++ )); do
-        if [[ "${IM_ARGS[i]}" == -background ]]; then BACKGROUND="${IM_ARGS[i+1]}"; fi
-    done
+    BACKGROUND="$(background_color)"
 
     WORK="$(mktemp -d)" || exit 2
     for i in 1 2 3 4; do
@@ -774,7 +906,7 @@ interruption() {
 
 # already_made NAME: the name has the size, the weight or the text that this program puts before the extension.
 already_made() {
-    [[ "$1" =~ $SIZE_IN_NAME || "$1" == *.edited.* ]] || [[ -n "$SUFFIX" && "${1%.*}" == *".$SUFFIX" ]]
+    [[ "$1" =~ $SIZE_IN_NAME || "$1" == *.edited.* || "$1" == *.nobg.* ]] || [[ -n "$SUFFIX" && "${1%.*}" == *".$SUFFIX" ]]
 }
 
 # types_read: the types read in a folder, separated by spaces (FROM; auto: heic, or every type when something else than a conversion is asked).
@@ -813,6 +945,7 @@ choose_target() {
     fi
     if (( RENAME )); then OUT_FORMAT="$KIND"
     elif [[ "$FORMAT" == auto ]]; then OUT_FORMAT="$KIND"; if [[ "$KIND" == heic ]]; then OUT_FORMAT="jpg"; fi
+        if (( REMOVE_BG )) && [[ "$OUT_FORMAT" == jpg ]]; then OUT_FORMAT="png"; fi            # JPEG has no transparency
     fi
     if (( RENAME )) || [[ "$(extension_kind "$base")" == "$OUT_FORMAT" ]]; then same_format=1; else extension="$OUT_FORMAT"; fi
     if (( RENAME || DATE_NAME )) && ! starts_with_date "$base"; then
@@ -823,8 +956,9 @@ choose_target() {
     fi
     if [[ -n "$SUFFIX" ]]; then tag=".$SUFFIX"
     elif [[ -n "$IM_SIZE$RESIZE" ]]; then tag="${IM_SIZE:-$RESIZE}"; tag=".${tag//[!0-9x%]/}"
-    elif (( ${#IM_ARGS[@]} > 0 && same_format )); then tag=".edited"
+    elif (( ${#IM_ARGS[@]} > 0 && same_format && ! REMOVE_BG )); then tag=".edited"
     fi
+    if (( REMOVE_BG )) && [[ -z "$SUFFIX" ]]; then tag=".nobg$tag"; fi
     # --max-mb: always another image, unless the source is already light enough and nothing else is asked.
     if [[ "$MAX_MB" != 0 ]] && ! { [[ -z "$tag" ]] && (( same_format && $(stat -c %s -- "$source") <= $(max_bytes) )); }; then tag+=".${MAX_MB}mb"; fi
     TARGET="${name%/*}/$stem$tag.$extension"
@@ -859,8 +993,8 @@ convert_all() {
             [[ -z "${seen[$source]:-}" ]] || continue
             seen[$source]=1; found=1
             # A second run, or *.png, must not make a smaller image of a smaller image. One file alone: it was chosen.
-            if [[ -n "$RESIZE$IM_SIZE$SUFFIX" || "$MAX_MB" != 0 || ${#IM_ARGS[@]} -gt 0 ]] && already_made "${source##*/}" && ! [[ -f "$root" && $# -eq 1 ]]; then
-                report skipped "$C_YELLOW" "[SKIP]" "$source: $(t "déjà redimensionnée (d'après son nom)" "already resized (from its name)")"
+            if [[ -n "$RESIZE$IM_SIZE$SUFFIX" || "$MAX_MB" != 0 || ${#IM_ARGS[@]} -gt 0 || "$REMOVE_BG" == 1 ]] && already_made "${source##*/}" && ! [[ -f "$root" && $# -eq 1 ]]; then
+                report skipped "$C_YELLOW" "[SKIP]" "$source: $(t "déjà faite par ce programme (d'après son nom)" "already made by this program (from its name)")"
                 continue
             fi
             name="$source"
@@ -928,6 +1062,10 @@ run() {
                 "limits of ImageMagick (/etc/ImageMagick-6/policy.xml): sudo apt-get install graphicsmagick, then tried automatically")" >&2
         fi
     fi
+    if (( $(count rembg) > 0 )); then
+        printf '[ATTN] %s\n' "$(t "pour enlever le fond d'une vraie photo : pipx install \"rembg[cpu,cli]\" (Python 3.11 ou plus récent)" \
+            "to remove the background of a real photo: pipx install \"rembg[cpu,cli]\" (Python 3.11 or later)")" >&2
+    fi
     (( $(count error) == 0 ))
 }
 
@@ -940,6 +1078,8 @@ choose_language "$@"
 if [[ -n "${CFG_EXPLICITE:-}" && ! -r "$CFG_EXPLICITE" ]]; then
     stop "$(t "fichier de configuration introuvable ou illisible : " "configuration file not found or unreadable: ")$CFG_EXPLICITE"
 fi
+config_defaut BG_METHOD BG_METHOD --bg-method
+config_defaut BG_MODEL BG_MODEL --bg-model
 config_defaut DATE_NAME DATE_NAME --date-name booleen
 config_defaut ENGINE ENGINE --engine
 config_defaut FORCE FORCE --force booleen
@@ -963,6 +1103,7 @@ MENU_ENTREES=("--dry-run|Montrer les photos à convertir, sans rien écrire|Show
               "--format png|Convertir les photos .heic en PNG|Convert the .heic pictures to PNG|1"
               "--from png --format webp|Convertir les PNG en WebP|Convert the PNG files to WebP|1"
               "--from png,jpg --resize 1200x|Redimensionner les images à 1200 de large|Resize the images to a width of 1200|1"
+              "--remove-background|Enlever le fond des images|Remove the background of the images|1"
               "--rename --dry-run|Montrer les noms avec la date, sans renommer|Show the names with the date, rename nothing|0"
               "--rename|Renommer les images selon leur date|Rename the images after their date|1")
 if [[ -r "$SCRIPT_DIR/apps/_menu.sh" ]]; then
@@ -977,6 +1118,10 @@ PATHS=()
 need_value() { (( $2 >= 2 )) || stop "$(t "valeur attendue après $1" "value expected after $1")"; }
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --bg-method) need_value "$1" $#; BG_METHOD="$2"; shift 2 ;;
+        --bg-method=*) BG_METHOD="${1#*=}"; shift ;;
+        --bg-model) need_value "$1" $#; BG_MODEL="$2"; shift 2 ;;
+        --bg-model=*) BG_MODEL="${1#*=}"; shift ;;
         --changelog) DO_CHANGELOG=1; shift ;;
         --color) shift 2 ;;                              # read before (apps/_color.sh)
         --color=*) shift ;;
@@ -1007,6 +1152,7 @@ while [[ $# -gt 0 ]]; do
         --output-dir=*) OUTPUT_FOLDER="${1#*=}"; RENAME_CONFLICT=1; shift ;;
         --quality) need_value "$1" $#; QUALITY="$2"; shift 2 ;;
         --quality=*) QUALITY="${1#*=}"; shift ;;
+        --remove-background) REMOVE_BG=1; EVERY_TYPE=1; RENAME_CONFLICT=1; shift ;;
         --rename) RENAME=1; EVERY_TYPE=1; shift ;;
         --report-err) shift ;;                           # read before (apps/_rapport.sh)
         --resize) need_value "$1" $#; RESIZE="${2,,}"; EVERY_TYPE=1; shift 2 ;;
@@ -1053,6 +1199,14 @@ FROM="${FROM,,}"; FROM="${FROM//jpeg/jpg}"; FROM="${FROM// /}"
 if [[ "$MAX_MB" =~ ^[0.]+$ ]]; then MAX_MB=0; fi
 [[ "$RESIZE" =~ ^([1-9][0-9]{0,4}x([1-9][0-9]{0,4})?|x[1-9][0-9]{0,4}|[1-9][0-9]{0,2}%|)[!^\<\>]?$ ]] \
     || stop "$(t "taille attendue pour --resize : 1200x627, 1200x, x627 ou 50% (reçu : $RESIZE)" "size expected for --resize: 1200x627, 1200x, x627 or 50% (received: $RESIZE)")"
+[[ "${BG_METHOD,,}" =~ ^(auto|ai|color)$ ]] || stop "$(t "méthode auto, ai ou color attendue pour --bg-method : $BG_METHOD" "method auto, ai or color expected for --bg-method: $BG_METHOD")"
+BG_METHOD="${BG_METHOD,,}"
+# Only the models that run on this computer (rembg also has names that send the picture to a paid service).
+[[ "$BG_MODEL" =~ ^(u2net|u2netp|u2net_human_seg|silueta|isnet-general-use|isnet-anime|birefnet-[a-z0-9-]+|bria-rmbg)$ ]] \
+    || stop "$(t "modèle inconnu pour --bg-model : $BG_MODEL" "unknown model for --bg-model: $BG_MODEL")"
+if (( REMOVE_BG )) && [[ -n "$COMBINE" ]]; then
+    stop "$(t "--remove-background et --combine ne vont pas ensemble : enlever les fonds d'abord" "--remove-background and --combine do not go together: remove the backgrounds first")"
+fi
 [[ "$EFFECT" =~ ^(none|frame|shadow|3d)$ ]] || stop "$(t "effet 3d, frame, shadow ou none attendu : $EFFECT" "effect 3d, frame, shadow or none expected: $EFFECT")"
 [[ -z "$SUFFIX" || "$SUFFIX" =~ ^[A-Za-z0-9_@%+-][A-Za-z0-9._@%+-]*$ ]] \
     || stop "$(t "texte attendu pour --suffix : lettres, chiffres, point, tiret (reçu : $SUFFIX)" "text expected for --suffix: letters, digits, dot, dash (received: $SUFFIX)")"
@@ -1064,8 +1218,8 @@ if [[ -n "$COMBINE" ]]; then
     if (( RENAME )); then stop "$(t "--combine et --rename ne vont pas ensemble" "--combine and --rename do not go together")"; fi
 fi
 if (( RENAME )) && [[ -n "$RESIZE$SUFFIX" || "$RENAME_CONFLICT" == 1 ]]; then
-    stop "$(t "--rename change seulement le nom des originaux : ne pas l'utiliser avec --format, --max-mb, --output-dir, --resize, --suffix ni les options d'ImageMagick (voir --date-name)" \
-        "--rename changes the name of the originals only: do not use it with --format, --max-mb, --output-dir, --resize, --suffix nor the options of ImageMagick (see --date-name)")"
+    stop "$(t "--rename change seulement le nom des originaux : ne pas l'utiliser avec --format, --max-mb, --output-dir, --remove-background, --resize, --suffix ni les options d'ImageMagick (voir --date-name)" \
+        "--rename changes the name of the originals only: do not use it with --format, --max-mb, --output-dir, --remove-background, --resize, --suffix nor the options of ImageMagick (see --date-name)")"
 fi
 if (( RENAME )); then OUTPUT_FOLDER=""; MAX_MB=0; fi       # settings of the configuration file: they are about new images
 [[ "$QUALITY" =~ ^([1-9][0-9]?|100)$ ]] || stop "$(t "qualité de 1 à 100 attendue : $QUALITY" "quality from 1 to 100 expected: $QUALITY")"
@@ -1089,5 +1243,6 @@ if (( ${#PATHS[@]} == 2 && ! RENAME )) && is_target "${PATHS[@]}"; then
 fi
 show_configuration
 check_software
+if (( REMOVE_BG )); then check_rembg; fi
 run "${PATHS[@]}" || exit 1
 exit 0

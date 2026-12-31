@@ -2,6 +2,10 @@
 # Read from /etc/default/convert-img.conf, then from ~/.convert-img.conf if it exists (the last one wins).
 # The command line has priority over these files. Main keys: FORMAT, FROM, QUALITY and OUTPUT_FOLDER.
 
+# How --remove-background works (--bg-method): ai = rembg, for a real photo; color = plain background; auto = color if it is plain, otherwise ai
+#BG_METHOD=auto
+# Model of rembg (--bg-model): u2net, u2netp (light), u2net_human_seg (people), isnet-general-use, birefnet-general (slow, more precise)
+#BG_MODEL=u2net
 # Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
 #COLOR=auto
 # yes: the names of the new images start with the date of the picture, in lower case (--date-name)
@@ -38,6 +42,7 @@
 #   --dry-run  show what would be converted, write nothing
 #   --effect EFFECT  with --combine: 3d, frame, shadow or none
 #   --menu  interactive menu of the common operations
+#   --remove-background  removes the background: photo.nobg.png
 #   --rename  rename the originals that do not start with a date
 #   --report-err  error report to copy and paste at the end
 #   --resize SIZE  1200x627, 1200x, x627 or 50%; the size is added to the name
