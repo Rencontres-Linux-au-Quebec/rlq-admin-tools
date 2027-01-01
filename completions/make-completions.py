@@ -18,7 +18,7 @@
 #   (the copy to the system folders is done by: rlq.sh --install-completions)
 """Genere les fichiers de complétion bash et zsh des programmes du dépôt, à partir de leur aide (--help)."""
 
-__version__ = "1.4.20261231.105610"
+__version__ = "1.5.20270101.103756"
 
 import argparse
 import os
@@ -37,6 +37,8 @@ FILE_METAVARS = ("FILE", "FICHIER", "PATH", "CHEMIN", "FILES")
 
 # "  -c, --config FILE      description", "  --anonymize    description", "  --lang, --language LANG"
 OPTION_RE = re.compile(r"^\s{1,8}(?:(-[A-Za-z])(?: [A-Z][A-Z0-9_]*,)?,?\s+)?(--[A-Za-z][\w-]*(?:, --[A-Za-z][\w-]*)*)(?=[\s=\[]|$)(.*)$")
+# 1.5: "--lang LANG, --language LANG", written by argparse until Python 3.12; "--lang, --language LANG" since 3.13
+TWO_NAMES_RE = re.compile(r"^(\s{1,8}--[A-Za-z][\w-]*) (\S+), (--[A-Za-z][\w-]*) \2(?=\s|$)")
 # 1.4: the values after the option: "FILE", "=FILE", "[DAYS]", "GROUP USER", "IP [IP...]", "NAME[,NAME...]", '"HH:MM ..."'. One space is enough before the description.
 VALUE_RE = re.compile(r'^(?:=|\s)?("[^"]*"|\[?[A-Z<][A-Z0-9_.,/<>:\[\]|-]*\]?)(?=\s|$)')
 
@@ -67,6 +69,7 @@ def parse_options(text):
     found = {}
     last = None
     for line in text.splitlines():
+        line = TWO_NAMES_RE.sub(r"\1, \3 \2", line)
         match = OPTION_RE.match(line)
         if not match:
             if last is not None and line.startswith(" " * 12) and line.strip():

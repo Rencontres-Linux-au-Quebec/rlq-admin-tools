@@ -63,6 +63,20 @@ class Sauvegardes(unittest.TestCase):
         self.assertTrue(archives[-1].endswith("-test2.tar.gz"))
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.sauv, archives[0])).st_mode), 0o600)
 
+    def test_names_sorted_by_date_on_ubuntu_26_04(self):
+        """2027-01-01: its date (uutils 0.10) writes %3N without its first zeros: 045 ms became 451, after 120 ms."""
+        self.ecrire(os.path.join(self.nginx, "nginx.conf"), "A\n")
+        fake = os.path.join(self.tmp, "bin-ok", "date")
+        for number, nanoseconds in enumerate(("045123456", "120000000")):
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write('#!/bin/bash\nf="${1#+}"; f="${f//%3N/' + nanoseconds.lstrip("0")[:3] + '}"; f="${f//%N/' + nanoseconds + '}"\n'
+                        'f="${f//%Y%m%d/20270101}"; echo "${f//%H%M%S/100401}"\n')
+            os.chmod(fake, 0o755)
+            r = bash(self.roots + f"sauvegarde_creer test{number} >/dev/null\n", self.env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        archives = sorted(f for f in os.listdir(self.sauv) if f.endswith(".tar.gz"))
+        self.assertEqual(archives, ["20270101-100401-045-test0.tar.gz", "20270101-100401-120-test1.tar.gz"])
+
     def test_restore_puts_back_content_and_removes_new_files(self):
         self.ecrire(os.path.join(self.nginx, "nginx.conf"), "A\n")
         self.ecrire(os.path.join(self.f2b, "jail.local"), "jail A\n")

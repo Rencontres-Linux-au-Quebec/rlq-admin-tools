@@ -105,6 +105,8 @@ class Completions(unittest.TestCase):
                 ("  --investigate IP [IP...]     full", ["--investigate"], "IP IP...", "full"),
                 ('  --times "HH:MM ..."          times', ["--times"], "HH:MM ...", "times"),
                 ("  --lang, --language LANG", ["--lang", "--language"], "LANG", ""),
+                ("  --lang LANG, --language LANG", ["--lang", "--language"], "LANG", ""),
+                ("  --lang LANG, --language LANG  texts", ["--lang", "--language"], "LANG", "texts"),
                 ("  -c FILE, --config FILE  read it", ["--config"], "FILE", "read it"),
                 ("  --install           PATH and aliases", ["--install"], "", "PATH and aliases")):
             with self.subTest(line=line):
