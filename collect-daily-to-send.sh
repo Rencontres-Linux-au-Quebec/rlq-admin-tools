@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.19.20261230.132811"
+readonly SCRIPT_VERSION="1.20.20270101.183203"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -583,6 +583,20 @@ espace_disque() {
 }
 
 # statut_archives: every archive is read to its end; every running container has its state.
+# extraire_csv: the tables of the collection as CSV files in csv/ (tendance-quotidienne-MACHINE.csv, bannissements-nginx-audit.csv),
+# made by apps/_csv_collecte.py. A failure is reported as a missing item and never stops the file.
+extraire_csv() {
+    local partiel
+    partiel="$(date +%Y-%m-%d)"
+    if [[ ! -r "$TOOLS_DIR/apps/_csv_collecte.py" ]]; then
+        manque "$(t "apps/_csv_collecte.py absent : pas de CSV" "apps/_csv_collecte.py missing: no CSV")"
+        return 0
+    fi
+    if ! python3 "$TOOLS_DIR/apps/_csv_collecte.py" "$OUT" "$OUT/csv" --partial "$partiel" >"$OUT/csv.txt" 2>&1; then
+        manque "$(t "aucun tableau CSV dans la collecte : voir csv.txt" "no CSV table in the collection: see csv.txt")"
+    fi
+}
+
 statut_archives() {
     local f id etat nom
     titre_statut "$(t "Fichiers de cette collecte" "Files of this collection")"
@@ -862,6 +876,7 @@ collecter() {
     statut_archives
     printf '\n%s\n' "$(t "Total : $ECHECS en échec, $ATTENTIONS à regarder" "Total: $ECHECS failed, $ATTENTIONS to look at")" >> "$OUT/status.txt"
 
+    extraire_csv
     printf '%s\n' "$(t "4/4 Création du fichier..." "4/4 Creation of the file...")"
     lisezmoi
     manifeste

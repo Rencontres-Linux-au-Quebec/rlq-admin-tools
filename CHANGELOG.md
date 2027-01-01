@@ -8246,6 +8246,23 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-daily-to-send.sh
 
+### 1.20.20270101.183203 - CSV tables of the collection, made on the host
+
+Reason: the daily analysis needed the two CSV tables (one row per day and machine, and the bans) in the .tar. They were made by hand from the collection, with a script kept outside the repository.
+
+Changes:
+- apps/_csv_collecte.py (new): writes tendance-quotidienne-MACHINE.csv for each attack-advise report and bannissements-nginx-audit.csv from each bans.tsv. The day of the collection is flagged as partial (option --partial). Values followed by an asterisk are listed in a column valeurs_a_valider.
+- collect-daily-to-send.sh: new function extraire_csv, called before the .tar is made. The CSV files go in csv/ inside the .tar; the log of the tool is csv.txt.
+- nginx-tools-tests/test_csv_collecte.py (new): five tests (machine name, daily table, bans join, missing table, option --partial).
+
+Bugs fixed: none.
+
+Safeguards and edge cases: a missing tool or a collection without table is reported as a missing item; the .tar is still made. Output is written in UTF-8 with the csv module, so commas and quotes in a field are escaped.
+
+Checks: test_csv_collecte passes (5 tests). On the collection of 1 January 2027, the output is the same as the CSV files made by hand for yuno and odoo18, and the bans file has 1 338 rows.
+
+Action required from the user: none. The next .tar contains csv/.
+
 ### 1.19.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.
