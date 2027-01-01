@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.338.20261231.173741"
+__version__ = "1.339.20261231.195030"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -289,7 +289,7 @@ SCHEMA_CONFIG = {"ACCENTUATE_GROUP": ("accentuate_group", str), "CHIME": ("chime
                  "ERRORS_ONLY": ("errors_only", bool), "ONLY": ("only", _comma_list), "DOMAIN_ALIAS": ("domain_alias", _comma_list), "URL_ALIAS": ("url_alias", _comma_list), "REMOVED_PAGES": ("removed_pages", _comma_list), "SITEMAP_HISTORIC": ("sitemap_historic", str), "SITEMAP_HISTORY_FILE": ("sitemap_history_file", str), "STATUS_HEADER": ("status_header", bool), "STEPS_LINE": ("steps_line", bool), "SUSPECT": ("suspect", bool), "SUMMARY": ("summary", bool), "TIME_REPORT": ("time_report", float), "TRUNCATE": ("truncate", _truncate_config), "WATCH": ("watch", str), "ANONYMIZE": ("anonymize", bool), "UNDERLINE": ("underline", _underline_config),
                  "APP": ("app", str), "CMS": ("cms", str), "CONNECTIONS": ("connections", float), "DAYS": ("days", float), "DAY_PAGER": ("day_pager", str), "DISK_MIN": ("disk_min", float), "DNS_MAX": ("dns_max", int), "HEALTH": ("health", float), "HIDE_ADDONS": ("hide_addons", bool), "HIDE_IP": ("hide_ip", bool), "HIGHLIGHT": ("highlight", str), "THEME": ("theme", int), "IDLE": ("idle", float),
                  "LINES": ("lines", int), "LOG_DIR": ("log_dir", str), "LOG_KEEP_DAYS": ("log_keep_days", int), "LOG_MERGE": ("log_merge", bool), "LOG_NGINX": ("log_nginx", bool), "MIN": ("min", bool), "MODULES_CUSTOM": ("modules_custom", bool), "MODULES_SORT": ("modules_sort", str), "MODULES_STARTUP": ("modules_startup", bool), "NAMESPACE": ("namespace", str),
-                 "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "SHOW_ROUTINE": ("show_routine", bool), "ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
+                 "NO_BANNED": ("no_banned", bool), "HIDE_BOTS": ("hide_bots", bool), "SHOW_ROUTINE": ("show_routine", bool), "BBB_EVENTS": ("bbb_events", bool),"ACCOUNTS_ONLY": ("accounts_only", bool), "VISITOR_REPORT": ("visitor_report", float), "NOT_FOUND": ("not_found", bool), "NO_BAN_PROMPT": ("no_ban_prompt", bool), "NO_CACHE": ("no_cache", bool), "NO_HISTORY": ("no_history", bool),
                  "NO_ISP": ("no_isp", bool), "NO_KEYS": ("no_keys", bool), "NO_LOG_FILE": ("no_log_file", bool), "NO_PRESENCE": ("no_presence", bool),
                  "LEVEL": ("level", int), "BUFFER": ("buffer", int), "STATUS_EVERY": ("status_every", int), "NO_USER_AGENT": ("no_user_agent", bool), "HIDE_USER_AGENT": ("hide_user_agent", bool), "DISPLAY_HOST": ("display_host", bool), "REQUEST_LENGTH": ("request_length", bool), "RECAP": ("recap", float), "RECORD_MAX": ("record_max", float), "SERVICE": ("service", str), "SITEMAP": ("sitemap", str), "NO_SITEMAP": ("no_sitemap", bool), "SLOW": ("slow", float), "VERBOSE": ("verbose", bool)}
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
@@ -1093,7 +1093,7 @@ def config_values(options, verbose, widths=None):
            "LEVEL": str(options["level"]), "MIN": yes_no(options["minimal"]), "MODULES_CUSTOM": yes_no(sort_by[2]), "MODULES_SORT": ("-" if sort_by[1] else "") + sort_by[0],
            "NOT_FOUND": yes_no(options["not_found"]), "VERBOSE": yes_no(verbose),
            "ACCENTUATE_GROUP": options.get("group") or "", "CHIME": "" if options.get("chime") is None else str(options["chime"]),
-           "HIDE_BOTS": yes_no(options.get("hide_bots")), "SHOW_ROUTINE": yes_no(options.get("show_routine")), "ACCOUNTS_ONLY": yes_no(options.get("accounts_only")),           # 1.191
+           "HIDE_BOTS": yes_no(options.get("hide_bots")), "SHOW_ROUTINE": yes_no(options.get("show_routine")), "BBB_EVENTS": yes_no(options.get("bbb_events")),"ACCOUNTS_ONLY": yes_no(options.get("accounts_only")),           # 1.191
            "VISITOR_REPORT": f"{options.get('visitor_min', VISITOR_REPORT_DEFAULT):g}",
            "EXCLUDE_IP": ",".join(str(r) for r in options.get("exclude") or []), "ERRORS_ONLY": yes_no(options.get("errors_only")), "ONLY": ",".join(options.get("only") or []),
            "STEPS_LINE": yes_no(options.get("steps_line")), "UNDERLINE": str(options.get("underline", UNDERLINE_DEFAULT)), "SUSPECT": yes_no(options.get("suspect")), "ANONYMIZE": yes_no(options.get("anonymize")), "TIME_REPORT": f"{options.get('report_min') or 0:g}", "WATCH": ",".join(options.get("watch") or []),
