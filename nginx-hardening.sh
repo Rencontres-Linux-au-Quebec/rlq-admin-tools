@@ -99,7 +99,7 @@ nginx_erreur_test() {
     printf '%s\n' "$1" | grep -v 'syntax is ok\|test is successful' | grep . | head -n 8 | sed 's/^/        nginx -t : /' || true
 }
 
-readonly SCRIPT_VERSION="2.191.20261230.220434"
+readonly SCRIPT_VERSION="2.192.20270101.103756"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}" .sh)"; readonly SCRIPT_NAME
 # Display language (en or fr): --lang, NGINX_HARDENING_LANG, LANGUAGE of the configuration file, LC_ALL / LANG - apps/_i18n.sh translates the output (nothing changes in French).
@@ -2515,7 +2515,8 @@ sauvegarde_creer() {     # $1 label: prints the archive path; returns 1 if it co
     (( ${#racines[@]} > 0 )) || return 1
     mkdir -p "$ARCHIVE_DIR" || return 1
     chmod 700 "$ARCHIVE_DIR" || return 1
-    nom="$(date +%Y%m%d-%H%M%S-%3N)-$etiquette"
+    nom="$(date +%Y%m%d-%H%M%S-%N)"                    # not %3N: the date of Ubuntu 26.04 drops its first zeros (045 ms: 451)
+    nom="${nom:0:19}-$etiquette"
     chemin="$ARCHIVE_DIR/$nom.tar.gz"
     if ! tar -czf "$chemin" -C / "${racines[@]}" 2>/dev/null; then rm -f "$chemin"; return 1; fi
     {
@@ -2534,7 +2535,7 @@ archive_extraire() {     # $1 archive, $2 empty directory: extracts the archive 
 archive_appliquer() {    # $1 extracted directory: puts every root of the archive back in place; nginx -t must pass, else nothing stays changed
     local tmp="$1" racine rel stamp
     local -a deplace=()
-    stamp=$(date +%Y%m%d-%H%M%S-%3N)
+    stamp=$(date +%Y%m%d-%H%M%S-%N); stamp="${stamp:0:19}"
     annuler() {
         for racine in "${deplace[@]}"; do
             rm -rf "$racine"
