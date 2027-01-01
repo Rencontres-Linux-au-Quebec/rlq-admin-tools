@@ -1,20 +1,25 @@
-# Personal queries for odoo-sql-maint.sh (1.20).
-# Copy this file to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries), then run:
+# Personal queries for odoo-sql-maint.sh (1.21).
+# Copy this file to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries), then check it:
+#   odoo-sql-maint.sh --check-queries
+# and open the menu:
 #   odoo-sql-maint.sh --menu
 #
 # Format: one block per query.
-#   [name]                name: lowercase letters, digits and hyphens
+#   [name]                name: lowercase letters, digits and hyphens (40 characters at most)
 #   desc_fr = ...         description shown in French
 #   desc_en = ...         description shown in English
-#   sql = ...             one SQL statement; the final semicolon is optional
+#   sql = ...             one SELECT or WITH statement; the final semicolon is optional
 # A key value may go on in the following lines, when they start with a space or a tab.
-# A block that repeats a name replaces the earlier block of that name (the personal file wins over the system one).
+# A block that repeats a name replaces the earlier block of that name.
 #
-# Safety rules:
-#   - one statement per query, no backslash command (\dt, \d, ...);
-#   - a query that does not start with SELECT or WITH, or that contains INSERT, UPDATE, DELETE, DROP, ALTER, ... is
-#     destructive: confirmation is asked, and it is refused on a database whose name matches PROD_PATTERN (unless --yes);
-#   - each query runs in a transaction: COMMIT for a real run, ROLLBACK with --dry-run.
+# Every query in this file is READ ONLY. The program checks it before any run:
+#   - file: at most 64 KiB, owned by root or by the user who runs the program, not writable by the group or others;
+#   - query: at most 8000 characters, one statement, starting with SELECT or WITH;
+#   - forbidden: comments (-- or /*), backslash commands, dollar signs, and the words INSERT, UPDATE, DELETE,
+#     INTO, FOR, SET, COPY, CREATE, DROP, ALTER, etc., and functions that change the database or the server
+#     (nextval, pg_sleep, dblink, ...);
+#   - name: cannot be the name of a query built into the program.
+# Last, PostgreSQL opens a READ ONLY transaction: it refuses any write, even if a check were missed.
 #
 # Table and column names come from Odoo 18: check them on your instance with psql, for example
 #   \d survey_user_input

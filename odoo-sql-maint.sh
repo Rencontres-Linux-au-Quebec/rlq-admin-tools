@@ -26,7 +26,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.20.20261231.214600"
+__version__="1.21.20261231.215903"
 
 set -u
 set -o pipefail
@@ -123,10 +123,40 @@ MSG_EN[queries_read]="Queries file read: %s"
 MSG_FR[queries_read]="Fichier de requetes lu : %s"
 MSG_EN[queries_bad_line]="Queries file %s, line %s: ignored (expected [name], desc_fr =, desc_en =, sql = or an indented continuation line)."
 MSG_FR[queries_bad_line]="Fichier de requetes %s, ligne %s : ignoree (attendu : [nom], desc_fr =, desc_en =, sql = ou une ligne indentee de suite)."
-MSG_EN[queries_no_sql]="Query %s has no sql line: ignored."
-MSG_FR[queries_no_sql]="Requete %s sans ligne sql : ignoree."
-MSG_EN[queries_refused]="Query %s refused: one statement only, no backslash command, no empty statement: ignored."
-MSG_FR[queries_refused]="Requete %s refusee : une seule instruction, aucune commande backslash, aucune instruction vide : ignoree."
+MSG_EN[q_file_refused]="Queries file %s refused: %s."
+MSG_FR[q_file_refused]="Fichier de requetes %s refuse : %s."
+MSG_EN[q_refused]="Query %s refused: %s."
+MSG_FR[q_refused]="Requete %s refusee : %s."
+MSG_EN[q_ok]="Query %s: OK (read only)."
+MSG_FR[q_ok]="Requete %s : OK (lecture seule)."
+MSG_EN[q_none]="No queries file found (/etc/default/odoo-sql-maint.queries, ~/.odoo-sql-maint.queries)."
+MSG_FR[q_none]="Aucun fichier de requetes trouve (/etc/default/odoo-sql-maint.queries, ~/.odoo-sql-maint.queries)."
+MSG_EN[q_summary]="Queries accepted: %s. Refused: %s."
+MSG_FR[q_summary]="Requetes acceptees : %s. Refusees : %s."
+MSG_EN[r_size]="file larger than 64 KiB"
+MSG_FR[r_size]="fichier de plus de 64 Kio"
+MSG_EN[r_owner]="owner is neither root nor the user who runs the program"
+MSG_FR[r_owner]="proprietaire ni root ni l utilisateur qui lance le programme"
+MSG_EN[r_mode]="writable by the group or by others (use chmod 644 or stricter)"
+MSG_FR[r_mode]="modifiable par le groupe ou par les autres (chmod 644 ou plus strict)"
+MSG_EN[r_reserved]="name of a built-in query"
+MSG_FR[r_reserved]="nom d une requete integree"
+MSG_EN[r_no_sql]="no sql line"
+MSG_FR[r_no_sql]="aucune ligne sql"
+MSG_EN[r_long]="sql longer than 8000 characters"
+MSG_FR[r_long]="sql de plus de 8000 caracteres"
+MSG_EN[r_comment]="SQL comments (-- or /*) are not allowed"
+MSG_FR[r_comment]="les commentaires SQL (-- ou /*) sont interdits"
+MSG_EN[r_backslash]="backslash commands are not allowed"
+MSG_FR[r_backslash]="les commandes backslash sont interdites"
+MSG_EN[r_dollar]="dollar signs are not allowed"
+MSG_FR[r_dollar]="le caractere dollar est interdit"
+MSG_EN[r_multi]="one statement only (semicolon inside the query)"
+MSG_FR[r_multi]="une seule instruction (point-virgule dans la requete)"
+MSG_EN[r_not_select]="must start with SELECT or WITH (read only)"
+MSG_FR[r_not_select]="doit commencer par SELECT ou WITH (lecture seule)"
+MSG_EN[r_keyword]="word not allowed: %s (a query only reads)"
+MSG_FR[r_keyword]="mot interdit : %s (une requete ne fait que lire)"
 MSG_FR[bad_query]="Requete inconnue : %s (voir --list)"
 # 1.8: detection of the Odoo database when none is given
 MSG_EN[db_none]="No Odoo database found on this server (a database is Odoo when it has the table ir_module_module). Use --database NAME."
@@ -446,22 +476,52 @@ init_colors() {
 }
 
 QUERY_FILES_READ=()
+QUERY_ACCEPTED=0      # 1.21: queries accepted by the checks
+QUERY_REJECTED=0      # 1.21: blocks or files refused by the checks (--check-queries exits 1 when not 0)
+QUERY_CHECK_MODE=0
+QUERY_MAX_SIZE=65536  # bytes of one queries file
+QUERY_MAX_SQL=8000    # characters of one query
 CQ_ORDER=()
-declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN
+declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN Q_CUSTOM
+# Words a query from a file may not contain. A query only reads: SELECT or WITH, no write, no lock, no server change.
+QUERY_FORBIDDEN_WORDS=(INSERT UPDATE DELETE MERGE DROP ALTER TRUNCATE CREATE GRANT REVOKE COPY VACUUM ANALYZE REINDEX CLUSTER
+  REFRESH COMMENT SET RESET CALL DO LOCK INTO FOR LISTEN NOTIFY COMMIT ROLLBACK SAVEPOINT BEGIN START DISCARD PREPARE EXECUTE
+  NEXTVAL SETVAL SET_CONFIG PG_ADVISORY_LOCK PG_TERMINATE_BACKEND PG_CANCEL_BACKEND PG_SLEEP PG_READ_FILE PG_LS_DIR
+  LO_IMPORT LO_EXPORT DBLINK PG_RELOAD_CONF)
 
-# load_queries_file PATH (1.20): queries defined by the user. One block per query: a line [name] (lowercase letters,
-# digits, hyphens), then desc_fr = ..., desc_en = ..., sql = ... . A value goes on in the following lines when they
-# start with a space or a tab. A block that repeats a name replaces the earlier block of that name.
+# load_queries_file PATH (1.21): checks the file (size, owner, permissions), then reads its blocks. A block is a line
+# [name] (lowercase letters, digits, hyphens), then desc_fr = ..., desc_en = ..., sql = ... ; a value goes on in the
+# indented lines that follow. A block that repeats a name replaces the earlier block of that name.
 load_queries_file() {
-  local file="$1" line name="" key="" n=0 txt
+  local file="$1" line name="" key="" n=0 txt owner mode size present existing
+  size="$(stat -c %s -- "$file" 2>/dev/null)" || size=0
+  owner="$(stat -c %U -- "$file" 2>/dev/null)" || owner="?"
+  mode="$(stat -c %a -- "$file" 2>/dev/null)" || mode="777"
+  QUERY_FILES_READ+=("$file")
+  if (( size > QUERY_MAX_SIZE )); then
+    printf '%s\n' "$(t q_file_refused "$file" "$(t r_size)")" >&2
+    QUERY_REJECTED=$((QUERY_REJECTED + 1))
+    return 0
+  fi
+  if [[ "$owner" != "root" && "$owner" != "$(id -un)" ]]; then
+    printf '%s\n' "$(t q_file_refused "$file" "$(t r_owner)")" >&2
+    QUERY_REJECTED=$((QUERY_REJECTED + 1))
+    return 0
+  fi
+  mode="${mode: -3}"
+  if (( (8#${mode:1:1} & 2) || (8#${mode:2:1} & 2) )); then
+    printf '%s\n' "$(t q_file_refused "$file" "$(t r_mode)")" >&2
+    QUERY_REJECTED=$((QUERY_REJECTED + 1))
+    return 0
+  fi
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
     line="${line%$'\r'}"
     [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^[[:space:]]*# ]] && continue
-    if [[ "$line" =~ ^\[([a-z0-9-]+)\][[:space:]]*$ ]]; then
+    if [[ "$line" =~ ^\[([a-z0-9-]{1,40})\][[:space:]]*$ ]]; then
       name="${BASH_REMATCH[1]}"
       key=""
-      local present=0 existing
+      present=0
       for existing in "${CQ_ORDER[@]}"; do [[ "$existing" == "$name" ]] && present=1; done
       [[ "$present" -eq 0 ]] && CQ_ORDER+=("$name")
       unset "CQ_SQL[$name]" "CQ_DESC_FR[$name]" "CQ_DESC_EN[$name]"
@@ -487,57 +547,80 @@ load_queries_file() {
       continue
     fi
     printf '%s\n' "$(t queries_bad_line "$file" "$n")" >&2
+    QUERY_REJECTED=$((QUERY_REJECTED + 1))
   done < "$file"
-  QUERY_FILES_READ+=("$file")
 }
 
-# register_custom_queries (1.20): adds the queries read from the files to the menu and to --list, after the built-in ones.
-# A query is read-only only when it starts with SELECT or WITH and contains no writing keyword: any other query is
-# destructive (confirmation, and refused on the production pattern, like the built-in destructive queries).
+# register_custom_queries (1.21): each block must pass every check, or it is refused with its reason and never runs.
+# Checks: not the name of a built-in query; a sql line of at most QUERY_MAX_SQL characters; no comment (-- or /*),
+# no backslash command, no dollar sign; one statement only, starting with SELECT or WITH; no word of QUERY_FORBIDDEN_WORDS.
+# An accepted query runs in a READ ONLY transaction: PostgreSQL refuses any write even if a check were missed.
 register_custom_queries() {
-  local name sql body first upper kw writes destructive
+  local name sql body first upper kw reason deja
   for name in "${CQ_ORDER[@]}"; do
     sql="${CQ_SQL[$name]:-}"
     sql="${sql%"${sql##*[![:space:]]}"}"
     sql="${sql#"${sql%%[![:space:]]*}"}"
-    if [[ -z "$sql" ]]; then
-      printf '%s\n' "$(t queries_no_sql "$name")" >&2
-      continue
-    fi
     body="${sql%;}"
-    if [[ "$body" == *";"* || "$body" == *'\'* || -z "${body//[[:space:]]/}" ]]; then
-      printf '%s\n' "$(t queries_refused "$name")" >&2
-      continue
-    fi
     first="${sql%%[[:space:]]*}"
     first="${first^^}"
     upper=" ${sql^^} "
     upper="${upper//[^A-Z0-9_]/ }"
-    writes=0
-    for kw in INSERT UPDATE DELETE DROP ALTER TRUNCATE CREATE GRANT REVOKE COPY VACUUM; do
-      [[ "$upper" == *" $kw "* ]] && writes=1
-    done
-    destructive=1
-    if [[ "$first" == "SELECT" || "$first" == "WITH" ]] && [[ "$writes" -eq 0 ]]; then destructive=0; fi
-    local deja=0
+    reason=""
+    if [[ -n "${Q_SQL[$name]:-}" && "${Q_CUSTOM[$name]:-0}" != "1" ]]; then
+      reason="$(t r_reserved)"
+    elif [[ -z "$sql" ]]; then
+      reason="$(t r_no_sql)"
+    elif (( ${#sql} > QUERY_MAX_SQL )); then
+      reason="$(t r_long)"
+    elif [[ "$sql" == *--* || "$sql" == *'/*'* ]]; then
+      reason="$(t r_comment)"
+    elif [[ "$sql" == *'\'* ]]; then
+      reason="$(t r_backslash)"
+    elif [[ "$sql" == *'$'* ]]; then
+      reason="$(t r_dollar)"
+    elif [[ "$body" == *';'* ]]; then
+      reason="$(t r_multi)"
+    elif [[ "$first" != "SELECT" && "$first" != "WITH" ]]; then
+      reason="$(t r_not_select)"
+    else
+      for kw in "${QUERY_FORBIDDEN_WORDS[@]}"; do
+        if [[ "$upper" == *" $kw "* ]]; then
+          reason="$(t r_keyword "$kw")"
+          break
+        fi
+      done
+    fi
+    if [[ -n "$reason" ]]; then
+      printf '%s\n' "$(t q_refused "$name" "$reason")" >&2
+      QUERY_REJECTED=$((QUERY_REJECTED + 1))
+      continue
+    fi
+    deja=0
     for kw in "${QUERY_NAMES[@]}"; do [[ "$kw" == "$name" ]] && deja=1; done
     [[ "$deja" -eq 0 ]] && QUERY_NAMES+=("$name")
+    Q_CUSTOM[$name]=1
     Q_SQL[$name]="$sql"
     Q_DESC_FR[$name]="${CQ_DESC_FR[$name]:-$name}"
     Q_DESC_EN[$name]="${CQ_DESC_EN[$name]:-$name}"
-    Q_DESTRUCTIVE[$name]="$destructive"
+    Q_DESTRUCTIVE[$name]=0
+    QUERY_ACCEPTED=$((QUERY_ACCEPTED + 1))
+    if [[ "$QUERY_CHECK_MODE" -eq 1 ]]; then printf '%s\n' "$(t q_ok "$name")"; fi
   done
 }
 
-# load_queries_files (1.20): the two queries files, the system one first, then the personal one. Neither is created.
+# load_queries_files (1.21): the system file, then the personal one. Neither is created. --check-queries prints a summary.
 load_queries_files() {
-  local file
+  local file found=0
   for file in /etc/default/odoo-sql-maint.queries "$HOME/.odoo-sql-maint.queries"; do
-    if [[ -r "$file" ]]; then
-      load_queries_file "$file"
-    fi
+    if [[ -e "$file" ]]; then found=1; fi
+    if [[ -r "$file" ]]; then load_queries_file "$file"; fi
   done
   register_custom_queries
+  if [[ "$QUERY_CHECK_MODE" -eq 1 ]]; then
+    if [[ "$found" -eq 0 ]]; then printf '%s\n' "$(t q_none)"; fi
+    printf '%s\n' "$(t q_summary "$QUERY_ACCEPTED" "$QUERY_REJECTED")"
+  fi
 }
 
 query_desc() {
@@ -698,7 +781,11 @@ psql_base_args() {
 run_query() {
   local name="$1" mode="$2" outfile="$3" rc
   {
-    echo "BEGIN;"
+    if [[ "${Q_CUSTOM[$name]:-0}" == "1" ]]; then
+      echo "BEGIN TRANSACTION READ ONLY;"
+    else
+      echo "BEGIN;"
+    fi
     echo "${Q_SQL[$name]}"
     if [[ "$mode" == "dry" ]]; then
       echo "ROLLBACK;"
@@ -1028,6 +1115,7 @@ Usage / Utilisation: $PROGRAM [options]
 
 Options (alphabetical / ordre alphabetique):
   ${C_OPT}--changelog${C_RST}        Show this program's changelog / Afficher le journal de ce programme
+  ${C_OPT}--check-queries${C_RST}    Check the queries files, without database / Verifier les fichiers de requetes, sans base
   ${C_OPT}--color WHEN${C_RST}       Colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR) / Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   ${C_OPT}--config FILE${C_RST}      Read only FILE / Lire seulement FILE
   ${C_OPT}--config-merge${C_RST}     Rewrite the configuration from the new default one, keeping its values (copy FILE.bak-...) / Réécrire la configuration d'après la nouvelle configuration par défaut en gardant ses valeurs (copie FILE.bak-...)
@@ -1077,6 +1165,7 @@ parse_args() {
     esac
     case "$opt" in
       --changelog) ACTION="changelog" ;;
+      --check-queries) ACTION="check-queries"; QUERY_CHECK_MODE=1 ;;
       --color)     ;;                                 # read before (apps/_color.sh)
       --config)    CONFIG_OVERRIDE="$val" ;;
       --config-merge) ACTION="config-merge" ;;
@@ -1152,6 +1241,7 @@ main() {
     run)  run_cli "$RUN_NAME"; return $? ;;
     export-drop) export_drop_table "$DROP_TABLE"; return $? ;;
     menu) run_menu ;;
+    check-queries) [[ "$QUERY_REJECTED" -eq 0 ]]; return $? ;;
   esac
   return 0
 }

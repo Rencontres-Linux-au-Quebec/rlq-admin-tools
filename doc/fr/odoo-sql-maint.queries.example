@@ -1,20 +1,26 @@
-# Requetes personnelles pour odoo-sql-maint.sh (1.20).
-# Copier ce fichier vers ~/.odoo-sql-maint.queries (ou /etc/default/odoo-sql-maint.queries), puis lancer :
+# Requetes personnelles pour odoo-sql-maint.sh (1.21).
+# Copier ce fichier vers ~/.odoo-sql-maint.queries (ou /etc/default/odoo-sql-maint.queries), puis verifier :
+#   odoo-sql-maint.sh --check-queries
+# et lancer le menu :
 #   odoo-sql-maint.sh --menu
 #
 # Format : un bloc par requete.
-#   [nom]                 nom : lettres minuscules, chiffres et tirets
+#   [nom]                 nom : lettres minuscules, chiffres et tirets (40 caracteres au plus)
 #   desc_fr = ...         description affichee en francais
 #   desc_en = ...         description affichee en anglais
-#   sql = ...             une seule instruction SQL ; le point-virgule final est facultatif
+#   sql = ...             une seule instruction SELECT ou WITH ; le point-virgule final est facultatif
 # La valeur d'une cle peut continuer sur les lignes suivantes, si elles commencent par un espace ou une tabulation.
-# Un bloc qui reprend un nom remplace le bloc precedent de ce nom (le fichier personnel l'emporte sur celui du systeme).
+# Un bloc qui reprend un nom remplace le bloc precedent de ce nom.
 #
-# Regles de securite :
-#   - une seule instruction par requete, pas de commande backslash (\dt, \d, ...) ;
-#   - une requete qui ne commence pas par SELECT ou WITH, ou qui contient INSERT, UPDATE, DELETE, DROP, ALTER, ... est
-#     destructive : confirmation demandee, refusee sur une base dont le nom correspond a PROD_PATTERN (sauf --yes) ;
-#   - chaque requete s'execute dans une transaction : COMMIT pour un vrai lancement, ROLLBACK avec --dry-run.
+# Toutes les requetes de ce fichier sont EN LECTURE SEULE. Le programme les verifie avant toute execution :
+#   - fichier : pas plus de 64 Kio, proprietaire root ou l'utilisateur qui lance le programme, non modifiable
+#     par le groupe ni par les autres ;
+#   - requete : 8000 caracteres au plus, une seule instruction, commencant par SELECT ou WITH ;
+#   - interdits : commentaires (-- ou /*), commandes backslash, signe dollar, et les mots INSERT, UPDATE, DELETE,
+#     INTO, FOR, SET, COPY, CREATE, DROP, ALTER, etc., ainsi que les fonctions qui changent la base ou le serveur
+#     (nextval, pg_sleep, dblink, ...) ;
+#   - nom : ne peut pas reprendre le nom d'une requete integree au programme.
+# Enfin, PostgreSQL ouvre une transaction READ ONLY : il refuse toute ecriture, meme si une verification echappait.
 #
 # Les noms de tables et de colonnes viennent d'Odoo 18 : verifier sur votre instance avec psql, par exemple
 #   \d survey_user_input

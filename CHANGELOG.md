@@ -2703,6 +2703,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.21.20261231.215903 - Read-only queries, checks of the queries file, option --check-queries
+
+- Title: Read-only queries, checks of the queries file, option --check-queries.
+- Reason: request of 2026-12-31: the queries file must be checked, and no query from it may cause any damage: a query from the file must never write to the database, only read.
+- Changes: every query from a queries file is checked before it is registered, and runs in a READ ONLY transaction (BEGIN TRANSACTION READ ONLY, so PostgreSQL refuses any write). Functions load_queries_file() (file checks, then blocks), register_custom_queries() (query checks) and load_queries_files() (summary). New option --check-queries: checks the files without database access, prints OK or the reason of each refusal, exits 1 when a block or a file is refused. Queries from a file can no longer be destructive: the destructive handling of 1.20 is replaced (same pull request). Queries that repeat a built-in name are refused. Templates doc/fr and doc/en odoo-sql-maint.queries.example rewritten. Sections added to doc/fr and doc/en 29-odoo-sql-maint.md. Completions regenerated.
+- Bugs fixed: symptom: a query from the file such as DELETE FROM ... was allowed after a confirmation. Diagnosis: 1.20 only asked for confirmation. Fix: such a query is refused by the checks, and the transaction is read only.
+- Safeguards and edge cases: file: at most 64 KiB; owner root or the user who runs the program; no write permission for the group or others. Query: at most 8000 characters; one statement (no semicolon inside); starts with SELECT or WITH; no comment (-- or /*), no backslash command, no dollar sign; no word among INSERT, UPDATE, DELETE, MERGE, DROP, ALTER, TRUNCATE, CREATE, GRANT, REVOKE, COPY, VACUUM, ANALYZE, REINDEX, CLUSTER, REFRESH, COMMENT, SET, RESET, CALL, DO, LOCK, INTO, FOR, LISTEN, NOTIFY, COMMIT, ROLLBACK, SAVEPOINT, BEGIN, START, DISCARD, PREPARE, EXECUTE, and functions NEXTVAL, SETVAL, SET_CONFIG, PG_ADVISORY_LOCK, PG_TERMINATE_BACKEND, PG_CANCEL_BACKEND, PG_SLEEP, PG_READ_FILE, PG_LS_DIR, LO_IMPORT, LO_EXPORT, DBLINK, PG_RELOAD_CONF. A block with an unknown line or a missing sql line is refused with its line number. A refused block never runs; the other blocks still work.
+- Checks performed: bash -n; functional tests with a temporary HOME: one refusal per rule (multiple statements, comment, backslash, dollar, INSERT inside WITH, FOR UPDATE, nextval, pg_sleep, DELETE, INTO, missing sql, built-in name), a file in mode 666 refused (exit 1), no file (exit 0), both example files accepted. The program's unit tests (test_odoo_sql_maint.py, 11 tests) pass. Not run against PostgreSQL: the read-only transaction was not observed on a database.
+- Action required: copy doc/fr/odoo-sql-maint.queries.example to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries), run odoo-sql-maint.sh --check-queries, then odoo-sql-maint.sh --menu.
+
 ### 1.20.20261231.214600 - Queries in a configuration file, option --menu
 
 - Title: Queries in a configuration file, option --menu.
