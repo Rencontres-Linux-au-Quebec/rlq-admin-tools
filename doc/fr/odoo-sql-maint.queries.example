@@ -42,3 +42,46 @@ desc_en = Number of surveys in 2026
 sql = SELECT COUNT(*) AS sondages_2026
   FROM survey_survey
   WHERE rlq_date_titre >= '2026-01-01' AND rlq_date_titre < '2027-01-01';
+
+# Periode : modifier les deux dates ci-dessous (AAAA-MM-JJ). Debut inclus, fin exclue.
+[evenements-participants-periode]
+desc_fr = Participants (inscrits ou presents) aux evenements commences entre deux dates
+desc_en = Participants (registered or attended) of events starting between two dates
+sql = SELECT e.id AS evenement_id, COALESCE(e.name->>'fr_CA', e.name->>'en_US') AS evenement, e.date_begin,
+  p.name AS participant, p.email
+  FROM event_registration r
+  JOIN event_event e ON e.id = r.event_id
+  JOIN res_partner p ON p.id = r.partner_id
+  WHERE e.date_begin >= '2026-01-01' AND e.date_begin < '2027-01-01'
+    AND r.state IN ('open', 'done')
+  ORDER BY e.date_begin, p.name;
+
+# Periode : modifier les deux dates ci-dessous (AAAA-MM-JJ). Debut inclus, fin exclue.
+[contacts-nouveaux-nombre]
+desc_fr = Nombre de nouveaux contacts crees entre deux dates
+desc_en = Number of new contacts created between two dates
+sql = SELECT COUNT(*) AS nouveaux_contacts
+  FROM res_partner
+  WHERE active = true
+    AND create_date >= '2026-01-01' AND create_date < '2027-01-01';
+
+# Periode : modifier les deux dates ci-dessous (AAAA-MM-JJ). Debut inclus, fin exclue.
+[contacts-nouveaux-liste]
+desc_fr = Liste des nouveaux contacts crees entre deux dates
+desc_en = List of new contacts created between two dates
+sql = SELECT p.id, p.name, p.email, COALESCE(c.name->>'fr_CA', c.name->>'en_US') AS pays, p.create_date
+  FROM res_partner p
+  LEFT JOIN res_country c ON c.id = p.country_id
+  WHERE p.active = true
+    AND p.create_date >= '2026-01-01' AND p.create_date < '2027-01-01'
+  ORDER BY p.create_date;
+
+[pays-des-contacts]
+desc_fr = Pays distincts de tous les contacts, avec leur nombre de contacts
+desc_en = Distinct countries of all contacts, with their number of contacts
+sql = SELECT COALESCE(c.name->>'fr_CA', c.name->>'en_US', 'Sans pays') AS pays, COUNT(p.id) AS contacts
+  FROM res_partner p
+  LEFT JOIN res_country c ON c.id = p.country_id
+  WHERE p.active = true
+  GROUP BY 1
+  ORDER BY contacts DESC;

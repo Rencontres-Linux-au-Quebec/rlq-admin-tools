@@ -2703,6 +2703,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.22.20261231.220433 - Examples: participants by period, new contacts, countries
+
+- Title: Examples: participants by period, new contacts, countries.
+- Reason: request of 2026-12-31: list the participants of events between two dates, count and list the new contacts between two dates, and list the distinct countries of all contacts.
+- Changes: four queries added to doc/fr and doc/en odoo-sql-maint.queries.example: evenements-participants-periode (participants registered or attended, event and date), contacts-nouveaux-nombre (count of new active contacts), contacts-nouveaux-liste (list of new active contacts with country), pays-des-contacts (distinct countries with the number of contacts). Dates are written in each query: the format has no parameters yet.
+- Bugs fixed: none.
+- Safeguards and edge cases: all four pass the checks of --check-queries (read only). Event and country names are read in the JSON form of Odoo 18 (fr_CA, then en_US); contacts without country appear as "Sans pays" in the count. Registrations without a partner are not listed.
+- Checks performed: --check-queries on both example files: 6 queries accepted, 0 refused. SQL not executed: no database here. Program unit tests run.
+- Action required: copy the new blocks to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries), change the dates of each query, check with \d event_event and \d res_country that name is a JSON field (name->>'en_US'), then odoo-sql-maint.sh --check-queries.
+
 ### 1.21.20261231.215903 - Read-only queries, checks of the queries file, option --check-queries
 
 - Title: Read-only queries, checks of the queries file, option --check-queries.

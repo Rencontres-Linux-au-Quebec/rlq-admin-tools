@@ -26,7 +26,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.21.20261231.215903"
+__version__="1.22.20261231.220433"
 
 set -u
 set -o pipefail
