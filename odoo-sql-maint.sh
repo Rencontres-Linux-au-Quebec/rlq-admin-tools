@@ -26,7 +26,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.24.20261231.225117"
+__version__="1.25.20270101.001120"
 
 set -u
 set -o pipefail
@@ -1046,8 +1046,7 @@ ask_one_param() {
       if [[ "$ui" == "dialog" ]]; then
         dialog_run valeur --title "$(query_desc "$name")" --inputbox "$question" 9 72 "" || return 1
       elif [[ -t 0 ]]; then
-        tty_ligne
-        read -e -r -p "$question " valeur
+        tty_ligne; read -e -r -p "$question " valeur
       else
         notify "$ui" "$(t param_missing "$name" "$p" "$p")"
         return 1
@@ -1058,8 +1057,7 @@ ask_one_param() {
       if [[ "$ui" == "dialog" ]]; then
         dialog_run valeur --title "$(query_desc "$name")" --menu "$(t param_ask_choice "$p" "${Q_CHOICE[$name/$p]:-}")" 14 60 6 "${items[@]}" || return 1
       elif [[ -t 0 ]]; then
-        tty_ligne
-        read -e -r -p "$(t param_ask_choice "$p" "${Q_CHOICE[$name/$p]:-}") " valeur
+        tty_ligne; read -e -r -p "$(t param_ask_choice "$p" "${Q_CHOICE[$name/$p]:-}") " valeur
       else
         notify "$ui" "$(t param_missing "$name" "$p" "$p")"
         return 1
@@ -1071,8 +1069,7 @@ ask_one_param() {
         dialog_run valeur --title "$(query_desc "$name")" --checklist "$(t param_ask_cols "$p")" 20 70 12 "${items[@]}" || return 1
         valeur="${valeur//\"/}"
       elif [[ -t 0 ]]; then
-        tty_ligne
-        read -e -r -p "$(t param_ask_cols "$p") " valeur
+        tty_ligne; read -e -r -p "$(t param_ask_cols "$p") " valeur
       else
         notify "$ui" "$(t param_missing "$name" "$p" "$p")"
         return 1
