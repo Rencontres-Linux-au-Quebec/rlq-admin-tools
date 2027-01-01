@@ -26,7 +26,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.23.20261231.221159"
+__version__="1.24.20261231.225117"
 
 set -u
 set -o pipefail
@@ -161,8 +161,8 @@ MSG_EN[param_ask]="Value of %s (YYYY-MM-DD):"
 MSG_FR[param_ask]="Valeur de %s (AAAA-MM-JJ) :"
 MSG_EN[param_bad]="Invalid date: %s (expected YYYY-MM-DD, for example 2026-01-31)."
 MSG_FR[param_bad]="Date invalide : %s (attendu AAAA-MM-JJ, par exemple 2026-01-31)."
-MSG_EN[param_missing]="Query %s needs the value of %s: give it with --param %s=YYYY-MM-DD, or run it from a terminal."
-MSG_FR[param_missing]="La requete %s demande la valeur de %s : donnez-la avec --param %s=AAAA-MM-JJ, ou lancez-la depuis un terminal."
+MSG_EN[param_missing]="Query %s needs the value of %s: give it with --param %s=VALUE, or run it from a terminal."
+MSG_FR[param_missing]="La requete %s demande la valeur de %s : donnez-la avec --param %s=VALEUR, ou lancez-la depuis un terminal."
 MSG_EN[bad_param]="Invalid --param: %s (expected NAME=YYYY-MM-DD)."
 MSG_FR[bad_param]="--param invalide : %s (attendu NOM=AAAA-MM-JJ)."
 MSG_EN[r_param_name]="invalid parameter name (lowercase letters, digits, underscore)"
@@ -195,7 +195,57 @@ MSG_EN[db_cancel]="No database chosen. Nothing was run."
 MSG_FR[db_cancel]="Aucune base choisie. Rien n'a ete execute."
 MSG_EN[refused_noyes]="Destructive query needs --yes when no terminal is attached."
 MSG_FR[refused_noyes]="Requete destructive : --yes requis sans terminal."
+MSG_EN[csv_done]="CSV file written: %s"
+MSG_EN[csv_exists]="CSV file already exists, not overwritten: %s"
+MSG_EN[csv_failed]="CSV export failed."
+MSG_EN[csv_ask]="Export this result to a CSV file? (dry run: nothing is written to the database)"
+MSG_EN[csv_path]="CSV file path (it must not exist yet):"
+MSG_EN[csv_one]="--csv needs exactly one query."
+MSG_EN[csv_destructive]="Query %s modifies data: it cannot be exported to CSV."
+MSG_EN[param_ask_choice]="Value of %s (one of: %s):"
+MSG_EN[param_ask_cols]="Columns to show for %s (tick the ones you want):"
+MSG_EN[param_ask_xmlid]="Odoo group of the filter (module.name, empty for all):"
+MSG_EN[param_choice_bad]="Value %s is not allowed (allowed: %s)."
+MSG_EN[param_col_bad]="Column %s is not in the list of this query."
+MSG_EN[param_cols_none]="Choose at least one column."
+MSG_EN[param_xmlid_bad]="Invalid group: %s (expected module.name, letters, digits and underscores)."
+MSG_EN[r_brace]="braces { } are allowed only in {colonnes}"
+MSG_EN[r_choice_bad]="choice value %s: only letters, digits, _ and - (1 to 30 characters)"
+MSG_EN[r_choice_empty]="parameter %s has an empty list of choices"
+MSG_EN[r_col_bad]="column %s: bad name or no expression"
+MSG_EN[r_col_chars]="column %s: its expression holds a forbidden character (comment, backslash, dollar, semicolon or brace)"
+MSG_EN[r_col_colon]="column %s: a colon is allowed only in :: casts"
+MSG_EN[r_col_keyword]="column %s: word %s is not allowed"
+MSG_EN[r_colonnes_empty]="columns declared without any column.NAME line"
+MSG_EN[r_colonnes_missing]="columns declared but {colonnes} is missing from the sql"
+MSG_EN[r_colonnes_undeclared]="{colonnes} is used but no columns line declares it"
+MSG_EN[r_param_dup]="parameter %s is declared twice"
 MSG_EN[cancelled]="Cancelled."
+MSG_FR[csv_done]="Fichier CSV ecrit : %s"
+MSG_FR[csv_exists]="Fichier CSV deja existant, non ecrase : %s"
+MSG_FR[csv_failed]="Echec de l'export CSV."
+MSG_FR[csv_ask]="Exporter ce resultat en fichier CSV ? (simulation : rien n'est ecrit dans la base)"
+MSG_FR[csv_path]="Chemin du fichier CSV (il ne doit pas exister encore) :"
+MSG_FR[csv_one]="--csv demande une seule requete."
+MSG_FR[csv_destructive]="La requete %s modifie des donnees : export CSV impossible."
+MSG_FR[param_ask_choice]="Valeur de %s (parmi : %s) :"
+MSG_FR[param_ask_cols]="Colonnes a afficher pour %s (cochez celles voulues) :"
+MSG_FR[param_ask_xmlid]="Groupe Odoo du filtre (module.nom, vide pour tous) :"
+MSG_FR[param_choice_bad]="La valeur %s n'est pas permise (permises : %s)."
+MSG_FR[param_col_bad]="La colonne %s ne fait pas partie de la liste de cette requete."
+MSG_FR[param_cols_none]="Choisissez au moins une colonne."
+MSG_FR[param_xmlid_bad]="Groupe invalide : %s (attendu : module.nom, lettres, chiffres et tirets bas)."
+MSG_FR[r_brace]="les accolades { } ne sont permises que dans {colonnes}"
+MSG_FR[r_choice_bad]="valeur de choix %s : lettres, chiffres, _ et - seulement (1 a 30 caracteres)"
+MSG_FR[r_choice_empty]="le parametre %s n'a aucune valeur de choix"
+MSG_FR[r_col_bad]="colonne %s : nom invalide ou sans expression"
+MSG_FR[r_col_chars]="colonne %s : l'expression contient un caractere interdit (commentaire, antislash, dollar, point-virgule ou accolade)"
+MSG_FR[r_col_colon]="colonne %s : le deux-points n'est permis que dans les casts ::"
+MSG_FR[r_col_keyword]="colonne %s : le mot %s n'est pas permis"
+MSG_FR[r_colonnes_empty]="colonnes declarees sans aucune ligne column.NOM"
+MSG_FR[r_colonnes_missing]="colonnes declarees mais {colonnes} absent du sql"
+MSG_FR[r_colonnes_undeclared]="{colonnes} utilise sans ligne columns"
+MSG_FR[r_param_dup]="parametre %s declare deux fois"
 MSG_FR[cancelled]="Annule."
 MSG_EN[done_ok]="Query finished (exit %s)."
 MSG_FR[done_ok]="Requete terminee (code %s)."
@@ -248,7 +298,7 @@ t() {  # t KEY [printf-args...]
     fmt="${MSG_EN[$key]:-$key}"
   fi
   # shellcheck disable=SC2059
-  printf "$fmt" "$@"
+  printf -- "$fmt" "$@"
 }
 
 # ---------- query catalog (add new queries here) ----------
@@ -493,21 +543,40 @@ QUERY_FILES_READ=()
 QUERY_ACCEPTED=0      # 1.21: queries accepted by the checks
 QUERY_REJECTED=0      # 1.21: blocks or files refused by the checks (--check-queries exits 1 when not 0)
 QUERY_CHECK_MODE=0
+QUERY_CSV=0           # 1.24: 1 while a query runs in CSV format (psql --csv)
+CSV_PATH=""           # 1.24: --csv FILE, the CSV file of the result of one query
 QUERY_MAX_SIZE=65536  # bytes of one queries file
 QUERY_MAX_SQL=8000    # characters of one query
 CQ_ORDER=()
-declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN CQ_PARAMS Q_CUSTOM Q_PARAMS QUERY_VALUES
+declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN CQ_PARAMS CQ_PTYPE CQ_CHOICE CQ_COLS CQ_COLEXPR Q_CUSTOM
+declare -A Q_PARAMS Q_PTYPE Q_CHOICE Q_COLS Q_COLEXPR QUERY_VALUES
 # Words a query from a file may not contain. A query only reads: SELECT or WITH, no write, no lock, no server change.
 QUERY_FORBIDDEN_WORDS=(INSERT UPDATE DELETE MERGE DROP ALTER TRUNCATE CREATE GRANT REVOKE COPY VACUUM ANALYZE REINDEX CLUSTER
   REFRESH COMMENT SET RESET CALL DO LOCK INTO FOR LISTEN NOTIFY COMMIT ROLLBACK SAVEPOINT BEGIN START DISCARD PREPARE EXECUTE
   NEXTVAL SETVAL SET_CONFIG PG_ADVISORY_LOCK PG_TERMINATE_BACKEND PG_CANCEL_BACKEND PG_SLEEP PG_READ_FILE PG_LS_DIR
   LO_IMPORT LO_EXPORT DBLINK PG_RELOAD_CONF)
 
-# load_queries_file PATH (1.21): checks the file (size, owner, permissions), then reads its blocks. A block is a line
-# [name] (lowercase letters, digits, hyphens), then desc_fr = ..., desc_en = ..., sql = ... ; a value goes on in the
-# indented lines that follow. A block that repeats a name replaces the earlier block of that name.
+# cq_clear NAME (1.24): forgets the definition of a block before the block is read again.
+cq_clear() {
+  local name="$1" k
+  unset "CQ_SQL[$name]" "CQ_DESC_FR[$name]" "CQ_DESC_EN[$name]" "CQ_PARAMS[$name]" "CQ_COLS[$name]"
+  for k in "${!CQ_PTYPE[@]}"; do
+    [[ "$k" == "$name/"* ]] && unset "CQ_PTYPE[$k]" "CQ_CHOICE[$k]"
+  done
+  for k in "${!CQ_COLEXPR[@]}"; do
+    [[ "$k" == "$name/"* ]] && unset "CQ_COLEXPR[$k]"
+  done
+}
+
+# load_queries_file PATH (1.21, 1.24): checks the file (size, owner, permissions), then reads its blocks. A block is a line
+# [name], then the keys: desc_fr, desc_en, sql (a value goes on in the indented lines that follow), and the parameters:
+#   params = debut, fin          dates AAAA-MM-JJ, written :'debut' in the sql
+#   choice.ordre = asc|desc      one value among the list, written :'ordre' in the sql
+#   xmlid.groupe =               an Odoo group (module.name), written :'groupe' in the sql; empty for all
+#   columns = nom, nom2          columns chosen by checkboxes, defined by column.NOM = expression; the sql holds {colonnes}
+# A block that repeats a name replaces the earlier block of that name.
 load_queries_file() {
-  local file="$1" line name="" key="" n=0 txt owner mode size present existing
+  local file="$1" line name="" key="" n=0 txt owner mode size present existing p
   size="$(stat -c %s -- "$file" 2>/dev/null)" || size=0
   owner="$(stat -c %U -- "$file" 2>/dev/null)" || owner="?"
   mode="$(stat -c %a -- "$file" 2>/dev/null)" || mode="777"
@@ -528,7 +597,9 @@ load_queries_file() {
     QUERY_REJECTED=$((QUERY_REJECTED + 1))
     return 0
   fi
-  while IFS= read -r line || [[ -n "$line" ]]; do
+  local -a lignes=()
+  mapfile -t lignes < "$file"
+  for line in "${lignes[@]}"; do
     n=$((n + 1))
     line="${line%$'\r'}"
     [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^[[:space:]]*# ]] && continue
@@ -538,18 +609,56 @@ load_queries_file() {
       present=0
       for existing in "${CQ_ORDER[@]}"; do [[ "$existing" == "$name" ]] && present=1; done
       [[ "$present" -eq 0 ]] && CQ_ORDER+=("$name")
-      unset "CQ_SQL[$name]" "CQ_DESC_FR[$name]" "CQ_DESC_EN[$name]" "CQ_PARAMS[$name]"
+      cq_clear "$name"
       continue
     fi
-    if [[ -n "$name" && "$line" =~ ^(desc_fr|desc_en|sql|params)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+    if [[ -n "$name" && "$line" =~ ^(desc_fr|desc_en|sql)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
       key="${BASH_REMATCH[1]}"
       txt="${BASH_REMATCH[2]}"
       case "$key" in
         desc_fr) CQ_DESC_FR[$name]="$txt" ;;
         desc_en) CQ_DESC_EN[$name]="$txt" ;;
         sql)     CQ_SQL[$name]="$txt" ;;
-        params)  CQ_PARAMS[$name]="${txt//,/ }" ;;
       esac
+      continue
+    fi
+    if [[ -n "$name" && "$line" =~ ^params[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      key=""
+      for p in ${BASH_REMATCH[1]//,/ }; do
+        CQ_PARAMS[$name]+=" $p"
+        CQ_PTYPE[$name/$p]="date"
+      done
+      continue
+    fi
+    if [[ -n "$name" && "$line" =~ ^choice\.([a-z_][a-z_0-9]{0,19})[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      p="${BASH_REMATCH[1]}"
+      txt="${BASH_REMATCH[2]}"
+      key=""
+      CQ_PARAMS[$name]+=" $p"
+      CQ_PTYPE[$name/$p]=choice
+      CQ_CHOICE[$name/$p]="${txt//|/ }"
+      continue
+    fi
+    if [[ -n "$name" && "$line" =~ ^xmlid\.([a-z_][a-z_0-9]{0,19})[[:space:]]*=.*$ ]]; then
+      p="${BASH_REMATCH[1]}"
+      key=""
+      CQ_PARAMS[$name]+=" $p"
+      CQ_PTYPE[$name/$p]=xmlid
+      continue
+    fi
+    if [[ -n "$name" && "$line" =~ ^columns[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      txt="${BASH_REMATCH[1]}"
+      key=""
+      CQ_PARAMS[$name]+=" colonnes"
+      CQ_PTYPE[$name/colonnes]=columns
+      CQ_COLS[$name]="${txt//,/ }"
+      continue
+    fi
+    if [[ -n "$name" && "$line" =~ ^column\.([a-z_][a-z_0-9]{0,29})[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      p="${BASH_REMATCH[1]}"
+      txt="${BASH_REMATCH[2]}"
+      key=""
+      CQ_COLEXPR[$name/$p]="$txt"
       continue
     fi
     if [[ -n "$name" && -n "$key" && "$line" =~ ^[[:space:]]+(.*)$ ]]; then
@@ -563,15 +672,89 @@ load_queries_file() {
     fi
     printf '%s\n' "$(t queries_bad_line "$file" "$n")" >&2
     QUERY_REJECTED=$((QUERY_REJECTED + 1))
-  done < "$file"
+  done
 }
 
-# register_custom_queries (1.21): each block must pass every check, or it is refused with its reason and never runs.
+# check_query_params NAME SQL (1.24): checks the parameters and the columns of a block. Prints the reason of the first
+# refusal, and nothing when the block is valid.
+check_query_params() {
+  local name="$1" sql="$2" p typ c expr up kw v probe seen=" "
+  for p in ${CQ_PARAMS[$name]:-}; do
+    if [[ ! "$p" =~ ^[a-z_][a-z_0-9]{0,19}$ ]]; then
+      printf '%s' "$(t r_param_name)"; return 0
+    fi
+    if [[ "$seen" == *" $p "* ]]; then
+      printf '%s' "$(t r_param_dup "$p")"; return 0
+    fi
+    seen+="$p "
+    typ="${CQ_PTYPE[$name/$p]:-}"
+    if [[ "$typ" == columns ]]; then
+      if [[ "$sql" != *"{colonnes}"* ]]; then
+        printf '%s' "$(t r_colonnes_missing)"; return 0
+      fi
+      if [[ -z "${CQ_COLS[$name]:-}" ]]; then
+        printf '%s' "$(t r_colonnes_empty)"; return 0
+      fi
+      for c in ${CQ_COLS[$name]}; do
+        expr="${CQ_COLEXPR[$name/$c]:-}"
+        if [[ ! "$c" =~ ^[a-z_][a-z_0-9]{0,29}$ || -z "$expr" ]]; then
+          printf '%s' "$(t r_col_bad "$c")"; return 0
+        fi
+        if [[ "$expr" == *--* || "$expr" == *'/*'* || "$expr" == *';'* || "$expr" == *$'\\'* || "$expr" == *'$'* || "$expr" == *'{'* || "$expr" == *'}'* ]]; then
+          printf '%s' "$(t r_col_chars "$c")"; return 0
+        fi
+        probe="${expr//::/}"
+        if [[ "$probe" == *:* ]]; then
+          printf '%s' "$(t r_col_colon "$c")"; return 0
+        fi
+        up=" ${expr^^} "
+        up="${up//[^A-Z0-9_]/ }"
+        for kw in SELECT "${QUERY_FORBIDDEN_WORDS[@]}"; do
+          if [[ "$up" == *" $kw "* ]]; then
+            printf '%s' "$(t r_col_keyword "$c" "$kw")"; return 0
+          fi
+        done
+      done
+    else
+      if [[ "$sql" != *":'$p'"* ]]; then
+        printf '%s' "$(t r_param_unused "$p" "$p")"; return 0
+      fi
+      if [[ "$typ" == choice ]]; then
+        if [[ -z "${CQ_CHOICE[$name/$p]:-}" ]]; then
+          printf '%s' "$(t r_choice_empty "$p")"; return 0
+        fi
+        for v in ${CQ_CHOICE[$name/$p]}; do
+          if [[ ! "$v" =~ ^[a-z0-9_-]{1,30}$ ]]; then
+            printf '%s' "$(t r_choice_bad "$v")"; return 0
+          fi
+        done
+      fi
+    fi
+  done
+  if [[ "$sql" == *"{colonnes}"* && "${CQ_PTYPE[$name/colonnes]:-}" != columns ]]; then
+    printf '%s' "$(t r_colonnes_undeclared)"; return 0
+  fi
+  probe="${sql//::/}"
+  for p in ${CQ_PARAMS[$name]:-}; do
+    probe="${probe//":'$p'"/}"
+  done
+  probe="${probe//"{colonnes}"/}"
+  if [[ "$probe" == *[{}]* ]]; then
+    printf '%s' "$(t r_brace)"; return 0
+  fi
+  if [[ "$probe" == *:* ]]; then
+    printf '%s' "$(t r_psql_var)"; return 0
+  fi
+  return 0
+}
+
+# register_custom_queries (1.21, 1.24): each block must pass every check, or it is refused with its reason and never runs.
 # Checks: not the name of a built-in query; a sql line of at most QUERY_MAX_SQL characters; no comment (-- or /*),
-# no backslash command, no dollar sign; one statement only, starting with SELECT or WITH; no word of QUERY_FORBIDDEN_WORDS.
+# no backslash command, no dollar sign; one statement only, starting with SELECT or WITH; no word of QUERY_FORBIDDEN_WORDS;
+# the parameters and the columns (check_query_params).
 # An accepted query runs in a READ ONLY transaction: PostgreSQL refuses any write even if a check were missed.
 register_custom_queries() {
-  local name sql body first upper kw reason deja probe p
+  local name sql body first upper kw reason deja p c
   for name in "${CQ_ORDER[@]}"; do
     sql="${CQ_SQL[$name]:-}"
     sql="${sql%"${sql##*[![:space:]]}"}"
@@ -590,7 +773,7 @@ register_custom_queries() {
       reason="$(t r_long)"
     elif [[ "$sql" == *--* || "$sql" == *'/*'* ]]; then
       reason="$(t r_comment)"
-    elif [[ "$sql" == *'\'* ]]; then
+    elif [[ "$sql" == *$'\\'* ]]; then
       reason="$(t r_backslash)"
     elif [[ "$sql" == *'$'* ]]; then
       reason="$(t r_dollar)"
@@ -607,25 +790,7 @@ register_custom_queries() {
       done
     fi
     if [[ -z "$reason" ]]; then
-      for p in ${CQ_PARAMS[$name]:-}; do
-        if [[ ! "$p" =~ ^[a-z_][a-z_0-9]{0,19}$ ]]; then
-          reason="$(t r_param_name)"
-          break
-        fi
-        if [[ "$sql" != *":'$p'"* ]]; then
-          reason="$(t r_param_unused "$p" "$p")"
-          break
-        fi
-      done
-    fi
-    if [[ -z "$reason" ]]; then
-      probe="${sql//::/}"
-      for p in ${CQ_PARAMS[$name]:-}; do
-        probe="${probe//":'$p'"/}"
-      done
-      if [[ "$probe" == *:* ]]; then
-        reason="$(t r_psql_var)"
-      fi
+      reason="$(check_query_params "$name" "$sql")"
     fi
     if [[ -n "$reason" ]]; then
       printf '%s\n' "$(t q_refused "$name" "$reason")" >&2
@@ -641,8 +806,18 @@ register_custom_queries() {
     Q_DESC_EN[$name]="${CQ_DESC_EN[$name]:-$name}"
     Q_DESTRUCTIVE[$name]=0
     Q_PARAMS[$name]="${CQ_PARAMS[$name]:-}"
+    Q_COLS[$name]="${CQ_COLS[$name]:-}"
+    for p in ${CQ_PARAMS[$name]:-}; do
+      Q_PTYPE[$name/$p]="${CQ_PTYPE[$name/$p]:-}"
+      Q_CHOICE[$name/$p]="${CQ_CHOICE[$name/$p]:-}"
+    done
+    for c in ${CQ_COLS[$name]:-}; do
+      Q_COLEXPR[$name/$c]="${CQ_COLEXPR[$name/$c]:-}"
+    done
     QUERY_ACCEPTED=$((QUERY_ACCEPTED + 1))
-    if [[ "$QUERY_CHECK_MODE" -eq 1 ]]; then printf '%s\n' "$(t q_ok "$name")"; fi
+    if [[ "$QUERY_CHECK_MODE" -eq 1 ]]; then
+      printf '%s\n' "$(t q_ok "$name")"
+    fi
   done
 }
 
@@ -813,67 +988,145 @@ psql_base_args() {
   PSQL_ARGS=(-X -w -q -v ON_ERROR_STOP=1 -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DATABASE" -P pager=off)
 }
 
-# run_query NAME MODE(run|dry) OUTFILE
-# Wraps the query in a transaction: COMMIT for run, ROLLBACK for dry.
 # valid_date VALUE (1.23): true for a real date written AAAA-MM-JJ.
 valid_date() {
   [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
   [[ "$(date -d "$1" +%F 2>/dev/null)" == "$1" ]]
 }
 
-# set_query_param NAME=DATE (1.23): --param gives the value of a query parameter for this run. Dates only.
+# set_query_param NAME=VALUE (1.23, 1.24): --param gives the value of a query parameter for this run. The value is checked
+# when the query runs, against the type declared by the query.
 set_query_param() {
-  local arg="$1" nom="" valeur=""
-  if [[ "$arg" =~ ^([a-z_][a-z_0-9]{0,19})=(.*)$ ]]; then
-    nom="${BASH_REMATCH[1]}"
-    valeur="${BASH_REMATCH[2]}"
+  if [[ "$1" =~ ^([a-z_][a-z_0-9]{0,19})=(.*)$ ]]; then
+    QUERY_VALUES[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+    return 0
   fi
-  if [[ -z "$nom" ]] || ! valid_date "$valeur"; then
-    printf '%s\n' "$(t bad_param "$arg")" >&2
-    exit 2
-  fi
-  QUERY_VALUES[$nom]="$valeur"
+  printf '%s\n' "$(t bad_param "$1")" >&2
+  exit 2
 }
 
-# ask_query_params NAME UI (1.23): the values of the parameters of a query, given by --param, or asked now (dialog box or
-# terminal). Each value is checked as a date. Without --param and without a terminal, the run is refused (return 4).
+# check_param_value NAME PARAM VALUE (1.24): 0 when VALUE fits the type of PARAM; otherwise prints the reason, returns 1.
+check_param_value() {
+  local name="$1" p="$2" val="$3" typ v c ok
+  local -a liste=()
+  typ="${Q_PTYPE[$name/$p]:-date}"
+  case "$typ" in
+    date)
+      if ! valid_date "$val"; then printf '%s' "$(t param_bad "$val")"; return 1; fi
+      ;;
+    choice)
+      ok=0
+      for v in ${Q_CHOICE[$name/$p]:-}; do [[ "$v" == "$val" ]] && ok=1; done
+      if (( ! ok )); then printf '%s' "$(t param_choice_bad "$val" "${Q_CHOICE[$name/$p]:-}")"; return 1; fi
+      ;;
+    xmlid)
+      if [[ -n "$val" && ! "$val" =~ ^[a-z_][a-z0-9_]*\.[a-z0-9_]+$ ]]; then printf '%s' "$(t param_xmlid_bad "$val")"; return 1; fi
+      ;;
+    columns)
+      read -r -a liste <<< "${val//,/ }"
+      if (( ${#liste[@]} == 0 )); then printf '%s' "$(t param_cols_none)"; return 1; fi
+      for c in "${liste[@]}"; do
+        ok=0
+        for v in ${Q_COLS[$name]:-}; do [[ "$v" == "$c" ]] && ok=1; done
+        if (( ! ok )); then printf '%s' "$(t param_col_bad "$c")"; return 1; fi
+      done
+      ;;
+  esac
+  return 0
+}
+
+# ask_one_param NAME PARAM TYPE UI (1.24): asks one value (dialog box, or the terminal) and stores it as asked.
+ask_one_param() {
+  local name="$1" p="$2" typ="$3" ui="$4" valeur="" v c
+  local -a items=()
+  case "$typ" in
+    date|xmlid)
+      local question
+      if [[ "$typ" == date ]]; then question="$(t param_ask "$p")"; else question="$(t param_ask_xmlid "$p")"; fi
+      if [[ "$ui" == "dialog" ]]; then
+        dialog_run valeur --title "$(query_desc "$name")" --inputbox "$question" 9 72 "" || return 1
+      elif [[ -t 0 ]]; then
+        tty_ligne
+        read -e -r -p "$question " valeur
+      else
+        notify "$ui" "$(t param_missing "$name" "$p" "$p")"
+        return 1
+      fi
+      ;;
+    choice)
+      for v in ${Q_CHOICE[$name/$p]:-}; do items+=("$v" "$v"); done
+      if [[ "$ui" == "dialog" ]]; then
+        dialog_run valeur --title "$(query_desc "$name")" --menu "$(t param_ask_choice "$p" "${Q_CHOICE[$name/$p]:-}")" 14 60 6 "${items[@]}" || return 1
+      elif [[ -t 0 ]]; then
+        tty_ligne
+        read -e -r -p "$(t param_ask_choice "$p" "${Q_CHOICE[$name/$p]:-}") " valeur
+      else
+        notify "$ui" "$(t param_missing "$name" "$p" "$p")"
+        return 1
+      fi
+      ;;
+    columns)
+      for c in ${Q_COLS[$name]:-}; do items+=("$c" "$c" on); done
+      if [[ "$ui" == "dialog" ]]; then
+        dialog_run valeur --title "$(query_desc "$name")" --checklist "$(t param_ask_cols "$p")" 20 70 12 "${items[@]}" || return 1
+        valeur="${valeur//\"/}"
+      elif [[ -t 0 ]]; then
+        tty_ligne
+        read -e -r -p "$(t param_ask_cols "$p") " valeur
+      else
+        notify "$ui" "$(t param_missing "$name" "$p" "$p")"
+        return 1
+      fi
+      ;;
+  esac
+  QUERY_VALUES[$p]="$valeur"
+  return 0
+}
+
+# ask_query_params NAME UI (1.23, 1.24): the values of the parameters of a query, given by --param or asked now. Each value
+# is checked against its type; a refused value stops the run (return 4).
 ask_query_params() {
-  local name="$1" ui="$2" p valeur=""
+  local name="$1" ui="$2" p typ raison
   for p in ${Q_PARAMS[$name]:-}; do
-    if [[ -n "${QUERY_VALUES[$p]:-}" ]]; then
-      continue
+    typ="${Q_PTYPE[$name/$p]:-date}"
+    if [[ -z "${QUERY_VALUES[$p]+x}" ]]; then
+      ask_one_param "$name" "$p" "$typ" "$ui" || return 4
     fi
-    if [[ "$ui" == "dialog" ]]; then
-      dialog_run valeur --title "$(query_desc "$name")" --inputbox "$(t param_ask "$p")" 9 72 "" || return 4
-    elif [[ -t 0 ]]; then
-      tty_ligne
-      read -e -r -p "$(t param_ask "$p") " valeur
-    else
-      notify "$ui" "$(t param_missing "$name" "$p" "$p")"
+    if ! raison="$(check_param_value "$name" "$p" "${QUERY_VALUES[$p]}")"; then
+      notify "$ui" "$raison"
       return 4
     fi
-    if ! valid_date "$valeur"; then
-      notify "$ui" "$(t param_bad "$valeur")"
-      return 4
-    fi
-    QUERY_VALUES[$p]="$valeur"
+    QUERY_VALUES[$p]="${QUERY_VALUES[$p]//,/ }"
   done
   return 0
 }
 
 run_query() {
-  local name="$1" mode="$2" outfile="$3" rc p
+  local name="$1" mode="$2" outfile="$3" rc p c cols="" sql
   local -a psql_args=("${PSQL_ARGS[@]}")
+  if [[ "$QUERY_CSV" -eq 1 ]]; then
+    psql_args+=(--csv)
+  fi
   for p in ${Q_PARAMS[$name]:-}; do
+    if [[ "${Q_PTYPE[$name/$p]:-date}" == "columns" ]]; then
+      continue
+    fi
     psql_args+=(-v "$p=${QUERY_VALUES[$p]}")
   done
+  sql="${Q_SQL[$name]}"
+  if [[ -n "${Q_COLS[$name]:-}" ]]; then
+    for c in ${QUERY_VALUES[colonnes]:-${Q_COLS[$name]}}; do
+      cols+="${cols:+, }${Q_COLEXPR[$name/$c]}"
+    done
+    sql="${sql//"{colonnes}"/$cols}"
+  fi
   {
     if [[ "${Q_CUSTOM[$name]:-0}" == "1" ]]; then
       echo "BEGIN TRANSACTION READ ONLY;"
     else
       echo "BEGIN;"
     fi
-    echo "${Q_SQL[$name]}"
+    echo "$sql"
     if [[ "$mode" == "dry" ]]; then
       echo "ROLLBACK;"
     else
@@ -883,6 +1136,40 @@ run_query() {
   rc=$?
   log_line "$name" "$mode" "$rc"
   return "$rc"
+}
+
+# export_csv NAME MODE PATH UI (1.24): runs the query again in CSV format, into a private temporary file, then writes it to
+# PATH. An existing PATH is never overwritten, and the file is readable by its owner only.
+export_csv() {
+  local name="$1" mode="$2" path="$3" ui="$4" tmp rc
+  if [[ -z "$PG_DATABASE" ]]; then
+    notify "$ui" "$(t no_db)"
+    return 4
+  fi
+  if [[ ! "$PG_DATABASE" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+    notify "$ui" "$(t bad_db "$PG_DATABASE")"
+    return 4
+  fi
+  if [[ -z "$path" ]]; then
+    return 1
+  fi
+  if [[ -e "$path" || -L "$path" ]]; then
+    notify "$ui" "$(t csv_exists "$path")"
+    return 4
+  fi
+  tmp="$(mktemp)" || return 1
+  QUERY_CSV=1
+  run_query "$name" "$mode" "$tmp"
+  rc=$?
+  QUERY_CSV=0
+  if (( rc == 0 )) && (umask 077 && cat -- "$tmp" > "$path"); then
+    rm -f -- "$tmp"
+    printf '%s\n' "$(t csv_done "$path")" >&2
+    return 0
+  fi
+  rm -f -- "$tmp"
+  notify "$ui" "$(t csv_failed)"
+  return 1
 }
 
 # execute_query NAME MODE(run|dry) INTERFACE(dialog|cli)
@@ -1091,7 +1378,7 @@ resolve_database() {
 }
 
 run_menu() {
-  local choice action name
+  local choice action name rc csvpath
   local -a items
   while true; do
     items=()
@@ -1108,9 +1395,18 @@ run_menu() {
       run "$(t act_run)" dry "$(t act_dry)" back "$(t act_cancel)" || continue
     [[ "$action" == "back" ]] && continue
 
-    execute_query "$choice" "$action" dialog || true
+    rc=0
+    execute_query "$choice" "$action" dialog || rc=$?
     if [[ -n "$LAST_OUTFILE" && -s "$LAST_OUTFILE" ]]; then
       "$DIALOG_BIN" --title "$(t title)" --textbox "$LAST_OUTFILE" 22 100 || true
+    fi
+    if [[ "$rc" -eq 0 && "${Q_DESTRUCTIVE[$choice]:-0}" != "1" ]]; then
+      if "$DIALOG_BIN" --yesno "$(t csv_ask)" 8 72; then
+        dialog_run csvpath --title "$(t title)" --inputbox "$(t csv_path)" 9 72 "$HOME/$choice-$(date +%Y%m%d-%H%M%S).csv" || csvpath=""
+        if [[ -n "$csvpath" ]]; then
+          export_csv "$choice" dry "$csvpath" dialog || true
+        fi
+      fi
     fi
     cleanup_temp
   done
@@ -1133,6 +1429,16 @@ run_cli() {  # run_cli NAME[,NAME...]
       return 2
     fi
   done
+  if [[ -n "$CSV_PATH" ]]; then
+    if (( ${#names[@]} != 1 )); then
+      printf '%s%s%s\n' "$C_ERR" "$(t csv_one)" "$C_RST" >&2
+      return 2
+    fi
+    if [[ "${Q_DESTRUCTIVE[${names[0]}]:-0}" == "1" ]]; then
+      printf '%s%s%s\n' "$C_ERR" "$(t csv_destructive "${names[0]}")" "$C_RST" >&2
+      return 2
+    fi
+  fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
     mode="dry"
   fi
@@ -1142,10 +1448,19 @@ run_cli() {  # run_cli NAME[,NAME...]
     if (( total > 1 )); then
       printf '%s\n' "=== $name ($n/$total) ==="
     fi
-    execute_query "$name" "$mode" cli
-    rc_one=$?
-    if [[ -n "$LAST_OUTFILE" && -s "$LAST_OUTFILE" ]]; then
-      cat -- "$LAST_OUTFILE"
+    if [[ -n "$CSV_PATH" ]]; then
+      ask_query_params "$name" cli
+      rc_one=$?
+      if (( rc_one == 0 )); then
+        export_csv "$name" dry "$CSV_PATH" cli
+        rc_one=$?
+      fi
+    else
+      execute_query "$name" "$mode" cli
+      rc_one=$?
+      if [[ -n "$LAST_OUTFILE" && -s "$LAST_OUTFILE" ]]; then
+        cat -- "$LAST_OUTFILE"
+      fi
     fi
     cleanup_temp
     if (( rc_one > rc )); then
@@ -1208,6 +1523,7 @@ Options (alphabetical / ordre alphabetique):
   ${C_OPT}--color WHEN${C_RST}       Colors: auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR) / Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (clé COLOR)
   ${C_OPT}--config FILE${C_RST}      Read only FILE / Lire seulement FILE
   ${C_OPT}--config-merge${C_RST}     Rewrite the configuration from the new default one, keeping its values (copy FILE.bak-...) / Réécrire la configuration d'après la nouvelle configuration par défaut en gardant ses valeurs (copie FILE.bak-...)
+  ${C_OPT}--csv FILE${C_RST}         Export the result of one query to a new CSV file (dry run, nothing written to the base) / Exporter le resultat d'une requete dans un nouveau fichier CSV (simulation, rien n'est ecrit dans la base)
   ${C_OPT}--database NAME${C_RST}    Target database (detected and confirmed when missing) / Base cible (detectee et confirmee si absente)
   ${C_OPT}--dry-run${C_RST}          With --run or --export-drop-table: roll back at the end / Avec --run ou --export-drop-table : annuler a la fin
   ${C_OPT}--export-drop-table T${C_RST} Export table T (no Odoo model uses it) to EXPORT_DIR, then drop it / Exporter la table T (aucun modele d'Odoo) dans EXPORT_DIR, puis la supprimer
@@ -1244,7 +1560,7 @@ parse_args() {
         val="${opt#*=}"
         opt="${opt%%=*}"
         ;;
-      --color|--config|--database|--export-drop-table|--language|--param|--run|--since|--until)
+      --color|--config|--csv|--database|--export-drop-table|--language|--param|--run|--since|--until)
         if [[ $# -lt 2 ]]; then
           printf '%s\n' "$(t missing_value "$opt")" >&2
           exit 2
@@ -1259,6 +1575,7 @@ parse_args() {
       --color)     ;;                                 # read before (apps/_color.sh)
       --config)    CONFIG_OVERRIDE="$val" ;;
       --config-merge) ACTION="config-merge" ;;
+      --csv)       CSV_PATH="$val" ;;
       --database)  CLI_DATABASE="$val" ;;
       --dry-run)   DRY_RUN=1 ;;
       --export-drop-table) ACTION="export-drop"; DROP_TABLE="$val" ;;
