@@ -20,6 +20,8 @@
 #ANONYMIZE=yes
 # --app (défaut : détectée automatiquement)
 #APP=
+# --bbb-events (1.336) : BigBlueButton, seulement les événements des personnes et des réunions (arrivées, départs, mains levées, documents), une ligne courte chacun ; touche $ à la volée
+#BBB_EVENTS=no
 # --buffer : dernières lignes affichées gardées en mémoire pour les touches f et P (0 = aucune) (défaut : 200)
 #BUFFER=200
 # --chime : bip sur erreur : 0 = toute erreur, 1 = 4xx, 2 = 5xx et 4xx (vide = aucun bip ; touche c à la volée)
