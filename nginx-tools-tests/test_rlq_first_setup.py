@@ -54,6 +54,10 @@ class PremiereInstallation(unittest.TestCase):
             f.write("import os, sys\n"
                     "with open(os.environ['LOG'], 'a') as f:\n    f.write(' '.join(['web-monitor.py'] + sys.argv[1:]) + '\\n')\n"
                     "open(os.environ['RLQ_PLATFORM_ROOT'] + '/etc/systemd/system/web-monitor.timer', 'w').close()\n")
+        with open(os.path.join(self.repo, "app-log-live.py"), "w", encoding="utf-8") as f:     # 1.45: the service of Odoo and BBB
+            f.write("import os, sys\n"
+                    "with open(os.environ['LOG'], 'a') as f:\n    f.write(' '.join(['app-log-live.py'] + sys.argv[1:]) + '\\n')\n"
+                    "open(os.environ['RLQ_PLATFORM_ROOT'] + '/etc/systemd/system/app-log-live.service', 'w').close()\n")
         self.maj = os.path.join(self.d, "updates")
         outils = os.path.join(self.d, "bin")
         os.makedirs(outils)
@@ -130,7 +134,7 @@ class PremiereInstallation(unittest.TestCase):
     def test_sans_terminal_montre_les_commandes_sans_rien_lancer(self):
         rc, out = self.sans_terminal()
         self.assertEqual(rc, 1, out)
-        self.assertEqual(out.count("[TODO]"), 10, out)
+        self.assertEqual(out.count("[TODO]"), 11, out)
         self.assertEqual(self.journal(), [])
         self.assertIn("Rien n'est modifié", out)
         ordre = [out.index(x) for x in ("rlq.sh --config-merge", "liste blanche", "system-hardening.sh --update", "nginx-hardening.sh --update",
@@ -149,7 +153,7 @@ class PremiereInstallation(unittest.TestCase):
         rc, out = self.sans_terminal("--check")
         self.assertEqual(rc, 1, out)
         self.assertIn("Détecté : Linux, sans BigBlueButton", out)
-        self.assertEqual((out.count("[TODO]"), out.count("[--]")), (5, 2), out)
+        self.assertEqual((out.count("[TODO]"), out.count("[--]")), (5, 3), out)
         self.assertEqual(out.count("Liste d'attaquants de CrowdSec"), 1, out)          # optional here, not listed twice
         for absent in ("nginx-hardening.sh", "web-monitor", "odoo-", "pve-", "ufw-hook", "ERROR"):
             self.assertNotIn(absent, out)
@@ -159,7 +163,7 @@ class PremiereInstallation(unittest.TestCase):
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_linux_ordinaire_toutes_les_etapes(self):
         self.linux("ID=debian\nVERSION_ID=13\n")
-        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison"), (QUESTION, ""), (FACULTATIF, ""), (FACULTATIF, "")])
+        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison"), (QUESTION, ""), (FACULTATIF, ""), (FACULTATIF, ""), (FACULTATIF, "")])
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.journal(), ["rlq.sh --install", "rlq.sh --install-completions", "rlq.sh --config-merge", "system-hardening.sh --update"])
         self.assertIn("relancer rlq.sh --first-setup", out)
@@ -186,11 +190,12 @@ class PremiereInstallation(unittest.TestCase):
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_toutes_les_etapes_puis_relance(self):
-        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison # [x]")] + [(QUESTION, "")] * 6 + [(FACULTATIF, "")])
+        rc, out = self.terminal([(QUESTION, "")] * 4 + [("Votre adresse IP", ""), ("Nom de ce lieu", "Maison # [x]")] + [(QUESTION, "")] * 7 + [(FACULTATIF, "")] * 2)
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.journal(), ["rlq.sh --install", "rlq.sh --install-completions", "rlq.sh --config-merge", "system-hardening.sh --update", "nginx-hardening.sh --update",
                                           "sync-crowdsec-blocklist.sh", "sync-crowdsec-blocklist.sh --install-cron", "sync-crowdsec-blocklist.sh --ufw-hook",
-                                          "nginx-log-audit.sh --unban-expired --yes --no-prompt", "web-monitor.py --install-timer --interval-hours 1"])
+                                          "nginx-log-audit.sh --unban-expired --yes --no-prompt", "web-monitor.py --install-timer --interval-hours 1",
+                                          "app-log-live.py --install-service"])
         with open(os.path.join(self.racine, "etc/default/nginx-tools-white-list.conf"), encoding="utf-8") as f:
             lignes = [l for l in f.read().splitlines() if l.strip() and not l.lstrip().startswith("#")]
         self.assertEqual([re.sub(r" +", " ", l).strip() for l in lignes], ["1.1.1.1 # Maison x"])
@@ -229,7 +234,9 @@ class PremiereInstallation(unittest.TestCase):
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_liste_montree_une_seule_fois_sans_etape_lancee(self):
         self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer",
-                     "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer")
+                     "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer",
+                     "etc/systemd/system/glances-events.service", "etc/systemd/system/pve-config-sync.timer",
+                     "etc/systemd/system/pve-nightly-update.timer", "etc/systemd/system/collect-all-advise.timer")
         rc, out = self.terminal([])                                  # no backup job: by hand only, no question
         self.assertEqual(rc, 1, out)
         self.assertEqual((out.count("2. PATH et alias"), out.count("aucune tâche")), (1, 1), out)
@@ -256,7 +263,8 @@ class PremiereInstallation(unittest.TestCase):
         self.assertEqual(self.journal(), ["system-hardening.sh --update"])
 
     def test_odoo_en_place_puis_minuterie_arretee_echec_et_copie_absente(self):
-        self.serveur("etc/odoo", "etc/systemd/system/web-monitor.timer", "etc/systemd/system/odoo-backup.timer", "etc/systemd/system/odoo-warmup-odoo.service")
+        self.serveur("etc/odoo", "etc/systemd/system/web-monitor.timer", "etc/systemd/system/odoo-backup.timer", "etc/systemd/system/odoo-warmup-odoo.service",
+                     "etc/systemd/system/app-log-live.service")
         self.poser("etc/default/odoo-backup.conf", "REMOTE=root@backup.example:/srv/odoo\n")
         rc, out = self.sans_terminal("--check")
         self.assertEqual(rc, 0, out)
@@ -398,6 +406,18 @@ class PremiereInstallation(unittest.TestCase):
         with open(os.path.join(self.racine, "etc/systemd/system/host-perf-audit-health.service"), encoding="utf-8") as f:
             self.assertEqual(f.read(), self.ANCIEN)                              # nothing written
 
+    def test_app_log_live_absent_puis_arrete(self):
+        self.serveur("etc/odoo", "etc/systemd/system/web-monitor.timer")
+        rc, out = self.sans_terminal("--check")
+        self.assertIn("app-log-live.py --install-service", out)         # 1.45: the service of Odoo and BBB, missing here
+        self.assertIn("[TODO]", out)
+        self.poser("etc/systemd/system/app-log-live.service", "[Service]\n")
+        rc, out = self.sans_terminal("--check", ARRETES="app-log-live.service")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("app-log-live.service est arrêté", out)
+        self.assertIn("app-log-live.py --install-service", out)
+        self.assertEqual(self.journal(), [])
+
     def test_proxmox_sans_nginx_avec_tache_de_sauvegarde(self):
         self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
         rc, out = self.sans_terminal("--check")
@@ -409,7 +429,7 @@ class PremiereInstallation(unittest.TestCase):
         self.poser("etc/pve/jobs.cfg", "vzdump: backup-1\n\tschedule 03:00\n")
         rc, out = self.sans_terminal("--check")
         self.assertEqual(rc, 0, out)
-        self.assertEqual(out.count("[--]"), 2, out)
+        self.assertEqual(out.count("[--]"), 7, out)                   # 7 optional steps of Proxmox: 2 of them already, 5 services of 1.45
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_zsh_lit_le_path_et_les_alias(self):

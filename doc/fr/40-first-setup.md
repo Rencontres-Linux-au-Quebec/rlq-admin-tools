@@ -61,6 +61,7 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 | Surveillance | `web-monitor.py --install-timer --interval-hours 1` | BigBlueButton, Odoo, YunoHost | minuterie `web-monitor`, toutes les heures |
 | Sauvegarde d'Odoo | `odoo-backup.sh --install-timer` | Odoo | minuterie `odoo-backup` ; `[ATTN]` tant que `REMOTE` (copie hors du serveur) n'est pas réglé |
 | Préchauffage | `odoo-warmup.py --install-service` | Odoo | `odoo-warmup-NOM.service` |
+| Journal en direct | `app-log-live.py --install-service` | BigBlueButton, Odoo | `app-log-live.service` |
 | Surveillance de l'hôte | `pve-watch.py --install-timer` | Proxmox | minuterie `pve-watch`, toutes les 15 minutes |
 | Collecte quotidienne | `collect-daily-to-send.sh --setup`, puis `collect-daily-to-send.sh --install-timer` | Proxmox | minuterie `collect-daily-to-send` |
 | Sauvegarde des machines | dans l'interface de Proxmox | Proxmox | `/etc/pve/jobs.cfg` |
@@ -68,6 +69,13 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 | Facultatif : rapport d'attaques | `attack-daily-report.py --enable-hourly` | BigBlueButton, Odoo, YunoHost, Linux ordinaire | minuterie `attack-daily-report-hourly` |
 | Facultatif : santé de l'hôte | `host-perf-audit.py --install-timer` | Proxmox | minuterie `host-perf-audit-health` |
 | Facultatif : bannissements partagés | `pve-ban-sync.py --install-timer` | Proxmox | minuterie `pve-ban-sync`, rapport seulement tant que `APPLY=yes` n'est pas réglé |
+| Facultatif : événements de l'hôte | `glances-events.py --install-service` | Proxmox | `glances-events.service` |
+| Facultatif : configuration des machines | `pve-config-sync.py --install-timer` | Proxmox | minuterie `pve-config-sync` |
+| Facultatif : mise à jour nocturne | `pve-nightly-update.py --install-timer` | Proxmox | minuterie `pve-nightly-update` (mises à jour automatiques) |
+| Facultatif : analyse de la collecte | `collect-all-advise.sh --install-timer` | Proxmox | minuterie `collect-all-advise` |
+| Facultatif : certificat Tailscale | `pve-watch.py --tailscale-setup` | Proxmox avec Tailscale | minuterie `pve-watch-cert` |
+| Facultatif : rapport d'attaques chaque jour | `attack-daily-report.py --enable-daily` | tous | minuterie `attack-daily-report-daily` |
+| Facultatif : arrêt propre d'Odoo | `odoo-update-module.sh --install-service` | Odoo | `odoo-wait-low-activity.service` |
 
 Le pare-feu reste celui de chaque serveur : `iptables` pour Odoo, `ufw` pour BigBlueButton, celui de YunoHost pour YunoHost. Ne jamais installer `iptables-persistent` sur BigBlueButton ou YunoHost, ni `ufw` sur Odoo.
 

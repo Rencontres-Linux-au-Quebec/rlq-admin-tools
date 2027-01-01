@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.44.20261231.145852"
+SCRIPT_VERSION="1.45.20270101.181828"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -545,6 +545,7 @@ FIRST_SETUP_STEPS=(
     "ufw-hook|bbb|need|Liste de CrowdSec remise à chaque démarrage d'ufw|CrowdSec list restored each time ufw starts"
     "ban-expiry|bbb,odoo,yunohost|need|Levée quotidienne des bannissements échus|Daily lift of the expired bans"
     "monitor|bbb,odoo,yunohost|need|Surveillance toutes les heures (web-monitor.py)|Monitoring every hour (web-monitor.py)"
+    "app-log|bbb,odoo|need|Journal en direct des applications (app-log-live, service)|Live log of the applications (app-log-live, service)"
     "odoo-backup|odoo|need|Sauvegarde quotidienne d'Odoo (base et fichiers)|Daily backup of Odoo (database and files)"
     "odoo-warmup|odoo|need|Préchauffage d'Odoo après chaque démarrage|Warm-up of Odoo after each start"
     "pve-watch|proxmox|need|Surveillance de l'hôte et de ses machines toutes les 15 minutes|Watch of the host and its guests every 15 minutes"
@@ -554,6 +555,13 @@ FIRST_SETUP_STEPS=(
     "attack-hourly|bbb,odoo,yunohost,plain|option|Rapport d'attaques toutes les heures|Attack report every hour"
     "host-health|proxmox|option|Santé des disques et des machines toutes les heures (host-perf-audit.py)|Health of the disks and guests every hour (host-perf-audit.py)"
     "ban-sync|proxmox|option|Liste d'adresses bannies partagée (rapport seulement, tant que APPLY=yes n'est pas réglé)|Shared list of banned addresses (report only, until APPLY=yes is set)"
+    "glances|proxmox|option|Événements de l'hôte Proxmox (glances-events, service)|Events of the Proxmox host (glances-events, service)"
+    "pve-config|proxmox|option|Contrôle de la configuration des machines (pve-config-sync, minuterie)|Check of the configuration of the guests (pve-config-sync, timer)"
+    "pve-nightly|proxmox|option|Mise à jour nocturne de Proxmox (pve-nightly-update, minuterie : mises à jour automatiques)|Nightly update of Proxmox (pve-nightly-update, timer: automatic updates)"
+    "collect-advise|proxmox|option|Analyse de la collecte des machines (collect-all-advise, minuterie)|Analysis of the collection from the guests (collect-all-advise, timer)"
+    "pve-cert|proxmox|option|Certificat Tailscale de Proxmox, renouvelé chaque jour (pve-watch-cert, minuterie)|Tailscale certificate of Proxmox, renewed every day (pve-watch-cert, timer)"
+    "attack-daily|bbb,odoo,yunohost,plain|option|Rapport d'attaques chaque jour (attack-daily-report, minuterie)|Attack report every day (attack-daily-report, timer)"
+    "odoo-wait|odoo|option|Arrêt propre d'Odoo avant un arrêt du serveur (odoo-wait-low-activity, service)|Clean stop of Odoo before a shutdown of the server (odoo-wait-low-activity, service)"
 )
 
 # first_setup_commands ID: the commands of a step, one per line (program of the repository, then its options). Nothing typed gets here.
@@ -573,6 +581,14 @@ first_setup_commands() {
         odoo-warmup) echo "odoo-warmup.py --install-service" ;;
         pve-watch) echo "pve-watch.py --install-timer" ;;
         collect) printf '%s\n' "collect-daily-to-send.sh --setup" "collect-daily-to-send.sh --install-timer" ;;
+        app-log) echo "app-log-live.py --install-service" ;;
+        odoo-wait) echo "odoo-update-module.sh --install-service" ;;
+        glances) echo "glances-events.py --install-service" ;;
+        pve-config) echo "pve-config-sync.py --install-timer" ;;
+        pve-nightly) echo "pve-nightly-update.py --install-timer" ;;
+        collect-advise) echo "collect-all-advise.sh --install-timer" ;;
+        attack-daily) echo "attack-daily-report.py --enable-daily" ;;
+        pve-cert) echo "pve-watch.py --tailscale-setup" ;;
         units) units_to_write | cut -d'|' -f3- ;;           # 1.33: options of apps/_units.py, values read in the installed services (root only)
         attack-hourly) echo "attack-daily-report.py --enable-hourly" ;;
         host-health) echo "host-perf-audit.py --install-timer" ;;
@@ -642,6 +658,16 @@ first_setup_state() {
         units)
             FS_REASON="$(units_to_write | cut -d'|' -f1,2 | tr '|' ' ' | paste -sd';' | sed 's/;/ ; /g')"
             if [ -n "$FS_REASON" ]; then FS_STATE=again; else FS_STATE=ok; fi ;;
+        app-log) first_setup_unit_service app-log-live.service ;;
+        odoo-wait) first_setup_unit_service odoo-wait-low-activity.service ;;
+        glances) first_setup_unit_service glances-events.service ;;
+        pve-config) first_setup_unit pve-config-sync.timer ;;
+        pve-nightly) first_setup_unit pve-nightly-update.timer ;;
+        collect-advise) first_setup_unit collect-all-advise.timer ;;
+        attack-daily) first_setup_unit attack-daily-report-daily.timer ;;
+        pve-cert)
+            if command -v tailscale >/dev/null 2>&1; then first_setup_unit pve-watch-cert.timer
+            else FS_STATE=na; FS_REASON="$(t "Tailscale n'est pas installé : pve-watch.py --tailscale-setup ne sert qu'à un serveur joint par Tailscale" "Tailscale is not installed: pve-watch.py --tailscale-setup is only for a server reached through Tailscale")"; fi ;;
         attack-hourly) first_setup_unit attack-daily-report-hourly.timer ;;
         host-health) first_setup_unit host-perf-audit-health.timer ;;
         ban-sync) first_setup_unit pve-ban-sync.timer ;;
@@ -698,6 +724,14 @@ first_setup_unit() {
     FS_STATE=ok
     first_setup_unit_active "$1" again
     if [ "$FS_STATE" = ok ]; then first_setup_unit_failed "${1%.timer}.service"; fi
+}
+
+# first_setup_unit_service NAME.service (1.45): a service of the suite, with no timer: written, and active unless it is stopped; its last run not failed.
+first_setup_unit_service() {
+    [ -f "${RLQ_PLATFORM_ROOT:-}/etc/systemd/system/$1" ] || { FS_STATE=todo; return 0; }
+    FS_STATE=ok
+    first_setup_unit_active "$1" again
+    if [ "$FS_STATE" = ok ]; then first_setup_unit_failed "$1"; fi
 }
 
 first_setup_unit_active() {       # NAME STATE: STATE when systemd says that the unit is stopped
