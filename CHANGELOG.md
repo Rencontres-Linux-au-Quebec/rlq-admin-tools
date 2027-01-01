@@ -2703,6 +2703,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.25.20270101.001120 - Terminal reading on one line (tests under mawk)
+
+- Title: Terminal reading on one line (tests under mawk).
+- Reason: test report of 2027-01-01 on the server: three failures of test_saisie_terminal under mawk. Each read -e of the new parameter questions was preceded by tty_ligne on its own line; the test wants tty_ligne on the same line as read -e, as in the rest of the program.
+- Changes: the three reads of ask_one_param() (date or group, choice, columns) are written tty_ligne; read -e -r -p ... on one line.
+- Bugs fixed: symptom: three failures of test_chaque_lecture_interactive_remet_le_terminal_en_mode_ligne. Diagnosis: the check reads each line on its own. Fix: one line per read.
+- Safeguards and edge cases: no behaviour change; the terminal is still put back in line mode before each question.
+- Checks performed: bash -n; ShellCheck (no finding); test_saisie_terminal and test_odoo_sql_maint (31 tests) pass.
+- Action required: none.
+
 ### 1.24.20261231.225117 - Parameters of choice and columns, Odoo group filter, CSV export
 
 - Title: Parameters of choice and columns, Odoo group filter, CSV export.
