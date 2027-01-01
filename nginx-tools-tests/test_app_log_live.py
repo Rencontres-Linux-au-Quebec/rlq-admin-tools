@@ -1577,7 +1577,7 @@ class AppLogLive(EnvTest):
         with open(sortie, encoding="utf-8") as f:
             texte = f.read()
         self.assertNotIn("\x1b[", texte)
-        for titre in ("## Environnement du serveur", "## Contrôles de cohérence", "## Sommaire du tableau de bord", "## Analyse des problèmes soulevés", "## Chronologie de la période", "## Compteurs principaux (JSON)"):
+        for titre in ("## Environnement du serveur", "## Contrôles de cohérence", "## Sommaire du tableau de bord", "## Tableau de bord tel qu'affiché (touches g et t)", "## Analyse des problèmes soulevés", "## Chronologie de la période", "## Compteurs principaux (JSON)"):
             self.assertIn(titre, texte)
         self.assertIn("Erreurs HTTP 5xx sur /boum", " ".join(texte.split()))
         self.assertIn('"errors_5xx": 2', texte)

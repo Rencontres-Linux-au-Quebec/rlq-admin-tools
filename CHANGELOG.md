@@ -4513,6 +4513,39 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.342.20270101.154017 - Generic disk line, no Odoo mention on other applications
+
+Reason: test_other_applications (BigBlueButton and YunoHost) failed on 1.341: the disk line said "no Odoo log". The line was added in 1.340.
+
+Changes:
+- app-log-live.py: the line now says "no application log" (English and French). Same place, same test.
+- lang/app-log-live.fr.po: the French text follows.
+
+Bugs fixed: symptom: the dashboard of a non-Odoo application mentions Odoo. Diagnosis: the wording came from the 1.340 change, written for Odoo only. Correction: generic wording.
+
+Safeguards and edge cases: the text does not depend on the application, so no new branch.
+
+Checks: test_app_log_live_dashboard (test_other_applications) and the other modules run with the verdict of 1.341: 505 tests, 1 failure, now addressed. Rerun pending.
+
+Action required from the user: none.
+
+### 1.341.20270101.150646 - Dashboard as displayed, in the daily export
+
+Reason: the daily collection keeps the dashboard summary of app-log-live, but not the dashboard as the screen shows it (keys g and t, with the "since the last display" table). The analysis had to be copied by hand each morning.
+
+Changes:
+- app-log-live.py: --export-ai writes a new section, "Dashboard as displayed (keys g and t)", with the same table as the screen for the window of the export. The collection (collect-all-advise.sh) already copies the export file into the daily archive, so no other program changes.
+- lang/app-log-live.fr.po: French text for the new section and for its error message.
+- nginx-tools-tests/test_app_log_live.py: the export test checks the new section.
+
+Bugs fixed: none.
+
+Safeguards and edge cases: the section is built in a try block, so a failure writes a line "dashboard not read" and the rest of the export is still written. The export file keeps mode 600 and has no colors.
+
+Checks: the export test with --advise passes; the French catalog is updated.
+
+Action required from the user: none. The section appears in the export on each guest after the suite is updated on that guest (rlq.sh --fetch, then the next collection).
+
 ### 1.340.20270101.101114 - One line per SSH session, and a clearer dashboard
 
 - Title: one line per SSH session with its duration; no more languages line or "no log" wording on YunoHost and BigBlueButton.

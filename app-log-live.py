@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.340.20270101.101114"
+__version__ = "1.342.20270101.154017"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5568,7 +5568,7 @@ class LatencyMonitor:
         if odoo:
             res = [(4, "  " + color_code(style, f"{symbol} Latency (since start)") + f" — {text}")]
         else:
-            res = [(6, "  " + TR("Disks and processor (since start): requests are not timed here (no Odoo log)"))]
+            res = [(6, "  " + TR("Disks and processor (since start): requests are not timed here (no application log)"))]
         if t["n"]:
             med, p95, p99 = (self.percentile(t["hist"], p) for p in (50, 95, 99))
             res.append((6, numbers(f"    Odoo requests: {t['n']} · median {med:.2f} s · 95 % under {p95:.2f} s · 99 % under {p99:.2f} s · slow (≥ {SLOW_LATENCY_S:g} s): {t['slow']} "
@@ -12074,6 +12074,11 @@ def follow(cmd, people, resolver, options, output):
         out += ["", "## " + TR("Consistency checks"), ""]
         out += [("- [OK] " if ok else "- [ATTN] ") + plain(text) for ok, text in checks] or ["- " + TR("nothing to check")]
         out += ["", "## " + TR("Summary of the dashboard"), "", "```"] + [plain(l) for l in summary] + ["```"]
+        try:                                                      # 1.341: the dashboard as the key g / t shows it on the screen, for the window of this export
+            screen = [plain(l) for l in table_rows(delta=True)]
+        except Exception as problem:                              # noqa: BLE001 - the export is written even when this text is not available
+            screen = ["- " + TR("dashboard not read: {problem}").format(problem=str(problem)[:200])]
+        out += ["", "## " + TR("Dashboard as displayed (keys g and t)"), "", "```"] + screen + ["```"]
         out += ["", "## " + TR("Analysis of the problems raised"), "", "```"] + [plain(l) for l in analysis_lines] + ["```"]
         out += ["", "## " + TR("Timeline of the window"), ""]
         out += [f"- {stamp(t)} · {plain(text)}" for t, text in events] or ["- " + TR("no event")]
