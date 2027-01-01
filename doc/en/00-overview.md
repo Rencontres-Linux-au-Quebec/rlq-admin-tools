@@ -20,7 +20,7 @@
 | `odoo-chat-post.py` | python | creates Discuss alert channels/threads, a restricted bot account, and posts alerts | no |
 | `odoo-docs.py` | python | publishes this documentation into Odoo (OCA `document_page` wiki or website pages) | no |
 | `zip-versions.py` | python | reports versions inside release archives, compares with the installation | no |
-| `convert-img.sh` | bash | converts images (`.heic`, `.jpg`, `.png`, `.webp`, RAW) to JPEG, PNG, WebP or HEIC, changes their size or renames them after their date | no |
+| `convert-img.sh` | bash | converts images (`.heic`, `.jpg`, `.png`, `.webp`, `.avif`, `.tiff`, `.gif`, `.bmp`, RAW) to JPEG, PNG, WebP, HEIC, AVIF or TIFF, changes their size or renames them after their date | no |
 | `host-perf-audit.py` | python | on a Proxmox host (or any Linux server): what limits the performance - CPU, memory, disks, ZFS, network, guests - and whether SSD disks are justified | for a full report |
 | `pve-ban-sync.py` | python | on a Proxmox host: the addresses banned on one server are banned on the others too, with their expiry (report only by default) | yes |
 | `pve-config-sync.py` | python | on a Proxmox host: the common files of /etc/default installed in every container and VM where they are missing, merged where they exist | yes |

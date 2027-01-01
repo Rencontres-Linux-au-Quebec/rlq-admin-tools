@@ -602,6 +602,54 @@ open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode
         self.assertIn("an HEVC encoder are needed", self.run_program("--force", "--format", "heic", code=1))
         self.assertIn(b"ftypheic -q 80", self.read("a.heic"))              # the old image is not lost
 
+    def test_avif_output(self):
+        """2027-01-01: avifenc first (two kinds of options), otherwise heif-enc -A."""
+        self.photo("a.jpg", JFIF)
+        nothing = self.without("avifenc")
+        self.env["PATH"] = nothing
+        if shutil.which("heif-enc", path=nothing) is None:
+            self.assertIn("avifenc is missing", self.run_program("--from", "jpg", "--format", "avif", code=2))
+        self.tool("heif-enc", self.HEIF_ENC)
+        self.run_program("a.jpg", "one.avif")
+        self.assertIn(b"ftypheic -q 95", self.read("one.avif"))
+        self.env["PATH"] = os.path.join(self.d, "bin") + ":" + nothing
+        encoder = '#!/bin/bash\nif [ "$1" = --help ]; then echo "%s"; exit 0; fi\nfor a in "$@"; do last="$a"; done; printf "\\0\\0\\0\\x20ftypavif %%s" "$*" > "$last"\n'
+        self.tool("avifenc", encoder % "-q,--qcolor Q")
+        self.run_program("--from", "jpg", "--format", "avif", "--quality", "80")
+        self.assertRegex(self.read("a.avif"), rb"ftypavif -q 80 --qalpha 80 \S+/new\.png")
+        self.tool("avifenc", encoder % "--min Q")                          # before version 1.0
+        self.run_program("--force", "--from", "jpg", "--format", "avif", "--quality", "80")
+        self.assertRegex(self.read("a.avif"), rb"ftypavif --min 12 --max 12 --minalpha 12 --maxalpha 12 ")
+        self.assertIn("nothing to do", self.run_program("--from", "avif"))
+        self.tool("avifenc", "#!/bin/sh\necho 'Failed to encode' >&2\nexit 1\n")
+        self.assertIn("cannot write the AVIF file", self.run_program("--force", "--from", "jpg", "--format", "avif", code=1))
+        self.assertIn(b"ftypavif", self.read("a.avif"))                    # the old image is not lost
+
+    def test_kind_of_the_other_formats(self):
+        """From the content: a TIFF start is a RAW file only with the extension of one; brand mif1 is HEIC or AVIF."""
+        self.photo("a.avif", b"\0\0\0\x20ftypavif" + b" picture")
+        self.photo("b.avif", b"\0\0\0\x20ftypmif1" + b" picture")
+        self.photo("c.tif", b"II*\0 picture")
+        self.photo("d.gif", b"GIF89a picture")
+        self.photo("e.bmp", b"BM picture")
+        self.raw("f.nef")
+        out = self.run_program("-v", "--from", "avif,tif,gif,bmp", "--format", "webp")
+        for name, start in (("a", "avif:- -orient TopLeft"), ("b", "avif:- -orient TopLeft"), ("c", r"tiff:-\[0\] -auto-orient"), ("d", r"gif:-\[0\]"), ("e", "bmp:-")):
+            self.assertRegex(out, r"\+ magick " + start + r".* < \S+/" + name + r"\.")
+        self.assertEqual(self.names(), ["a.avif", "a.webp", "b.avif", "b.webp", "c.tif", "c.webp", "d.gif", "d.webp", "e.bmp", "e.webp", "f.nef"])
+        self.run_program("--from", "gif,bmp")                              # auto: PNG
+        self.assertIn("d.png", self.names())
+        self.assertIn("e.png", self.names())
+        out = self.run_program("-v", "--from", "nef", "--format", "tif")
+        self.assertRegex(out, r"(?s)dng:- .*-compress Zip tiff:-")
+        self.assertIn("f.tiff", self.names())
+
+    def test_av1_decoder_missing(self):
+        self.photo("a.avif", b"\0\0\0\x20ftypavif codec")
+        out = self.run_program("--from", "avif", "--format", "png", code=1)
+        self.assertIn("AV1 decoder missing", out)
+        self.assertNotIn("HEVC decoder", out.split("Summary")[1])
+
     FRENCH = re.compile(r"[éèêàçùîô]|\b(?:le|la|les|des|une|dans|pour|attendu|parmi|erreurs?|lue)\b", re.IGNORECASE)
     ENGLISH = re.compile(r"\b(?:the|of|with|expected|errors?|read|missing|picture|must|one)\b", re.IGNORECASE)
 
@@ -618,7 +666,7 @@ open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode
         bad = os.path.join(self.d, "bad.conf")
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
-                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "gif"), 2), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
+                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "xyz"), 2), (("--from", "gif,tif,bmp,avif", "--dry-run"), 0), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
                 (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--bg-method", "x"), 2), (("--bg-model", "x"), 2), (("--remove-background", "--bg-method", "color"), 1), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
                 (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--engine", "x"), 2), (("--engine", "gm", "-splice", "1x1"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))
@@ -666,6 +714,20 @@ class RealPrograms(unittest.TestCase):
             self.assertLess(max(r.stdout) - min(r.stdout), 8, list(r.stdout))
             shades.append(r.stdout[1])
         self.assertLess(shades[0] + 30, shades[1])
+
+    @unittest.skipUnless(shutil.which("magick") or shutil.which("convert"), "ImageMagick required")
+    def test_tiff_gif_and_bmp(self):
+        """Real files: the pages and the images of an animation give one image, the size is kept."""
+        tool = shutil.which("magick") or shutil.which("convert")
+        self.d = tempfile.mkdtemp(prefix="test-rlq-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        for name in ("a.gif", "b.tif", "c.bmp"):
+            colors = ["xc:red"] if name == "c.bmp" else ["xc:red", "xc:blue"]
+            subprocess.run([tool, "-size", "40x30", *colors, os.path.join(self.d, name)], check=True)
+            for target in (name[0] + ".png", name[0] + ".webp"):
+                self.convert("imagemagick", name, target)
+                r = subprocess.run([tool, os.path.join(self.d, target), "-format", "%w %h %[fx:p{1,1}.r>0.9]\n", "info:-"], capture_output=True, text=True, check=True)
+                self.assertEqual(r.stdout.split("\n"), ["40 30 1", ""], target)
 
     def check(self, engine):
         self.d = tempfile.mkdtemp(prefix="test-rlq-")

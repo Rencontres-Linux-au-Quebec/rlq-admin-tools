@@ -1,6 +1,6 @@
 # convert-img.sh - conversion, size and name of images
 
-Converts `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp` and RAW (`.cr3`, `.rw2`...) images to JPEG, PNG, WebP or HEIC, one by one or by folder (with its sub-folders). It can also change their size and rename them after their date. **The originals are never changed**; `--rename` changes their name only.
+Converts `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp`, `.avif`, `.tiff`, `.gif`, `.bmp` and RAW (`.cr3`, `.rw2`...) images to JPEG, PNG, WebP, HEIC, AVIF or TIFF, one by one or by folder (with its sub-folders). It can also change their size and rename them after their date. **The originals are never changed**; `--rename` changes their name only.
 
 - **Kept**: date the picture was taken, camera, GPS position, color profile, orientation, date of the file.
 - **Lost**: the HDR effect and the depth map of Apple; the transparency in a JPEG (white background).
@@ -12,6 +12,7 @@ Converts `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp` and RAW (`.cr3`, `.rw2`
 
 - [Convert](#convert)
 - [RAW pictures and HEIC output](#raw-pictures-and-heic-output)
+- [AVIF, TIFF, GIF and BMP](#avif-tiff-gif-and-bmp)
 - [Change the size](#change-the-size)
 - [Options of ImageMagick](#options-of-imagemagick)
 - [ImageMagick or GraphicsMagick](#imagemagick-or-graphicsmagick)
@@ -50,6 +51,25 @@ convert-img.sh --from raw --format webp --resize 2048x --quality 85 ~/Pictures  
 - **WebP**: at most 16,383 pixels on a side.
 - A RAW picture needs a lot of memory: when it fails, `--jobs 1`.
 
+## AVIF, TIFF, GIF and BMP
+
+```bash
+convert-img.sh --from jpg,png --format avif --quality 80 ~/Pictures    # lighter than JPEG and WebP, for the web
+convert-img.sh --from avif --format jpg ~/Pictures                     # for a program that does not read AVIF
+convert-img.sh --from tif,bmp --format png ~/Scans                     # no loss
+convert-img.sh --from raw --format tiff ~/Pictures                     # for retouching or printing
+```
+
+| Format | Read | Written | For |
+|---|---|---|---|
+| `.avif` | yes | yes | the web: light files, transparency, recent browsers |
+| `.tiff`, `.tif` | yes (first page) | yes, no loss | printing, retouching, archives |
+| `.gif` | yes (first image of an animation) | no | old images, converted to PNG |
+| `.bmp` | yes | no | old images and screenshots, converted to PNG |
+
+- **AVIF**: written by `avifenc`, otherwise by `heif-enc`. Quality 95 is high for this format: 75 to 85 is enough for the web. It is slower to write than JPEG.
+- **TIFF**: ImageMagick 6 does not copy the EXIF data into it; the date of the file is kept. To keep the camera and the settings: PNG, WebP or AVIF.
+
 ## Change the size
 
 ```bash
@@ -61,7 +81,7 @@ convert-img.sh --max-mb 100 poster.png                 # poster.100mb.png, if th
 
 - `1200x` (width) and `x627` (height) keep the proportions. `1200x627` gives **exactly** this size: the image is distorted when its proportions are different.
 - `--suffix 2160p` replaces the size in the name: `photo.2160p.jpg`.
-- `--max-mb`: makes another image, reduces the quality first (JPEG, WebP and HEIC, down to 60), then the size. 1 MB = 1,000,000 bytes.
+- `--max-mb`: makes another image, reduces the quality first (JPEG, WebP, HEIC and AVIF, down to 60), then the size. 1 MB = 1,000,000 bytes.
 - In a folder, an image already resized (from its name) is not taken again.
 
 ## Options of ImageMagick
@@ -139,6 +159,7 @@ The program recognizes the package manager of the system: `apt-get`, `dnf`, `zyp
 | ImageMagick | `imagemagick` | `ImageMagick ImageMagick-heic` | `ImageMagick` | `imagemagick libheif libjpeg-turbo libraw libwebp` |
 | GraphicsMagick (optional, very large images) | `graphicsmagick` | `GraphicsMagick` | `GraphicsMagick` | `graphicsmagick` |
 | HEVC decoder (iPhone pictures) | `libheif-plugin-libde265` | `libheif-freeworld` (RPM Fusion) | `libheif-ffmpeg` (+ FFmpeg, VideoLAN) | `libheif` |
+| Writing of AVIF | `libavif-bin` | `libavif-tools` | not checked | `libavif` |
 | Writing of HEIC | `libheif-examples libheif-plugin-x265` | `libheif-tools`, `libheif-freeworld` (RPM Fusion) | not provided | `libheif` |
 | RAW, when ImageMagick does not read them | `libraw-bin` | `LibRaw-samples` | `libraw-tools` | `libraw` |
 | pipx (`rembg`) | `pipx` | `pipx` | `python3-pipx` | `python-pipx` |
@@ -159,7 +180,7 @@ The program recognizes the package manager of the system: `apt-get`, `dnf`, `zyp
 ```text
 Usage: convert-img.sh [OPTION]... [PATH]...
        convert-img.sh --combine NEW_IMAGE [OPTION]... TOP_LEFT TOP_RIGHT BOTTOM_LEFT BOTTOM_RIGHT
-Converts .heic, .jpg, .png, .webp and RAW (.cr3, .rw2...) images to JPEG, PNG, WebP or HEIC, changes their size or renames them after their date.
+Converts .heic, .jpg, .png, .webp, .avif, .tiff, .gif, .bmp and RAW (.cr3, .rw2...) images to JPEG, PNG, WebP, HEIC, AVIF or TIFF, changes their size or renames them after their date.
 The originals are never changed (--rename changes their name only).
 PATH: folder (with its sub-folders) or image; default: the current folder. Also: IMAGE NEW_IMAGE.
 
@@ -176,15 +197,15 @@ Options (sorted alphabetically):
   --effect EFFECT          with --combine, around each image: 3d (raised frame and shadow), frame, shadow or none (default)
   --engine ORDER           conversion program: imagemagick, graphicsmagick, or both in the order to try (graphicsmagick,imagemagick); auto = imagemagick, then graphicsmagick when it fails (current: auto; key ENGINE)
   --force                  replace the images that already exist (key FORCE)
-  --format FORMAT          jpg, png, webp, heic or auto = .heic and RAW to jpg, the others keep their format (current: auto; key FORMAT)
-  --from TYPES             types read in a folder: heic, jpg, png, webp, raw (or a single one: cr3, rw2, cr2, nef, arw, dng...), separated by commas, or all; auto = heic and raw, or every type with --date-name, --max-mb, --rename and --resize (current: auto; key FROM)
+  --format FORMAT          jpg, png, webp, heic, avif, tiff or auto = .heic and RAW to jpg, .gif and .bmp to png, the others keep their format (current: auto; key FORMAT)
+  --from TYPES             types read in a folder: heic, jpg, png, webp, avif, tiff, gif, bmp, raw (or a single one: cr3, rw2, cr2, nef, arw, dng...), separated by commas, or all; auto = heic and raw, or every type with --date-name, --max-mb, --rename and --resize (current: auto; key FROM)
   -h, --help               show this help and exit
   --jobs N                 pictures converted at the same time, 0 = one per processor (current: 0; key JOBS)
   --lang LANG              language of the messages: fr or en (key LANGUAGE)
   --max-mb N               largest weight of each image in MB, e.g. 100 or 0.5: another image is made, photo.100mb.jpg, with a lower quality, then a smaller size; 0 = no limit (current: 0; key MAX_MB)
   --menu                   interactive menu of the common operations (terminal required)
   --output-dir FOLDER      write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default: next to the originals)
-  --quality N              JPEG, WebP and HEIC quality, 1 to 100 (current: 95; key QUALITY)
+  --quality N              JPEG, WebP, HEIC and AVIF quality, 1 to 100 (current: 95; key QUALITY)
   --remove-background      removes the background: photo.nobg.png, transparent; in jpg, white background or the one of -background (see --bg-method)
   --rename                 renames the ORIGINALS that do not start with a date, without any conversion: IMG_2111.JPG becomes 20260602_192728.img_2111.jpg
   --report-err             error report to copy and paste at the end

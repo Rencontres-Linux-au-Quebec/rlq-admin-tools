@@ -23,7 +23,9 @@ iproute2	iproute	iproute2	iproute2
 ipset	ipset	ipset	ipset
 iptables	iptables-nft	iptables	iptables
 less	less	less	less
+libavif-bin	libavif-tools	-	libavif
 libheif-examples	libheif-tools	-	libheif
+libheif-plugin-aomdec	-	-	libheif
 libheif-plugin-libde265	-	-	libheif
 libheif-plugin-x265	-	-	libheif
 libraw-bin	LibRaw-samples	libraw-tools	libraw

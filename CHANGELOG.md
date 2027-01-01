@@ -8738,6 +8738,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.12.20270101.084807 - AVIF and TIFF (read and written), GIF and BMP (read)
+
+- Title: AVIF and TIFF (read and written), GIF and BMP (read).
+- Reason for the request: request of 2027-01-01: add other formats, such as .avif.
+- Changes: --format avif and tiff; --from avif, tiff (or tif), gif and bmp; write_image (avifenc, otherwise heif-enc -A), avif_wanted, from_stdin, image_kind, extension_kind; auto: .gif and .bmp to PNG, .avif and .tiff keep their format; one entry in --menu. Files: convert-img.sh, doc/fr and doc/en 41-convert-img.md, 00-overview.md and convert-img.conf.example, completions, test_convert_img.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: without --from, a folder still gives its .heic and RAW files only; the options that read every type (--rename, --resize, --date-name, --max-mb) now read these formats too; a TIFF start is a RAW file only with the extension of one; the first page of a TIFF and the first image of an animation are converted, the original is kept; options of avifenc before and after version 1.0; no encoder: the program stops before any work and gives the command; ImageMagick 6 does not copy the EXIF data into a TIFF file (documented).
+- Checks performed: ShellCheck; test_convert_img (4 new tests) and the related modules; real AVIF, TIFF, GIF and BMP files with ImageMagick 6.9.12: size, orientation, transparency, EXIF date, --resize, --max-mb, --combine. The AVIF files were written by libavif through a stand-in for avifenc; the real avifenc was not tried.
+- Action required: none. To write AVIF: apt-get install libavif-bin (the program offers it).
+
 ### 1.11.20261230.234058 - RAW pictures (.cr3, .rw2...) and HEIC output
 
 - Title: RAW pictures (.cr3, .rw2...) and HEIC output.
@@ -18488,6 +18498,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
 
 ## apps/_requis.py
+
+### 1.5.20270101.084807 - Packages for AVIF
+
+- Title: Packages for AVIF.
+- Reason for the request: request of 2027-01-01: add other formats, such as .avif.
+- Changes: apps/_requis-packages.tsv: libavif-bin, libheif-plugin-aomdec.
+- Bugs fixed: none.
+- Safeguards and edge cases: openSUSE: name not confirmed, the software is only named.
+- Checks performed: test_requis.py.
+- Action required: none.
 
 ### 1.4.20261230.234058 - Packages for RAW files and for the writing of HEIC
 
