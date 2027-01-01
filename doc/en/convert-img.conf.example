@@ -2,6 +2,8 @@
 # Read from /etc/default/convert-img.conf, then from ~/.convert-img.conf if it exists (the last one wins).
 # The command line has priority over these files. Main keys: FORMAT, FROM, QUALITY and OUTPUT_FOLDER.
 
+# Bits for each color in the AVIF files (--avif-depth): 8 (read everywhere), 10 (finer gradients, HDR) or 12 (archives)
+#AVIF_DEPTH=8
 # How --remove-background works (--bg-method): ai = rembg, for a real photo; color = plain background; auto = color if it is plain, otherwise ai
 #BG_METHOD=auto
 # Model of rembg (--bg-model): u2net, u2netp (light), u2net_human_seg (people), isnet-general-use, birefnet-general (slow, more precise)
@@ -15,9 +17,9 @@
 #ENGINE=auto
 # yes: replace the images that already exist (--force)
 #FORCE=no
-# Format of the images (--format): jpg, png, webp, heic, or auto (.heic and RAW to jpg, the others keep their format)
+# Format of the images (--format): jpg, png, webp, heic, avif, jxl, tiff, or auto (.heic and RAW to jpg, .gif and .bmp to png, the others keep their format)
 #FORMAT=auto
-# Types read in a folder (--from): heic, jpg, png, webp, raw (or cr3, rw2...), separated by commas, all, or auto (heic and raw; every type with an option other than a format)
+# Types read in a folder (--from): heic, jpg, png, webp, avif, jxl, tiff, gif, bmp, raw (or cr3, rw2...), separated by commas, all, or auto (heic and raw; every type with an option other than a format)
 #FROM=auto
 # Pictures converted at the same time (--jobs): 0 = one per processor
 #JOBS=0

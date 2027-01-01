@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.4.20261230.234058"
+__version__ = "1.6.20270101.091905"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REFUS_JOURS = 30                     # a "no" is remembered this many days per package
 RAPPEL_HEURES = 24                   # without a terminal: the line with the command at most once in this many hours, per program

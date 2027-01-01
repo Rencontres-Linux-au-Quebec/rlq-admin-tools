@@ -2,6 +2,8 @@
 # Lu dans /etc/default/convert-img.conf, puis dans ~/.convert-img.conf s'il existe (le dernier l'emporte).
 # La ligne de commande est prioritaire. Clés principales : FORMAT, FROM, QUALITY et OUTPUT_FOLDER.
 
+# Bits par couleur des fichiers AVIF (--avif-depth) : 8 (lu partout), 10 (dégradés plus fins, HDR) ou 12 (archivage)
+#AVIF_DEPTH=8
 # Méthode de --remove-background (--bg-method) : ai = rembg, pour une vraie photo ; color = fond uni ; auto = color si le fond est uni, sinon ai
 #BG_METHOD=auto
 # Modèle de rembg (--bg-model) : u2net, u2netp (léger), u2net_human_seg (personnes), isnet-general-use, birefnet-general (lent, plus précis)
@@ -15,9 +17,9 @@
 #ENGINE=auto
 # yes : remplace les images déjà présentes (--force)
 #FORCE=no
-# Format des images (--format) : jpg, png, webp, heic, ou auto (.heic et RAW en jpg, les autres gardent leur format)
+# Format des images (--format) : jpg, png, webp, heic, avif, jxl, tiff, ou auto (.heic et RAW en jpg, .gif et .bmp en png, les autres gardent leur format)
 #FORMAT=auto
-# Types lus dans un dossier (--from) : heic, jpg, png, webp, raw (ou cr3, rw2...), séparés par des virgules, all, ou auto (heic et raw ; tous avec une option autre qu'un format)
+# Types lus dans un dossier (--from) : heic, jpg, png, webp, avif, jxl, tiff, gif, bmp, raw (ou cr3, rw2...), séparés par des virgules, all, ou auto (heic et raw ; tous avec une option autre qu'un format)
 #FROM=auto
 # Photos converties en même temps (--jobs) : 0 = une par processeur
 #JOBS=0
