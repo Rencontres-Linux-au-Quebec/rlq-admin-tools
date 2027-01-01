@@ -650,6 +650,43 @@ open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode
         self.assertIn("AV1 decoder missing", out)
         self.assertNotIn("HEVC decoder", out.split("Summary")[1])
 
+    def test_jpeg_xl(self):
+        """2027-01-01: a JPEG is packed again without loss (cjxl without -q), and given back by djxl."""
+        nothing = self.without("cjxl")
+        self.photo("a.jpg", JFIF + b" picture")
+        if shutil.which("cjxl", path=nothing) is None:
+            self.assertIn("cjxl is missing", self.run_program("--from", "jpg", "--format", "jxl", code=2, PATH=nothing))
+        # cjxl here: the options, then the source; --compress_boxes is refused, as by an old version.
+        self.tool("cjxl", '#!/bin/bash\ncase "$*" in *--compress_boxes*) echo "Unknown argument" >&2; exit 1 ;; esac\n'
+                          '{ printf "\\377\\012"; if [ $# = 2 ]; then printf "jbrd"; else echo "${*:3}"; fi; cat "$1"; } > "$2"\n')
+        self.tool("djxl", '#!/bin/bash\nif grep -qaF damaged "$1"; then exit 1; fi\nif [ "${2##*.}" = jpg ]; then tail -c +7 "$1" > "$2"; else echo png > "$2"; fi\n')
+        out = self.run_program("--from", "jpg", "--format", "jxl")
+        self.assertIn("a.jxl (no loss)", out)
+        self.assertEqual(self.read("a.jxl"), b"\xff\x0ajbrd" + self.read("a.jpg"))
+        self.assertIn("back.jpg (no loss)", self.run_program("a.jxl", "back.jpg"))
+        self.assertEqual(self.read("back.jpg"), self.read("a.jpg"))
+        self.run_program("a.jpg", "small.jxl", "--quality", "80")          # a new encoding was asked for
+        self.assertTrue(self.read("small.jxl").startswith(b"\xff\x0a-q 80\n"))
+        self.run_program("a.jpg", "--format", "jxl", "--resize", "50%")
+        self.assertTrue(self.read("a.50%.jxl").startswith(b"\xff\x0a-q 95\n"))
+        out = self.run_program("-v", "a.jxl", "--format", "webp")
+        self.assertRegex(out, r"\+ magick \S+/source\.png .*-orient TopLeft \S+/raw\.miff")
+        self.assertIn("a.webp", self.names())
+        self.assertIn("nothing to do", self.run_program("a.jxl"))
+        self.photo("b.jxl", b"\xff\x0a damaged")
+        self.assertIn("unreadable or damaged JPEG XL file", self.run_program("b.jxl", "--format", "png", code=1))
+        self.tool("cjxl", "#!/bin/sh\nexit 1\n")
+        self.assertIn("cannot write the JPEG XL file", self.run_program("--force", "--from", "jpg", "--format", "jxl", code=1))
+        self.assertIn(b"jbrd", self.read("a.jxl"))                         # the old image is not lost
+
+    def test_jpeg_xl_without_djxl(self):
+        self.photo("a.jxl", b"\0\0\0\x0cJXL \r\n\x87\n picture")
+        path = self.without("djxl")
+        if shutil.which("djxl", path=path) is None:
+            out = self.run_program("--from", "all", "--format", "png", code=1, PATH=path)
+            self.assertIn("djxl is missing, it reads the JPEG XL files", out)
+            self.assertIn("to read the JPEG XL files: ", out)
+
     FRENCH = re.compile(r"[éèêàçùîô]|\b(?:le|la|les|des|une|dans|pour|attendu|parmi|erreurs?|lue)\b", re.IGNORECASE)
     ENGLISH = re.compile(r"\b(?:the|of|with|expected|errors?|read|missing|picture|must|one)\b", re.IGNORECASE)
 
@@ -666,7 +703,7 @@ open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode
         bad = os.path.join(self.d, "bad.conf")
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
-                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "xyz"), 2), (("--from", "gif,tif,bmp,avif", "--dry-run"), 0), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
+                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "xyz"), 2), (("--from", "gif,tif,bmp,avif,jxl", "--dry-run"), 0), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
                 (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--bg-method", "x"), 2), (("--bg-model", "x"), 2), (("--remove-background", "--bg-method", "color"), 1), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
                 (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--engine", "x"), 2), (("--engine", "gm", "-splice", "1x1"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))

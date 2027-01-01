@@ -13,15 +13,15 @@ _arguments -s \
   '--effect[with --combine, around each image - 3d (raised frame and shadow), frame, shadow or none (default)]:EFFECT:' \
   '--engine[conversion program - imagemagick, graphicsmagick, or both in the order to try (graphicsmagick,imagemagick); auto = imagemagick, then graphicsmagick when it fails (current - auto; key ENGINE)]:ORDER:' \
   '--force[replace the images that already exist (key FORCE)]' \
-  '--format[jpg, png, webp, heic, avif, tiff or auto = .heic and RAW to jpg, .gif and .bmp to png, the others keep their format (current - auto; key FORMAT)]:FORMAT:' \
-  '--from[types read in a folder - heic, jpg, png, webp, avif, tiff, gif, bmp, raw (or a single one - cr3, rw2, cr2, nef, arw, dng...), separated by commas, or all; auto = heic and raw, or every type with --dat]:TYPES:' \
+  '--format[jpg, png, webp, heic, avif, jxl, tiff or auto = .heic and RAW to jpg, .gif and .bmp to png, the others keep their format (current - auto; key FORMAT)]:FORMAT:' \
+  '--from[types read in a folder - heic, jpg, png, webp, avif, jxl, tiff, gif, bmp, raw (or a single one - cr3, rw2, cr2, nef, arw, dng...), separated by commas, or all; auto = heic and raw, or every type with ]:TYPES:' \
   '(-h --help)'{-h,--help}'[show this help and exit]' \
   '--jobs[pictures converted at the same time, 0 = one per processor (current - 0; key JOBS)]:N:' \
   '--lang[language of the messages - fr or en (key LANGUAGE)]:LANG:' \
   '--max-mb[largest weight of each image in MB, e.g. 100 or 0.5 - another image is made, photo.100mb.jpg, with a lower quality, then a smaller size; 0 = no limit (current - 0; key MAX_MB)]:N:' \
   '--menu[interactive menu of the common operations (terminal required)]' \
   '--output-dir[write the images in this folder, with the same sub-folders (key OUTPUT_FOLDER; default - next to the originals)]:FOLDER:' \
-  '--quality[JPEG, WebP, HEIC and AVIF quality, 1 to 100 (current - 95; key QUALITY)]:N:' \
+  '--quality[JPEG, WebP, HEIC, AVIF and JPEG XL quality, 1 to 100 (current - 95; key QUALITY)]:N:' \
   '--remove-background[removes the background - photo.nobg.png, transparent; in jpg, white background or the one of -background (see --bg-method)]' \
   '--rename[renames the ORIGINALS that do not start with a date, without any conversion - IMG_2111.JPG becomes 20260602_192728.img_2111.jpg]' \
   '--report-err[error report to copy and paste at the end]' \

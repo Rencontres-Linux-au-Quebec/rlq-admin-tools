@@ -1,6 +1,6 @@
 # convert-img.sh - conversion, taille et nom des images
 
-Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp`, `.avif`, `.tiff`, `.gif`, `.bmp` et RAW (`.cr3`, `.rw2`...) en JPEG, PNG, WebP, HEIC, AVIF ou TIFF, une par une ou par dossier (sous-dossiers compris). Peut aussi les redimensionner et les renommer selon leur date. **Les originaux ne sont jamais modifiés** ; `--rename` change seulement leur nom.
+Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp`, `.avif`, `.jxl`, `.tiff`, `.gif`, `.bmp` et RAW (`.cr3`, `.rw2`...) en JPEG, PNG, WebP, HEIC, AVIF, JPEG XL ou TIFF, une par une ou par dossier (sous-dossiers compris). Peut aussi les redimensionner et les renommer selon leur date. **Les originaux ne sont jamais modifiés** ; `--rename` change seulement leur nom.
 
 - **Conservé** : date de prise de vue, appareil, position GPS, profil de couleur, orientation, date du fichier.
 - **Perdu** : l'effet HDR et la carte de profondeur d'Apple ; la transparence dans un JPEG (fond blanc).
@@ -13,6 +13,7 @@ Convertit des images `.heic` (iPhone, iPad), `.jpg`, `.png`, `.webp`, `.avif`, `
 - [Convertir](#convertir)
 - [Photos RAW et sortie HEIC](#photos-raw-et-sortie-heic)
 - [AVIF, TIFF, GIF et BMP](#avif-tiff-gif-et-bmp)
+- [JPEG XL](#jpeg-xl)
 - [Redimensionner](#redimensionner)
 - [Options d'ImageMagick](#options-dimagemagick)
 - [ImageMagick ou GraphicsMagick](#imagemagick-ou-graphicsmagick)
@@ -70,6 +71,18 @@ convert-img.sh --from raw --format tiff ~/Photos                     # pour la r
 - **AVIF** : écrit par `avifenc`, sinon par `heif-enc`. La qualité 95 est élevée pour ce format : 75 à 85 suffit pour le web. L'encodage est plus lent que celui du JPEG.
 - **TIFF** : ImageMagick 6 n'y copie pas les données EXIF ; la date du fichier est conservée. Pour garder l'appareil et les réglages : PNG, WebP ou AVIF.
 
+## JPEG XL
+
+```bash
+convert-img.sh --from jpg --format jxl ~/Photos            # archiver des JPEG sans perte, environ 20 % plus légers
+convert-img.sh photo.jxl photo.jpg                         # retrouver le JPEG d'origine, identique à l'octet près
+convert-img.sh --from raw --format jxl --quality 90 ~/Photos
+```
+
+- **JPEG vers JXL** : sans perte tant que la qualité demandée est de 95 ou plus et que l'image n'est pas modifiée (`--resize`, options d'ImageMagick...) ; le programme affiche « sans perte ». Avec `--quality 80`, l'image est encodée de nouveau, plus légère, et le JPEG d'origine ne peut plus être retrouvé.
+- **Autres images** : `--quality 100` est sans perte.
+- **Lecture** : par `djxl`, du même paquet que `cjxl`. Beaucoup de programmes et de navigateurs ne lisent pas encore ce format : pour le web, prendre AVIF ou WebP.
+
 ## Redimensionner
 
 ```bash
@@ -81,7 +94,7 @@ convert-img.sh --max-mb 100 affiche.png              # affiche.100mb.png, si l'i
 
 - `1200x` (largeur) et `x627` (hauteur) gardent les proportions. `1200x627` donne **exactement** cette taille : l'image est déformée si ses proportions sont différentes.
 - `--suffix 2160p` remplace la taille dans le nom : `photo.2160p.jpg`.
-- `--max-mb` : crée une autre image, réduit d'abord la qualité (JPEG, WebP, HEIC et AVIF, jusqu'à 60), puis la taille. 1 Mo = 1 000 000 octets.
+- `--max-mb` : crée une autre image, réduit d'abord la qualité (JPEG, WebP, HEIC, AVIF et JPEG XL, jusqu'à 60), puis la taille. 1 Mo = 1 000 000 octets.
 - Dans un dossier, une image déjà redimensionnée (d'après son nom) n'est pas reprise.
 
 ## Options d'ImageMagick
@@ -160,6 +173,7 @@ Le programme reconnaît le gestionnaire de paquets du système : `apt-get`, `dnf
 | GraphicsMagick (facultatif, très grandes images) | `graphicsmagick` | `GraphicsMagick` | `GraphicsMagick` | `graphicsmagick` |
 | Décodeur HEVC (photos d'iPhone) | `libheif-plugin-libde265` | `libheif-freeworld` (RPM Fusion) | `libheif-ffmpeg` (+ FFmpeg, VideoLAN) | `libheif` |
 | Écriture de l'AVIF | `libavif-bin` | `libavif-tools` | non vérifié | `libavif` |
+| JPEG XL | `libjxl-tools` | `libjxl-utils` | `libjxl-tools` | `libjxl` |
 | Écriture du HEIC | `libheif-examples libheif-plugin-x265` | `libheif-tools`, `libheif-freeworld` (RPM Fusion) | non fourni | `libheif` |
 | RAW, si ImageMagick ne les lit pas | `libraw-bin` | `LibRaw-samples` | `libraw-tools` | `libraw` |
 | pipx (`rembg`) | `pipx` | `pipx` | `python3-pipx` | `python-pipx` |
@@ -180,7 +194,7 @@ Le programme reconnaît le gestionnaire de paquets du système : `apt-get`, `dnf
 ```text
 Usage : convert-img.sh [OPTION]... [CHEMIN]...
         convert-img.sh --combine NOUVELLE_IMAGE [OPTION]... HAUT_GAUCHE HAUT_DROITE BAS_GAUCHE BAS_DROITE
-Convertit des images .heic, .jpg, .png, .webp, .avif, .tiff, .gif, .bmp et RAW (.cr3, .rw2...) en JPEG, PNG, WebP, HEIC, AVIF ou TIFF, les redimensionne ou les renomme selon leur date.
+Convertit des images .heic, .jpg, .png, .webp, .avif, .jxl, .tiff, .gif, .bmp et RAW (.cr3, .rw2...) en JPEG, PNG, WebP, HEIC, AVIF, JPEG XL ou TIFF, les redimensionne ou les renomme selon leur date.
 Les originaux ne sont jamais modifiés (--rename change seulement leur nom).
 CHEMIN : dossier (avec ses sous-dossiers) ou image ; défaut : le dossier courant. Aussi : IMAGE NOUVELLE_IMAGE.
 
@@ -197,15 +211,15 @@ Options (par ordre alphabétique) :
   --effect EFFECT          avec --combine, autour de chaque image : 3d (cadre en relief et ombre), frame (cadre), shadow (ombre) ou none (défaut)
   --engine ORDER           programme de conversion : imagemagick, graphicsmagick, ou les deux dans l'ordre d'essai (graphicsmagick,imagemagick) ; auto = imagemagick, puis graphicsmagick s'il échoue (actuel : auto ; clé ENGINE)
   --force                  remplace les images déjà présentes (clé FORCE)
-  --format FORMAT          jpg, png, webp, heic, avif, tiff ou auto = .heic et RAW en jpg, .gif et .bmp en png, les autres gardent leur format (actuel : auto ; clé FORMAT)
-  --from TYPES             types lus dans un dossier : heic, jpg, png, webp, avif, tiff, gif, bmp, raw (ou un seul : cr3, rw2, cr2, nef, arw, dng...), séparés par des virgules, ou all ; auto = heic et raw, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : auto ; clé FROM)
+  --format FORMAT          jpg, png, webp, heic, avif, jxl, tiff ou auto = .heic et RAW en jpg, .gif et .bmp en png, les autres gardent leur format (actuel : auto ; clé FORMAT)
+  --from TYPES             types lus dans un dossier : heic, jpg, png, webp, avif, jxl, tiff, gif, bmp, raw (ou un seul : cr3, rw2, cr2, nef, arw, dng...), séparés par des virgules, ou all ; auto = heic et raw, ou tous avec --date-name, --max-mb, --rename et --resize (actuel : auto ; clé FROM)
   -h, --help               affiche cette aide et quitte
   --jobs N                 photos converties en même temps, 0 = une par processeur (actuel : 0 ; clé JOBS)
   --lang LANG              langue des messages : fr ou en (clé LANGUAGE)
   --max-mb N               poids maximal de chaque image en Mo, ex. 100 ou 0.5 : une autre image est créée, photo.100mb.jpg, de qualité puis de taille réduites ; 0 = sans limite (actuel : 0 ; clé MAX_MB)
   --menu                   menu interactif des opérations courantes (terminal requis)
   --output-dir FOLDER      écrit les images dans ce dossier, avec les mêmes sous-dossiers (clé OUTPUT_FOLDER ; défaut : à côté des originaux)
-  --quality N              qualité du JPEG, du WebP, du HEIC et de l'AVIF, de 1 à 100 (actuelle : 95 ; clé QUALITY)
+  --quality N              qualité du JPEG, du WebP, du HEIC, de l'AVIF et du JPEG XL, de 1 à 100 (actuelle : 95 ; clé QUALITY)
   --remove-background      enlève le fond : photo.nobg.png, transparent ; en jpg, fond blanc ou celui de -background (voir --bg-method)
   --rename                 renomme les ORIGINAUX qui ne commencent pas par une date, sans les convertir : IMG_2111.JPG devient 20260602_192728.img_2111.jpg
   --report-err             rapport d'erreurs à copier-coller à la fin

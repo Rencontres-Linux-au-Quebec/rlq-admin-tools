@@ -8738,6 +8738,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.13.20270101.091905 - JPEG XL (read and written), JPEG files packed without loss
+
+- Title: JPEG XL (read and written), JPEG files packed without loss.
+- Reason for the request: request of 2027-01-01: add the JPEG XL format.
+- Changes: --format jxl, --from jxl; write_jxl (cjxl), develop (djxl), unchanged, jxl_wanted, jxl_named; one entry in --menu. Files: convert-img.sh, doc/fr and doc/en 41-convert-img.md, 00-overview.md and convert-img.conf.example, completions, test_convert_img.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: a JPEG is packed without loss from quality 95 up, when the picture is not changed, and .jxl to .jpg then gives the same file back; a lower --quality encodes the picture again; EXIF data not compressed, so that other programs find them (option tried first, left out when an old cjxl refuses it); no cjxl: the program stops before any work and gives the command; no djxl: reported, the other pictures go on.
+- Checks performed: ShellCheck; test_convert_img (2 new tests) and the related modules; with the real libjxl 0.7, through stand-ins for cjxl and djxl: a JPEG given back identical to the byte, orientation, EXIF data, RAW, --resize, --max-mb, --combine. The real cjxl and djxl programs were not tried.
+- Action required: none. For JPEG XL: apt-get install libjxl-tools (the program offers it).
+
 ### 1.12.20270101.084807 - AVIF and TIFF (read and written), GIF and BMP (read)
 
 - Title: AVIF and TIFF (read and written), GIF and BMP (read).
@@ -18498,6 +18508,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 - Action required from the user: none to install. To use it: sudo system-hardening.sh (check), then sudo system-hardening.sh --update on each machine, the Proxmox host included; the daily mail needs the mail settings of the suite (nginx-hardening.sh --update --mail-setup).
 
 ## apps/_requis.py
+
+### 1.6.20270101.091905 - Package for JPEG XL
+
+- Title: Package for JPEG XL.
+- Reason for the request: request of 2027-01-01: add the JPEG XL format.
+- Changes: apps/_requis-packages.tsv: libjxl-tools.
+- Bugs fixed: none.
+- Safeguards and edge cases: none.
+- Checks performed: test_requis.py.
+- Action required: none.
 
 ### 1.5.20270101.084807 - Packages for AVIF
 
