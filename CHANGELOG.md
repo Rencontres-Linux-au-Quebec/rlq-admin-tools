@@ -698,6 +698,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.45.20270101.181828 - --first-setup checks every service of the suite
+
+- Title: --first-setup checks every service of the suite.
+- Reason for the request: request of 2027-01-01: on the new server proxmox9, "rlq.sh --first-setup" said everything was in place, but app-log-live.service did not exist, so "systemctl restart app-log-live.service" failed with "Unit app-log-live.service not found". The services of the suite were not all checked.
+- Changes: FIRST_SETUP_STEPS: new step "app" (app-log-live.py --install-service, platforms bbb and odoo, needed). New optional steps (kind option, never counted as missing): "glances" (glances-events.py --install-service), "pve-config" (pve-config-sync.py --install-timer), "pve-nightly" (pve-nightly-update.py --install-timer, automatic updates), "collect-advise" (collect-all-advise.sh --install-timer), "attack-daily" (attack-daily-report.py --enable-daily), "odoo-wait" (odoo-update-module.sh --install-service), "pve-cert" (pve-watch.py --tailscale-setup, only when tailscale is installed). first_setup_commands() and first_setup_state(): one case for each step. first_setup_unit_service() (new): a service without timer, in place and active, last run not failed. Help, doc/fr and doc/en 40-first-setup.md.
+- Bugs fixed: symptom: --first-setup said [OK] for the services of the suite while app-log-live.service was missing. Diagnosis: the step "units" (1.33) only compares the services already installed; a service never installed was never reported. Fix: each service of the suite has its own step, which shows the command when it is missing.
+- Safeguards and edge cases: the optional steps are never installed without a yes; pve-nightly-update (automatic updates) is optional on purpose; pve-cert is not applicable (shown as not offered) when tailscale is not installed; an inactive service is shown as [ATTN] with its command.
+- Checks performed: test_rlq_first_setup (20 tests: test_app_log_live_absent_puis_arrete new; test_linux_ordinaire_etapes_communes, test_sans_terminal_montre_les_commandes_sans_rien_lancer, test_toutes_les_etapes_puis_relance, test_odoo_en_place_puis_minuterie_arretee_echec_et_copie_absente, test_liste_montree_une_seule_fois_sans_etape_lancee and test_proxmox_sans_nginx_avec_tache_de_sauvegarde updated for the new steps); test_docs, test_i18n, test_conventions, test_completions and test_options pass; ShellCheck (tools/shellcheck, warnings) without a finding. The complete run-all.sh was not run, nor anything on a real server.
+- Action required: rlq.sh --fetch (root), then rlq.sh --first-setup on each server. On each Odoo and BigBlueButton guest: sudo /opt/rlq-admin-tools/app-log-live.py --install-service. Options on Proxmox are asked by --first-setup, and can be refused.
+
 ### 1.44.20261231.145852 - Ctrl+C during the check of GitHub
 
 - Title: Ctrl+C during the check of GitHub.

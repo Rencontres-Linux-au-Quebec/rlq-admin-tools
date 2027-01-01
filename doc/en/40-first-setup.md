@@ -61,6 +61,7 @@ The same commands, to run by hand in this order if you prefer:
 | Monitoring | `web-monitor.py --install-timer --interval-hours 1` | BigBlueButton, Odoo, YunoHost | timer `web-monitor`, every hour |
 | Backup of Odoo | `odoo-backup.sh --install-timer` | Odoo | timer `odoo-backup`; `[ATTN]` until `REMOTE` (copy outside the server) is set |
 | Warm-up | `odoo-warmup.py --install-service` | Odoo | `odoo-warmup-NAME.service` |
+| Live log | `app-log-live.py --install-service` | BigBlueButton, Odoo | `app-log-live.service` |
 | Watch of the host | `pve-watch.py --install-timer` | Proxmox | timer `pve-watch`, every 15 minutes |
 | Daily collection | `collect-daily-to-send.sh --setup`, then `collect-daily-to-send.sh --install-timer` | Proxmox | timer `collect-daily-to-send` |
 | Backup of the guests | in the Proxmox interface | Proxmox | `/etc/pve/jobs.cfg` |
@@ -68,6 +69,13 @@ The same commands, to run by hand in this order if you prefer:
 | Optional: attack report | `attack-daily-report.py --enable-hourly` | BigBlueButton, Odoo, YunoHost, plain Linux | timer `attack-daily-report-hourly` |
 | Optional: health of the host | `host-perf-audit.py --install-timer` | Proxmox | timer `host-perf-audit-health` |
 | Optional: shared bans | `pve-ban-sync.py --install-timer` | Proxmox | timer `pve-ban-sync`, report only until `APPLY=yes` is set |
+| Optional: host events | `glances-events.py --install-service` | Proxmox | `glances-events.service` |
+| Optional: guest configuration | `pve-config-sync.py --install-timer` | Proxmox | timer `pve-config-sync` |
+| Optional: nightly update | `pve-nightly-update.py --install-timer` | Proxmox | timer `pve-nightly-update` (automatic updates) |
+| Optional: collection analysis | `collect-all-advise.sh --install-timer` | Proxmox | timer `collect-all-advise` |
+| Optional: Tailscale certificate | `pve-watch.py --tailscale-setup` | Proxmox with Tailscale | timer `pve-watch-cert` |
+| Optional: attack report every day | `attack-daily-report.py --enable-daily` | all | timer `attack-daily-report-daily` |
+| Optional: clean stop of Odoo | `odoo-update-module.sh --install-service` | Odoo | `odoo-wait-low-activity.service` |
 
 The firewall stays the one of each server: `iptables` for Odoo, `ufw` for BigBlueButton, the one of YunoHost for YunoHost. Never install `iptables-persistent` on BigBlueButton or YunoHost, nor `ufw` on Odoo.
 
