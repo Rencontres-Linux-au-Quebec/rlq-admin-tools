@@ -72,3 +72,7 @@ Main keys:
 ## All options
 
 Run `odoo-sql-maint.sh --help` for the full list of options, sorted alphabetically.
+
+## Queries in a file (1.20)
+
+Queries can also be defined in a file: `/etc/default/odoo-sql-maint.queries`, then `~/.odoo-sql-maint.queries` (the last block of a name wins). Template: `doc/en/odoo-sql-maint.queries.example`, with the queries `participants-2026` and `sondages-2026`. Run `odoo-sql-maint.sh --menu` to choose them in the menu. Every query of these files is read only: `odoo-sql-maint.sh --check-queries` checks the file without database access and gives the reason of each refusal.

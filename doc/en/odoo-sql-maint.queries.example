@@ -1,0 +1,89 @@
+# Personal queries for odoo-sql-maint.sh (1.23).
+# Copy this file to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries), then check it:
+#   odoo-sql-maint.sh --check-queries
+# and open the menu:
+#   odoo-sql-maint.sh --menu
+#
+# Format: one block per query.
+#   [name]                name: lowercase letters, digits and hyphens (40 characters at most)
+#   desc_fr = ...         description shown in French
+#   desc_en = ...         description shown in English
+#   params = debut, fin   (optional) parameters the query asks WHEN IT RUNS, in the form AAAA-MM-JJ (YYYY-MM-DD)
+#   sql = ...             one SELECT or WITH statement; the final semicolon is optional
+# A key value may go on in the following lines, when they start with a space or a tab.
+# A parameter is written in the SQL as :'name' (for example :'debut'): the program puts the date typed in there,
+# safely quoted. The program asks each date when the query runs, or takes --param NAME=YYYY-MM-DD.
+#
+# Every query in this file is READ ONLY. The program checks it before any run:
+#   - file: at most 64 KiB, owned by root or by the user who runs the program, not writable by the group or others;
+#   - query: at most 8000 characters, one statement, starting with SELECT or WITH;
+#   - forbidden: comments (-- or /*), backslash commands, dollar signs, colons outside :'name' and :: casts, and the
+#     words INSERT, UPDATE, DELETE, INTO, FOR, SET, COPY, CREATE, DROP, ALTER, etc., and functions that change the
+#     database or the server (nextval, pg_sleep, dblink, ...);
+#   - name: cannot be the name of a query built into the program.
+# Last, PostgreSQL opens a READ ONLY transaction: it refuses any write, even if a check were missed.
+#
+# Table and column names come from Odoo 18: check them on your instance with psql, for example
+#   \d survey_user_input
+#   \d survey_survey
+#   \d event_event
+
+[participants-2026]
+desc_fr = Nombre de participants distincts ayant repondu a un sondage de 2026
+desc_en = Distinct participants who answered a 2026 survey
+sql = SELECT COUNT(DISTINCT LOWER(COALESCE(NULLIF(ui.email, ''), ui.partner_id::text))) AS participants_2026
+  FROM survey_user_input ui
+  JOIN survey_survey s ON s.id = ui.survey_id
+  WHERE s.rlq_date_titre >= '2026-01-01'
+    AND s.rlq_date_titre <  '2027-01-01'
+    AND ui.state = 'done';
+
+[sondages-2026]
+desc_fr = Nombre de sondages de 2026
+desc_en = Number of surveys in 2026
+sql = SELECT COUNT(*) AS sondages_2026
+  FROM survey_survey
+  WHERE rlq_date_titre >= '2026-01-01' AND rlq_date_titre < '2027-01-01';
+
+[evenements-participants-periode]
+desc_fr = Participants (inscrits ou presents) aux evenements commences entre deux dates (demandees au lancement)
+desc_en = Participants (registered or attended) of events starting between two dates (asked when run)
+params = debut, fin
+sql = SELECT e.id AS evenement_id, COALESCE(e.name->>'fr_CA', e.name->>'en_US') AS evenement, e.date_begin,
+  p.name AS participant, p.email
+  FROM event_registration r
+  JOIN event_event e ON e.id = r.event_id
+  JOIN res_partner p ON p.id = r.partner_id
+  WHERE e.date_begin >= :'debut' AND e.date_begin < :'fin'
+    AND r.state IN ('open', 'done')
+  ORDER BY e.date_begin, p.name;
+
+[contacts-nouveaux-nombre]
+desc_fr = Nombre de nouveaux contacts crees entre deux dates (demandees au lancement)
+desc_en = Number of new contacts created between two dates (asked when run)
+params = debut, fin
+sql = SELECT COUNT(*) AS nouveaux_contacts
+  FROM res_partner
+  WHERE active = true
+    AND create_date >= :'debut' AND create_date < :'fin';
+
+[contacts-nouveaux-liste]
+desc_fr = Liste des nouveaux contacts crees entre deux dates (demandees au lancement)
+desc_en = List of new contacts created between two dates (asked when run)
+params = debut, fin
+sql = SELECT p.id, p.name, p.email, COALESCE(c.name->>'fr_CA', c.name->>'en_US') AS pays, p.create_date
+  FROM res_partner p
+  LEFT JOIN res_country c ON c.id = p.country_id
+  WHERE p.active = true
+    AND p.create_date >= :'debut' AND p.create_date < :'fin'
+  ORDER BY p.create_date;
+
+[pays-des-contacts]
+desc_fr = Pays distincts de tous les contacts, avec leur nombre de contacts
+desc_en = Distinct countries of all contacts, with their number of contacts
+sql = SELECT COALESCE(c.name->>'fr_CA', c.name->>'en_US', 'Sans pays') AS pays, COUNT(p.id) AS contacts
+  FROM res_partner p
+  LEFT JOIN res_country c ON c.id = p.country_id
+  WHERE p.active = true
+  GROUP BY 1
+  ORDER BY contacts DESC;
