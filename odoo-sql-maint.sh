@@ -26,7 +26,7 @@
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.22.20261231.220433"
+__version__="1.23.20261231.221159"
 
 set -u
 set -o pipefail
@@ -157,6 +157,20 @@ MSG_EN[r_not_select]="must start with SELECT or WITH (read only)"
 MSG_FR[r_not_select]="doit commencer par SELECT ou WITH (lecture seule)"
 MSG_EN[r_keyword]="word not allowed: %s (a query only reads)"
 MSG_FR[r_keyword]="mot interdit : %s (une requete ne fait que lire)"
+MSG_EN[param_ask]="Value of %s (YYYY-MM-DD):"
+MSG_FR[param_ask]="Valeur de %s (AAAA-MM-JJ) :"
+MSG_EN[param_bad]="Invalid date: %s (expected YYYY-MM-DD, for example 2026-01-31)."
+MSG_FR[param_bad]="Date invalide : %s (attendu AAAA-MM-JJ, par exemple 2026-01-31)."
+MSG_EN[param_missing]="Query %s needs the value of %s: give it with --param %s=YYYY-MM-DD, or run it from a terminal."
+MSG_FR[param_missing]="La requete %s demande la valeur de %s : donnez-la avec --param %s=AAAA-MM-JJ, ou lancez-la depuis un terminal."
+MSG_EN[bad_param]="Invalid --param: %s (expected NAME=YYYY-MM-DD)."
+MSG_FR[bad_param]="--param invalide : %s (attendu NOM=AAAA-MM-JJ)."
+MSG_EN[r_param_name]="invalid parameter name (lowercase letters, digits, underscore)"
+MSG_FR[r_param_name]="nom de parametre invalide (minuscules, chiffres, tiret bas)"
+MSG_EN[r_param_unused]="parameter %s is declared but not used as :'%s' in the sql"
+MSG_FR[r_param_unused]="parametre %s declare mais absent du sql sous la forme :'%s'"
+MSG_EN[r_psql_var]="a colon is allowed only in :'parameter' and in :: casts"
+MSG_FR[r_psql_var]="le deux-points n est permis que dans :'parametre' et dans les conversions ::"
 MSG_FR[bad_query]="Requete inconnue : %s (voir --list)"
 # 1.8: detection of the Odoo database when none is given
 MSG_EN[db_none]="No Odoo database found on this server (a database is Odoo when it has the table ir_module_module). Use --database NAME."
@@ -482,7 +496,7 @@ QUERY_CHECK_MODE=0
 QUERY_MAX_SIZE=65536  # bytes of one queries file
 QUERY_MAX_SQL=8000    # characters of one query
 CQ_ORDER=()
-declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN Q_CUSTOM
+declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN CQ_PARAMS Q_CUSTOM Q_PARAMS QUERY_VALUES
 # Words a query from a file may not contain. A query only reads: SELECT or WITH, no write, no lock, no server change.
 QUERY_FORBIDDEN_WORDS=(INSERT UPDATE DELETE MERGE DROP ALTER TRUNCATE CREATE GRANT REVOKE COPY VACUUM ANALYZE REINDEX CLUSTER
   REFRESH COMMENT SET RESET CALL DO LOCK INTO FOR LISTEN NOTIFY COMMIT ROLLBACK SAVEPOINT BEGIN START DISCARD PREPARE EXECUTE
@@ -524,16 +538,17 @@ load_queries_file() {
       present=0
       for existing in "${CQ_ORDER[@]}"; do [[ "$existing" == "$name" ]] && present=1; done
       [[ "$present" -eq 0 ]] && CQ_ORDER+=("$name")
-      unset "CQ_SQL[$name]" "CQ_DESC_FR[$name]" "CQ_DESC_EN[$name]"
+      unset "CQ_SQL[$name]" "CQ_DESC_FR[$name]" "CQ_DESC_EN[$name]" "CQ_PARAMS[$name]"
       continue
     fi
-    if [[ -n "$name" && "$line" =~ ^(desc_fr|desc_en|sql)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+    if [[ -n "$name" && "$line" =~ ^(desc_fr|desc_en|sql|params)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
       key="${BASH_REMATCH[1]}"
       txt="${BASH_REMATCH[2]}"
       case "$key" in
         desc_fr) CQ_DESC_FR[$name]="$txt" ;;
         desc_en) CQ_DESC_EN[$name]="$txt" ;;
         sql)     CQ_SQL[$name]="$txt" ;;
+        params)  CQ_PARAMS[$name]="${txt//,/ }" ;;
       esac
       continue
     fi
@@ -556,7 +571,7 @@ load_queries_file() {
 # no backslash command, no dollar sign; one statement only, starting with SELECT or WITH; no word of QUERY_FORBIDDEN_WORDS.
 # An accepted query runs in a READ ONLY transaction: PostgreSQL refuses any write even if a check were missed.
 register_custom_queries() {
-  local name sql body first upper kw reason deja
+  local name sql body first upper kw reason deja probe p
   for name in "${CQ_ORDER[@]}"; do
     sql="${CQ_SQL[$name]:-}"
     sql="${sql%"${sql##*[![:space:]]}"}"
@@ -591,6 +606,27 @@ register_custom_queries() {
         fi
       done
     fi
+    if [[ -z "$reason" ]]; then
+      for p in ${CQ_PARAMS[$name]:-}; do
+        if [[ ! "$p" =~ ^[a-z_][a-z_0-9]{0,19}$ ]]; then
+          reason="$(t r_param_name)"
+          break
+        fi
+        if [[ "$sql" != *":'$p'"* ]]; then
+          reason="$(t r_param_unused "$p" "$p")"
+          break
+        fi
+      done
+    fi
+    if [[ -z "$reason" ]]; then
+      probe="${sql//::/}"
+      for p in ${CQ_PARAMS[$name]:-}; do
+        probe="${probe//":'$p'"/}"
+      done
+      if [[ "$probe" == *:* ]]; then
+        reason="$(t r_psql_var)"
+      fi
+    fi
     if [[ -n "$reason" ]]; then
       printf '%s\n' "$(t q_refused "$name" "$reason")" >&2
       QUERY_REJECTED=$((QUERY_REJECTED + 1))
@@ -604,6 +640,7 @@ register_custom_queries() {
     Q_DESC_FR[$name]="${CQ_DESC_FR[$name]:-$name}"
     Q_DESC_EN[$name]="${CQ_DESC_EN[$name]:-$name}"
     Q_DESTRUCTIVE[$name]=0
+    Q_PARAMS[$name]="${CQ_PARAMS[$name]:-}"
     QUERY_ACCEPTED=$((QUERY_ACCEPTED + 1))
     if [[ "$QUERY_CHECK_MODE" -eq 1 ]]; then printf '%s\n' "$(t q_ok "$name")"; fi
   done
@@ -778,8 +815,58 @@ psql_base_args() {
 
 # run_query NAME MODE(run|dry) OUTFILE
 # Wraps the query in a transaction: COMMIT for run, ROLLBACK for dry.
+# valid_date VALUE (1.23): true for a real date written AAAA-MM-JJ.
+valid_date() {
+  [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+  [[ "$(date -d "$1" +%F 2>/dev/null)" == "$1" ]]
+}
+
+# set_query_param NAME=DATE (1.23): --param gives the value of a query parameter for this run. Dates only.
+set_query_param() {
+  local arg="$1" nom="" valeur=""
+  if [[ "$arg" =~ ^([a-z_][a-z_0-9]{0,19})=(.*)$ ]]; then
+    nom="${BASH_REMATCH[1]}"
+    valeur="${BASH_REMATCH[2]}"
+  fi
+  if [[ -z "$nom" ]] || ! valid_date "$valeur"; then
+    printf '%s\n' "$(t bad_param "$arg")" >&2
+    exit 2
+  fi
+  QUERY_VALUES[$nom]="$valeur"
+}
+
+# ask_query_params NAME UI (1.23): the values of the parameters of a query, given by --param, or asked now (dialog box or
+# terminal). Each value is checked as a date. Without --param and without a terminal, the run is refused (return 4).
+ask_query_params() {
+  local name="$1" ui="$2" p valeur=""
+  for p in ${Q_PARAMS[$name]:-}; do
+    if [[ -n "${QUERY_VALUES[$p]:-}" ]]; then
+      continue
+    fi
+    if [[ "$ui" == "dialog" ]]; then
+      dialog_run valeur --title "$(query_desc "$name")" --inputbox "$(t param_ask "$p")" 9 72 "" || return 4
+    elif [[ -t 0 ]]; then
+      tty_ligne
+      read -e -r -p "$(t param_ask "$p") " valeur
+    else
+      notify "$ui" "$(t param_missing "$name" "$p" "$p")"
+      return 4
+    fi
+    if ! valid_date "$valeur"; then
+      notify "$ui" "$(t param_bad "$valeur")"
+      return 4
+    fi
+    QUERY_VALUES[$p]="$valeur"
+  done
+  return 0
+}
+
 run_query() {
-  local name="$1" mode="$2" outfile="$3" rc
+  local name="$1" mode="$2" outfile="$3" rc p
+  local -a psql_args=("${PSQL_ARGS[@]}")
+  for p in ${Q_PARAMS[$name]:-}; do
+    psql_args+=(-v "$p=${QUERY_VALUES[$p]}")
+  done
   {
     if [[ "${Q_CUSTOM[$name]:-0}" == "1" ]]; then
       echo "BEGIN TRANSACTION READ ONLY;"
@@ -792,7 +879,7 @@ run_query() {
     else
       echo "COMMIT;"
     fi
-  } | psql "${PSQL_ARGS[@]}" > "$outfile" 2>&1
+  } | psql "${psql_args[@]}" > "$outfile" 2>&1
   rc=$?
   log_line "$name" "$mode" "$rc"
   return "$rc"
@@ -812,6 +899,8 @@ execute_query() {
     notify "$ui" "$(t bad_db "$PG_DATABASE")"
     return 4
   fi
+
+  ask_query_params "$name" "$ui" || return 4
 
   if [[ "${Q_DESTRUCTIVE[$name]:-0}" == "1" && "$mode" == "run" ]]; then
     if [[ -n "$PROD_PATTERN" && "$ASSUME_YES" -ne 1 && "$PG_DATABASE" =~ $PROD_PATTERN ]]; then
@@ -1126,6 +1215,7 @@ Options (alphabetical / ordre alphabetique):
   ${C_OPT}--language LANG${C_RST}    Interface language, fr or en / Langue de l'interface, fr ou en
   ${C_OPT}--list${C_RST}             List available queries / Lister les requetes
   ${C_OPT}--menu${C_RST}             Open the query menu (dialog) / Ouvrir le menu des requetes (dialog)
+  ${C_OPT}--param NAME=DATE${C_RST}  Value of a query parameter, AAAA-MM-JJ (asked otherwise) / Valeur d'un parametre de requete, AAAA-MM-JJ (sinon demandee)
   ${C_OPT}--run NAME[,NAME...]${C_RST} Run one or several queries, in order, without the menu / Executer une ou plusieurs requetes, dans l'ordre, sans menu
   ${C_OPT}--since DATE${C_RST}       xss-persistence: every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence : toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la limite de 200 lignes
   ${C_OPT}--until DATE${C_RST}       With --since: end of the period (default: now) / Avec --since : fin de la periode (defaut : maintenant)
@@ -1154,7 +1244,7 @@ parse_args() {
         val="${opt#*=}"
         opt="${opt%%=*}"
         ;;
-      --color|--config|--database|--export-drop-table|--language|--run|--since|--until)
+      --color|--config|--database|--export-drop-table|--language|--param|--run|--since|--until)
         if [[ $# -lt 2 ]]; then
           printf '%s\n' "$(t missing_value "$opt")" >&2
           exit 2
@@ -1184,6 +1274,7 @@ parse_args() {
         ;;
       --list)      ACTION="list" ;;
       --menu)      ACTION="menu" ;;
+      --param)     set_query_param "$val" ;;
       --run)       ACTION="run"; RUN_NAME="$val" ;;
       --since)     SINCE="$val" ;;
       --until)     UNTIL="$val" ;;

@@ -13,6 +13,7 @@ _arguments -s \
   '--language[Interface language, fr or en / Langue de linterface, fr ou en]:LANG:' \
   '--list[List available queries / Lister les requetes]' \
   '--menu[Open the query menu (dialog) / Ouvrir le menu des requetes (dialog)]' \
+  '--param[NAME=DATE  Value of a query parameter, AAAA-MM-JJ (asked otherwise) / Valeur dun parametre de requete, AAAA-MM-JJ (sinon demandee)]' \
   '--run[Run one or several queries, in order, without the menu / Executer une ou plusieurs requetes, dans lordre, sans menu]:NAME,NAME...:' \
   '--since[xss-persistence - every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence  - toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la li]:DATE:' \
   '--until[With --since - end of the period (default - now) / Avec --since  - fin de la periode (defaut  - maintenant)]:DATE:' \

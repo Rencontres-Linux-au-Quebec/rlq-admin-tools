@@ -2703,6 +2703,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.23.20261231.221159 - Dates asked when the query runs, option --param
+
+- Title: Dates asked when the query runs, option --param.
+- Reason: request of 2026-12-31: type the dates of a period when the query is run, instead of editing the file.
+- Changes: a query can declare parameters with the key params = debut, fin. The SQL writes them as :'debut' and :'fin'; psql receives each value with -v, so the program never builds the SQL text from what is typed. The dates are asked at run time (dialog box, or terminal from the command line). New option --param NAME=AAAA-MM-JJ gives a value without a question (for example with --run). Functions valid_date(), set_query_param() and ask_query_params(); run_query() passes the -v arguments. Checks: a declared parameter must appear as :'name' in the SQL, its name must be valid, and a colon is allowed only in :'name' and in :: casts. Examples doc/fr and doc/en odoo-sql-maint.queries.example: the three period queries now ask their dates. Completions regenerated.
+- Bugs fixed: none.
+- Safeguards and edge cases: a date must be AAAA-MM-JJ and a real date (2026-02-30 is refused); --param with another format, or a value with a quote, exits with code 2 before anything runs. Without --param and without a terminal, the query is refused (code 4) before psql is called. A parameter that is given but not declared by the query is ignored. Colons other than :'name' and :: are refused, so a query cannot read psql variables.
+- Checks performed: bash -n; --check-queries on both example files (6 queries accepted); a test file with the new refusals (unused parameter, stray colon); with a fake psql: the two dates reach psql as -v debut=... -v fin=..., no psql call without dates, missing second date refused, invalid values (month 13, uppercase name, quote injection, 30 February) refused with exit 2; unit tests of the program (11) pass. Not tested: the dialog box (no dialog on the test machine); not run against PostgreSQL.
+- Action required: copy the three period queries of the example to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries) and remove their fixed dates; check with odoo-sql-maint.sh --check-queries, then odoo-sql-maint.sh --menu.
+
 ### 1.22.20261231.220433 - Examples: participants by period, new contacts, countries
 
 - Title: Examples: participants by period, new contacts, countries.

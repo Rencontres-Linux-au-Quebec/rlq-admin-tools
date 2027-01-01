@@ -1,4 +1,4 @@
-# Requetes personnelles pour odoo-sql-maint.sh (1.21).
+# Requetes personnelles pour odoo-sql-maint.sh (1.23).
 # Copier ce fichier vers ~/.odoo-sql-maint.queries (ou /etc/default/odoo-sql-maint.queries), puis verifier :
 #   odoo-sql-maint.sh --check-queries
 # et lancer le menu :
@@ -8,23 +8,26 @@
 #   [nom]                 nom : lettres minuscules, chiffres et tirets (40 caracteres au plus)
 #   desc_fr = ...         description affichee en francais
 #   desc_en = ...         description affichee en anglais
+#   params = debut, fin   (facultatif) parametres que la requete demande AU LANCEMENT, au format AAAA-MM-JJ
 #   sql = ...             une seule instruction SELECT ou WITH ; le point-virgule final est facultatif
 # La valeur d'une cle peut continuer sur les lignes suivantes, si elles commencent par un espace ou une tabulation.
-# Un bloc qui reprend un nom remplace le bloc precedent de ce nom.
+# Un parametre s'ecrit dans le SQL sous la forme :'nom' (ex. :'debut') : le programme y met la date saisie,
+# correctement protegee. Le programme demande chaque date au lancement, ou prend --param NOM=AAAA-MM-JJ.
 #
 # Toutes les requetes de ce fichier sont EN LECTURE SEULE. Le programme les verifie avant toute execution :
 #   - fichier : pas plus de 64 Kio, proprietaire root ou l'utilisateur qui lance le programme, non modifiable
 #     par le groupe ni par les autres ;
 #   - requete : 8000 caracteres au plus, une seule instruction, commencant par SELECT ou WITH ;
-#   - interdits : commentaires (-- ou /*), commandes backslash, signe dollar, et les mots INSERT, UPDATE, DELETE,
-#     INTO, FOR, SET, COPY, CREATE, DROP, ALTER, etc., ainsi que les fonctions qui changent la base ou le serveur
-#     (nextval, pg_sleep, dblink, ...) ;
+#   - interdits : commentaires (-- ou /*), commandes backslash, signe dollar, deux-points hors de :'nom' et des
+#     conversions ::, et les mots INSERT, UPDATE, DELETE, INTO, FOR, SET, COPY, CREATE, DROP, ALTER, etc., ainsi que
+#     les fonctions qui changent la base ou le serveur (nextval, pg_sleep, dblink, ...) ;
 #   - nom : ne peut pas reprendre le nom d'une requete integree au programme.
 # Enfin, PostgreSQL ouvre une transaction READ ONLY : il refuse toute ecriture, meme si une verification echappait.
 #
 # Les noms de tables et de colonnes viennent d'Odoo 18 : verifier sur votre instance avec psql, par exemple
 #   \d survey_user_input
 #   \d survey_survey
+#   \d event_event
 
 [participants-2026]
 desc_fr = Nombre de participants distincts ayant repondu a un sondage de 2026
@@ -43,37 +46,37 @@ sql = SELECT COUNT(*) AS sondages_2026
   FROM survey_survey
   WHERE rlq_date_titre >= '2026-01-01' AND rlq_date_titre < '2027-01-01';
 
-# Periode : modifier les deux dates ci-dessous (AAAA-MM-JJ). Debut inclus, fin exclue.
 [evenements-participants-periode]
-desc_fr = Participants (inscrits ou presents) aux evenements commences entre deux dates
-desc_en = Participants (registered or attended) of events starting between two dates
+desc_fr = Participants (inscrits ou presents) aux evenements commences entre deux dates (demandees au lancement)
+desc_en = Participants (registered or attended) of events starting between two dates (asked when run)
+params = debut, fin
 sql = SELECT e.id AS evenement_id, COALESCE(e.name->>'fr_CA', e.name->>'en_US') AS evenement, e.date_begin,
   p.name AS participant, p.email
   FROM event_registration r
   JOIN event_event e ON e.id = r.event_id
   JOIN res_partner p ON p.id = r.partner_id
-  WHERE e.date_begin >= '2026-01-01' AND e.date_begin < '2027-01-01'
+  WHERE e.date_begin >= :'debut' AND e.date_begin < :'fin'
     AND r.state IN ('open', 'done')
   ORDER BY e.date_begin, p.name;
 
-# Periode : modifier les deux dates ci-dessous (AAAA-MM-JJ). Debut inclus, fin exclue.
 [contacts-nouveaux-nombre]
-desc_fr = Nombre de nouveaux contacts crees entre deux dates
-desc_en = Number of new contacts created between two dates
+desc_fr = Nombre de nouveaux contacts crees entre deux dates (demandees au lancement)
+desc_en = Number of new contacts created between two dates (asked when run)
+params = debut, fin
 sql = SELECT COUNT(*) AS nouveaux_contacts
   FROM res_partner
   WHERE active = true
-    AND create_date >= '2026-01-01' AND create_date < '2027-01-01';
+    AND create_date >= :'debut' AND create_date < :'fin';
 
-# Periode : modifier les deux dates ci-dessous (AAAA-MM-JJ). Debut inclus, fin exclue.
 [contacts-nouveaux-liste]
-desc_fr = Liste des nouveaux contacts crees entre deux dates
-desc_en = List of new contacts created between two dates
+desc_fr = Liste des nouveaux contacts crees entre deux dates (demandees au lancement)
+desc_en = List of new contacts created between two dates (asked when run)
+params = debut, fin
 sql = SELECT p.id, p.name, p.email, COALESCE(c.name->>'fr_CA', c.name->>'en_US') AS pays, p.create_date
   FROM res_partner p
   LEFT JOIN res_country c ON c.id = p.country_id
   WHERE p.active = true
-    AND p.create_date >= '2026-01-01' AND p.create_date < '2027-01-01'
+    AND p.create_date >= :'debut' AND p.create_date < :'fin'
   ORDER BY p.create_date;
 
 [pays-des-contacts]
