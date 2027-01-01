@@ -750,7 +750,7 @@ class AppLogLive(EnvTest):
                f"{now} h sshd-session[6]: Accepted password for bob from 11.51.100.20 port 1 ssh2")
         self.write("ssh.txt", ssh + "\n")
         self.mock("journalctl", f'case "$*" in *SYSLOG_IDENTIFIER*) cat {self.d}/ssh.txt; sleep 4;; *" -g "*) exit 0;; *) echo \'{text_line}\'; sleep 3;; esac')
-        env = dict(self.env, APP_LOG_LIVE_WAIT="0.2", ADMIN_ACCESS_PVE="0")
+        env = dict(self.env, APP_LOG_LIVE_WAIT="0.2", ADMIN_ACCESS_PVE="0", ADMIN_ACCESS_SSH_WAIT="0")
         proc = subprocess.run(["python3", "-u", self.prog, "--lines", "0", "--no-presence", "--status-every", "0"], capture_output=True, text=True, env=env, timeout=60)
         out = proc.stdout
         flat = [" ".join(x.split()) for x in out.splitlines()]                          # 1.309: columns

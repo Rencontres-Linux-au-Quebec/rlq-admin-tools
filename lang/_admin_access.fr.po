@@ -62,6 +62,9 @@ msgstr "Connexion SSH"
 msgid "SSH logout"
 msgstr "Déconnexion SSH"
 
+msgid "SSH session"
+msgstr "Session SSH"
+
 msgid "Web login"
 msgstr "Connexion web"
 

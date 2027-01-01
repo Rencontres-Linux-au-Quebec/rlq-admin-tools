@@ -4358,8 +4358,8 @@ msgstr "Non comptés comme vrais visiteurs : {h} suspects ou bannis · {r} serve
 msgid "Real visitors: none"
 msgstr "Vrais visiteurs : aucun"
 
-msgid "Disks and processor (since start): the log of this application does not give the duration of the requests"
-msgstr "Disques et processeur (depuis le départ) : le journal de cette application ne donne pas la durée des requêtes"
+msgid "Disks and processor (since start): requests are not timed here (no Odoo log)"
+msgstr "Disques et processeur (depuis le départ) : les requêtes ne sont pas chronométrées ici (pas de journal Odoo)"
 
 msgid "To do on this server:"
 msgstr "À faire sur ce serveur :"

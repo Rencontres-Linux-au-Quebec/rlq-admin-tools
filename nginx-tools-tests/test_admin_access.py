@@ -157,6 +157,73 @@ STATUS = """{"MagicDNSSuffix": "x.ts.net", "Self": {"DNSName": "pve.x.ts.net.", 
  "d": {"DNSName": "", "HostName": "ph\\u001b[31mone", "TailscaleIPs": ["100.90.0.10"]}}}"""
 
 
+class SshSessions(unittest.TestCase):
+    """1.340 (2027-01-01): the SSH login and logout of one session gave two lines. One session is one line when it ends within SSH_PAIR_WAIT seconds,
+    and a login and its logout (same user, address and port) are paired; two sessions of the same user and address are told apart by their port."""
+
+    def setUp(self):
+        self.m = load()
+        self.w = self.m.AdminWatcher(str)
+        self.t0 = time.mktime((2027, 1, 1, 10, 0, 0, 0, 0, -1))
+
+    def at(self, after):
+        return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.t0 + after))
+
+    def accept(self, after, port="59975", user="dcp9370", ip="69.157.88.222"):
+        self.w.put(self.w._journal(f"{self.at(after)} bbb3 sshd-session[1]: Accepted publickey for {user} from {ip} port {port} ssh2: ED25519"))
+
+    def close(self, after, port="59975", user="dcp9370", ip="69.157.88.222"):
+        self.w.put(self.w._journal(f"{self.at(after)} bbb3 sshd-session[1]: Disconnected from user {user} {ip} port {port}"))
+
+    def texts(self):
+        return [" ".join(e[2].split()) for e in self.w.drain()]
+
+    def test_short_session_is_one_line(self):
+        self.accept(0)
+        self.close(12)
+        self.assertEqual(self.texts(), ["SSH session dcp9370 69.157.88.222 key Internet, outside the VPN from 10:00:00 to 10:00:12 (12 s)"])
+
+    def test_long_session_login_then_logout(self):
+        self.accept(0)
+        self.assertEqual(self.texts(), [])
+        self.w.ssh_open[("dcp9370", "69.157.88.222", "59975")]["seen"] -= self.m.SSH_PAIR_WAIT + 1      # the wait is over
+        self.w._ssh_sweep()
+        self.assertEqual(self.texts(), ["SSH login dcp9370 69.157.88.222 key Internet, outside the VPN"])
+        self.close(300)
+        self.assertEqual(self.texts(), ["SSH logout dcp9370 69.157.88.222 Internet, outside the VPN from 10:00:00 to 10:05:00 (5 min)"])
+
+    def test_session_shorter_in_journal_but_shown_is_not_merged(self):
+        self.accept(0)
+        self.w.ssh_open[("dcp9370", "69.157.88.222", "59975")]["seen"] -= self.m.SSH_PAIR_WAIT + 1
+        self.w._ssh_sweep()
+        self.w.drain()
+        self.close(20)
+        self.assertEqual(self.texts(), ["SSH logout dcp9370 69.157.88.222 Internet, outside the VPN from 10:00:00 to 10:00:20 (20 s)"])
+
+    def test_two_sessions_of_one_account_are_paired_by_port(self):
+        self.accept(0, port="59975")
+        self.accept(1, port="59977")
+        self.close(8, port="59977")
+        self.assertEqual(self.texts(), ["SSH session dcp9370 69.157.88.222 key Internet, outside the VPN from 10:00:01 to 10:00:08 (7 s)"])
+        self.assertIn(("dcp9370", "69.157.88.222", "59975"), self.w.ssh_open)
+        self.close(9, port="59975")
+        self.assertEqual(self.texts(), ["SSH session dcp9370 69.157.88.222 key Internet, outside the VPN from 10:00:00 to 10:00:09 (9 s)"])
+
+    def test_logout_without_its_login_is_given_as_before(self):
+        self.assertEqual(self.texts(), [])
+        self.close(5)
+        self.assertEqual(self.texts(), ["SSH logout dcp9370 69.157.88.222 Internet, outside the VPN"])
+
+    def test_session_not_closed_is_forgotten_after_a_day(self):
+        self.accept(0)
+        key = ("dcp9370", "69.157.88.222", "59975")
+        self.w.ssh_open[key]["seen"] -= self.m.SSH_PAIR_WAIT + 1
+        self.w._ssh_sweep()
+        self.w.ssh_open[key]["seen"] -= self.m.SSH_FORGET
+        self.w._ssh_sweep()
+        self.assertNotIn(key, self.w.ssh_open)
+
+
 class TailscaleNames(unittest.TestCase):
     """1.315 (2026-12-22): the SSH logins of a Tailscale device missing from the white list had no name."""
 

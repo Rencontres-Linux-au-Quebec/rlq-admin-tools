@@ -4503,6 +4503,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## app-log-live.py
 
+### 1.340.20270101.101114 - One line per SSH session, and a clearer dashboard
+
+- Title: one line per SSH session with its duration; no more languages line or "no log" wording on YunoHost and BigBlueButton.
+- Reason for the request: request of 2027-01-01: the SSH login and logout of one session gave two lines (the BBB3 dashboard showed two sessions of the same account); the YunoHost dashboard showed a language line that has no meaning there, and a sentence about the log that was misleading.
+- Changes: apps/_admin_access.py: SSH_ACCEPT_RE and SSH_CLOSE_RE capture the port; AdminWatcher._ssh(), ssh_line(), _ssh_sweep() and _ssh_loop() pair a login with its logout by (user, address, port). A session that ends within SSH_PAIR_WAIT (30 s, environment variable ADMIN_ACCESS_SSH_WAIT) is one line "SSH session ... from ... to ... (duration)"; a longer one shows "SSH login" when the wait ends, then "SSH logout ... (duration)". drain(flush=True) shows the logins still waiting (end of --no-follow and of the program). SSH_FORGET (one day) drops a session whose logout is never read. lang/_admin_access.fr.po: "SSH session" (Session SSH). app-log-live.py: the "Pages by language" line is not written when the application is not Odoo (APP_FLAGS["odoo"]); the disks line now reads "requests are not timed here (no Odoo log)" (French: "les requêtes ne sont pas chronométrées ici (pas de journal Odoo)"). nginx-tools-tests/test_admin_access.py: class SshSessions (6 tests). test_app_log_live_dashboard.py: new wording.
+- Bugs fixed: symptom: on BBB3 the login and the logout of one SSH session were two lines, and two sessions of the same account looked like duplicates. Diagnosis: parse_journal() emitted one event per "Accepted" and one per "Disconnected" line, with no pairing; the two "Accepted" lines of dcp9370 at 10:44:05 came from ports 59975 and 59977, so they were two real sessions. Correction: pairing by (user, address, port). Symptom: YunoHost showed "Pages by language ... default language not read: database unreachable", which is not an Odoo fact. Correction: the line is not written outside Odoo.
+- Safeguards and edge cases: a login is shown at most SSH_PAIR_WAIT seconds after it arrives, so the stream shows it later than before; a logout without its login is given as before; a session open for more than a day without a logout is forgotten; the ports keep two sessions of one account apart. The history read at startup is paired by journal time, not by the reading speed.
+- Checks performed: nginx-tools-tests/test_admin_access.py (29 tests, all passed, including the 6 new ones). test_app_log_live and test_i18n: 458 tests run, 1 failure (test_connexions_ssh_dans_le_flux, which expected a login at once), fixed by ADMIN_ACCESS_SSH_WAIT=0 in that test; then that test and test_admin_access passed (30 tests).
+- Action required: none. Remember that the stream of an SSH login now appears up to 30 seconds after the login, and at once for the logout of a session longer than that.
+
 ### 1.339.20261231.195030 - --bbb-events saved in the configuration
 
 - Title: --bbb-events saved in the configuration (key BBB_EVENTS).
