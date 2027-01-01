@@ -123,7 +123,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
 
-__version__ = "1.339.20261231.195030"
+__version__ = "1.340.20270101.101114"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -5568,7 +5568,7 @@ class LatencyMonitor:
         if odoo:
             res = [(4, "  " + color_code(style, f"{symbol} Latency (since start)") + f" — {text}")]
         else:
-            res = [(6, "  " + TR("Disks and processor (since start): the log of this application does not give the duration of the requests"))]
+            res = [(6, "  " + TR("Disks and processor (since start): requests are not timed here (no Odoo log)"))]
         if t["n"]:
             med, p95, p99 = (self.percentile(t["hist"], p) for p in (50, 95, 99))
             res.append((6, numbers(f"    Odoo requests: {t['n']} · median {med:.2f} s · 95 % under {p95:.2f} s · 99 % under {p99:.2f} s · slow (≥ {SLOW_LATENCY_S:g} s): {t['slow']} "
@@ -7468,7 +7468,7 @@ class Stats:
         if not to_ban:
             blocks.append((9 if not self.reco_diagnostic() else 4, f"  Addresses to ban: {none_found()} (key b to check)." + (f" Recommendations from web-monitor.py: {self.reco_diagnostic()}." if self.reco_diagnostic() else "")))
         pages = sum(self.languages.values())
-        if pages:
+        if pages and APP_FLAGS["odoo"]:                    # 1.340: the languages are those of Odoo: no line on YunoHost or BigBlueButton
             blocks.append((5, numbers(f"  Pages by language ({pages} pages): " + " · ".join(f"{language_label(k)} {100 * v / pages:.0f} %" for k, v in self.languages.most_common()))))
         blocks.extend(self.visit_levels())
         blocks.extend((4, text_line) for text_line in self.watch_lines())

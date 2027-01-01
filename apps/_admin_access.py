@@ -29,8 +29,8 @@ import time
 
 VPN_NETS = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "fd7a:115c:a1e0::/48")]      # Tailscale
 ISO_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:[.,]\d+)?([+-]\d{2}:?\d{2}|Z)?\s")
-SSH_ACCEPT_RE = re.compile(r"sshd(?:-session)?\[\d+\]: Accepted (\S+) for (\S+) from (\S+) port \d+")
-SSH_CLOSE_RE = re.compile(r"sshd(?:-session)?\[\d+\]: Disconnected from user (\S+) (\S+) port \d+")
+SSH_ACCEPT_RE = re.compile(r"sshd(?:-session)?\[\d+\]: Accepted (\S+) for (\S+) from (\S+) port (\d+)")
+SSH_CLOSE_RE = re.compile(r"sshd(?:-session)?\[\d+\]: Disconnected from user (\S+) (\S+) port (\d+)")
 PVE_FAIL_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: authentication failure; rhost=(\S+) user=(\S+)")
 PVE_OK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> successful auth for user '([^']+)'")
 PVE_TASK_RE = re.compile(r"pve(?:daemon|proxy)\[\d+\]: <(\S+)> starting task UPID:[^:]*:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:(\w+):([^:]*):([^:]*):")
@@ -145,6 +145,8 @@ PAIR_GAP = 5                                        # seconds between the two tr
 PAIR_WAIT = 30                                      # seconds: a trace waits that long for the other one (the journal of 24 hours can be slow to read)
 RENEWAL = 20 * 60                                   # seconds: the web page renews its session every 15 minutes
 STILL_OPEN = 300                                    # seconds: a console open longer is shown before it closes (1.325)
+SSH_PAIR_WAIT = float(os.environ.get("ADMIN_ACCESS_SSH_WAIT", "30"))   # seconds: an SSH login waits that long for its logout; a shorter session is one line (1.340; 0 in the tests)
+SSH_FORGET = 86400                                  # seconds: a logout never read is forgotten after a day (1.340)
 COLUMNS = (22, 12, 16, 13, 21)                    # widths: action, account, address or guest, method, network; the name comes last (free width)
 
 
@@ -173,13 +175,13 @@ def parse_journal(line, tr, own=(), label=None, names=None):
         return None
     m = SSH_ACCEPT_RE.search(line)
     if m:
-        method, user, ip = m.groups()
+        method, user, ip = m.groups()[:3]
         kind = network(ip, own)
         how = tr("key") if method == "publickey" else tr("password") if method in ("password", "keyboard-interactive/pam") else method
         return epoch, level_of(kind, ip, label), columns(tr("SSH login"), user, ip, how, network_name(kind, tr), name_of(ip, label, names))
     m = SSH_CLOSE_RE.search(line)
     if m:
-        user, ip = m.groups()
+        user, ip = m.groups()[:2]
         return epoch, "info", columns(tr("SSH logout"), user, ip, "", network_name(network(ip, own), tr), name_of(ip, label, names))
     m = PVE_FAIL_RE.search(line)
     if m:
@@ -287,6 +289,7 @@ class AdminWatcher:
         self.pve = is_proxmox_host()
         self.lock = threading.Lock()
         self.accepted, self.posts, self.refusals, self.tickets = [], [], [], {}
+        self.ssh_open = {}                                               # 1.340: (user, address, port) -> SSH login waiting for its logout
         self.log_state, self.last_visit = "ok", None                     # 1.328: "ok", "missing" or "denied" (no right to read it)
 
     def put(self, event):
@@ -304,6 +307,7 @@ class AdminWatcher:
         if self.pve:
             size = self._read_access_history()       # before the journal: its logins find their address at once
         self._follow(cmd, self._journal)
+        threading.Thread(target=self._ssh_loop, daemon=True).start()
         if self.pve:                                 # 1.328: always followed, even empty, old or not created yet
             self._follow(["tail", "-c", f"+{size + 1}", "-F", PVE_ACCESS_LOG], self._access)
             threading.Thread(target=self._consoles, daemon=True).start()
@@ -349,7 +353,63 @@ class AdminWatcher:
                 self.refusals = [*self.refusals[-499:], refusal]
                 self.tickets.pop(refusal[1], None)
             self._pair()
+        if SSH_ACCEPT_RE.search(line) or SSH_CLOSE_RE.search(line):
+            return self._ssh(line)
         return parse_journal(line, self.tr, self.own, label=self.label, names=self.names)
+
+    def ssh_line(self, action, user, ip, method, detail=""):
+        """(level, text) of an SSH login or logout line: the network of the address, and the name of its device; detail goes last."""
+        kind = network(ip, self.own)
+        how = self.tr("key") if method == "publickey" else self.tr("password") if method in ("password", "keyboard-interactive/pam") else method
+        tail = " - ".join(x for x in (name_of(ip, self.label, self.names), detail) if x)
+        return level_of(kind, ip, self.label), columns(action, user, ip, how, network_name(kind, self.tr), tail)
+
+    def _ssh(self, line):
+        """1.340: one line per SSH session. A login waits SSH_PAIR_WAIT seconds for its logout (same user, address and port). A session that ends
+        within that wait is one line, with its opening, its closing and its duration. A longer one is shown when the wait ends, and its logout follows
+        with the duration. Times are those of the journal; the wait is measured on the clock of this program."""
+        epoch = journal_epoch(line)
+        if epoch is None:
+            return None
+        accept = SSH_ACCEPT_RE.search(line)
+        if accept:
+            method, user, ip, port = accept.groups()
+            with self.lock:
+                self.ssh_open[(user, ip, port)] = {"epoch": epoch, "args": (user, ip, method), "seen": time.monotonic(), "shown": False}
+            return None
+        close = SSH_CLOSE_RE.search(line)
+        user, ip, port = close.groups()
+        with self.lock:
+            session = self.ssh_open.pop((user, ip, port), None)
+        if session is None:                          # a logout whose login is not in the journal: as before
+            return parse_journal(line, self.tr, self.own, label=self.label, names=self.names)
+        duration = self.tr("from {start} to {end} ({duration})").format(
+            start=clock(session["epoch"], epoch), end=clock(epoch, epoch), duration=duration_text(epoch - session["epoch"], self.tr))
+        if not session["shown"] and epoch - session["epoch"] <= SSH_PAIR_WAIT:
+            level, text = self.ssh_line(self.tr("SSH session"), *session["args"], duration)
+            self.put((session["epoch"], level, text))
+            return None
+        if not session["shown"]:
+            self.put((session["epoch"], *self.ssh_line(self.tr("SSH login"), *session["args"])))
+        self.put((epoch, "info", columns(self.tr("SSH logout"), user, ip, "", network_name(network(ip, self.own), self.tr),
+                                         " - ".join(x for x in (name_of(ip, self.label, self.names), duration) if x))))
+        return None
+
+    def _ssh_loop(self):
+        while not self.stopping.wait(2.0):
+            self._ssh_sweep()
+
+    def _ssh_sweep(self, flush=False):
+        """Shows the SSH logins still waiting after SSH_PAIR_WAIT seconds (all of them with flush: end of the program); forgets the sessions
+        whose logout was never read."""
+        now = time.monotonic()
+        with self.lock:
+            for key, session in list(self.ssh_open.items()):
+                if not session["shown"] and (flush or now - session["seen"] > SSH_PAIR_WAIT):
+                    session["shown"] = True
+                    self.put((session["epoch"], *self.ssh_line(self.tr("SSH login"), *session["args"])))
+                elif session["shown"] and now - session["seen"] > SSH_FORGET:
+                    del self.ssh_open[key]
 
     def _access(self, line):
         """A line of the access log: a ticket request waits for its account (journal)."""
@@ -457,6 +517,7 @@ class AdminWatcher:
     def drain(self, flush=False):
         """The waiting events, in time order. flush: also the web logins still waiting for their other trace (end of the program)."""
         self._pair(flush)
+        self._ssh_sweep(flush)
         out = []
         while True:
             try:

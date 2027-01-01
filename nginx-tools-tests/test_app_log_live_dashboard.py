@@ -105,7 +105,7 @@ class Dashboard(unittest.TestCase):
                                                     "mem_some", "cpu", "iowait", "steal", "busy_n", "calm_n")}, "s": 4, "util_dev": "sda"},
                                   {"2026-12-28 06": {"s": 4, "n": 0, "util_max": 100, "io_some": 74, "cpu": 12}, "2026-12-28 07": {"s": 0}})
         lines = self.text(latency.lines(9))
-        self.assertIn("ne donne pas la durée des requêtes", lines)
+        self.assertIn("les requêtes ne sont pas chronométrées ici", lines)
         self.assertRegex(lines, r"2026-12-28 06h +100 % +18.5 % +3 %")
         self.assertRegex(lines, r"2026-12-28 07h +- +- +-")
         self.assertNotIn("Odoo", lines)
