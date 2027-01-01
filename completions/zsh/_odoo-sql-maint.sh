@@ -6,6 +6,7 @@ _arguments -s \
   '--color[Colors - auto = on a terminal only (default); always = also in a pipe or a file (--color always | less -R); never = none (key COLOR) / Couleurs  - auto = sur un terminal seulement (défaut) ; always = ]:WHEN:' \
   '--config[Read only FILE / Lire seulement FILE]:file:_files' \
   '--config-merge[Rewrite the configuration from the new default one, keeping its values (copy FILE.bak-...) / Réécrire la configuration daprès la nouvelle configuration par défaut en gardant ses valeurs (copie FILE.ba]' \
+  '--csv[Export the result of one query to a new CSV file (dry run, nothing written to the base) / Exporter le resultat dune requete dans un nouveau fichier CSV (simulation, rien nest ecrit dans la base)]:file:_files' \
   '--database[Target database (detected and confirmed when missing) / Base cible (detectee et confirmee si absente)]:NAME:' \
   '--dry-run[With --run or --export-drop-table - roll back at the end / Avec --run ou --export-drop-table  - annuler a la fin]' \
   '--export-drop-table[Export table T (no Odoo model uses it) to EXPORT_DIR, then drop it / Exporter la table T (aucun modele dOdoo) dans EXPORT_DIR, puis la supprimer]:T:' \

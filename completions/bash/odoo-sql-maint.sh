@@ -4,14 +4,14 @@ _rlq_odoo_sql_maint_sh() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
     case "$prev" in
-        --config)
+        --config|--csv)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0 ;;
         --color|--database|--export-drop-table|--language|--run|--since|--until)
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--changelog --check-queries --color --config --config-merge --database --dry-run --export-drop-table --help --language --list --menu --param --run --since --until --verbose --version --yes" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--changelog --check-queries --color --config --config-merge --csv --database --dry-run --export-drop-table --help --language --list --menu --param --run --since --until --verbose --version --yes" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

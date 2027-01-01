@@ -76,3 +76,16 @@ Run `odoo-sql-maint.sh --help` for the full list of options, sorted alphabetical
 ## Queries in a file (1.20)
 
 Queries can also be defined in a file: `/etc/default/odoo-sql-maint.queries`, then `~/.odoo-sql-maint.queries` (the last block of a name wins). Template: `doc/en/odoo-sql-maint.queries.example`, with the queries `participants-2026` and `sondages-2026`. Run `odoo-sql-maint.sh --menu` to choose them in the menu. Every query of these files is read only: `odoo-sql-maint.sh --check-queries` checks the file without database access and gives the reason of each refusal.
+
+## Query parameters and CSV export (1.24)
+
+A query of the file can ask, when it runs, for several kinds of values:
+
+- `params = debut, fin`: dates written YYYY-MM-DD (`:'debut'`, `:'fin'` in the SQL);
+- `choice.ordre = asc|desc`: one value of a closed list (the SQL compares `:'ordre'` with these values);
+- `xmlid.groupe =`: an Odoo group `module.name`, empty for all groups;
+- `columns = a, b` with `column.a = expression`: checkboxes; the SQL holds `{colonnes}`, replaced by the ticked expressions.
+
+Values are checked before the run. A refused value stops the query before it runs. No typed value is pasted into the SQL: it goes through psql `-v` or through a closed list.
+
+Option `--csv FILE`: exports the result of one query (non-destructive) to a new CSV file, as a dry run (nothing is written to the database). The file must not exist; it is created with mode 600. In the menu, a question offers the same export after each successful query.

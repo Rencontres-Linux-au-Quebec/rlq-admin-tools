@@ -88,3 +88,47 @@ sql = SELECT COALESCE(c.name->>'fr_CA', c.name->>'en_US', 'Sans pays') AS pays, 
   WHERE p.active = true
   GROUP BY 1
   ORDER BY contacts DESC;
+
+# 1.24: tri, type de compte, colonnes a cocher, groupe Odoo.
+[contacts-par-date-tri]
+desc_fr = Contacts crees depuis une date, tri croissant ou decroissant
+desc_en = Contacts created since a date, ascending or descending
+params = debut
+choice.ordre = asc|desc
+sql = SELECT p.id, p.name, p.create_date::date AS cree_le
+  FROM res_partner p
+  WHERE p.create_date >= :'debut'
+  ORDER BY CASE WHEN :'ordre' = 'asc' THEN p.id END ASC,
+           CASE WHEN :'ordre' = 'desc' THEN p.id END DESC
+
+[contacts-par-compte]
+desc_fr = Contacts selon le type de compte (tous, internes ou portails), colonnes au choix
+desc_en = Contacts by account type (all, internal or portal), columns of your choice
+choice.compte = tous|internes|portails
+columns = courriel, pays, creation
+column.courriel = p.email
+column.pays = COALESCE(c.name->>'fr_CA', c.name->>'en_US')
+column.creation = p.create_date::date
+sql = SELECT p.id, p.name, {colonnes}
+  FROM res_partner p
+  LEFT JOIN res_country c ON c.id = p.country_id
+  LEFT JOIN res_users u ON u.partner_id = p.id
+  WHERE p.active
+    AND (:'compte' = 'tous'
+         OR (:'compte' = 'internes' AND u.share = false)
+         OR (:'compte' = 'portails' AND u.share = true))
+  ORDER BY p.id
+
+# Filtre par groupe Odoo : laisser vide pour tous les groupes, ou saisir module.nom (ex. base.group_user).
+[membres-groupe]
+desc_fr = Membres d'un groupe Odoo (vide : tous les groupes)
+desc_en = Members of an Odoo group (empty: all groups)
+xmlid.groupe =
+sql = SELECT p.id, p.name, p.email
+  FROM res_partner p
+  JOIN res_users u ON u.partner_id = p.id
+  JOIN res_groups_users_rel r ON r.uid = u.id
+  JOIN res_groups g ON g.id = r.gid
+  JOIN ir_model_data d ON d.res_id = g.id AND d.model = 'res.groups'
+  WHERE (:'groupe' = '' OR d.module || '.' || d.name = :'groupe')
+  ORDER BY p.name

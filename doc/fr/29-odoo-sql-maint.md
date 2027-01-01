@@ -76,3 +76,16 @@ Lancez `odoo-sql-maint.sh --help` pour la liste complète des options, triée pa
 ## Requetes dans un fichier (1.20)
 
 Les requetes peuvent aussi etre definies dans un fichier : `/etc/default/odoo-sql-maint.queries`, puis `~/.odoo-sql-maint.queries` (le dernier bloc d'un nom l'emporte). Modele : `doc/fr/odoo-sql-maint.queries.example`, avec les requetes `participants-2026` et `sondages-2026`. Lancer `odoo-sql-maint.sh --menu` pour les choisir dans le menu. Toutes ces requetes sont en lecture seule : `odoo-sql-maint.sh --check-queries` verifie le fichier sans acces a la base et indique chaque refus avec sa raison.
+
+## Parametres de requete et export CSV (1.24)
+
+Une requete du fichier peut demander, au lancement, plusieurs types de valeurs :
+
+- `params = debut, fin` : dates au format AAAA-MM-JJ (`:'debut'`, `:'fin'` dans le SQL) ;
+- `choice.ordre = asc|desc` : une valeur parmi une liste fermee (le SQL compare `:'ordre'` a ces valeurs) ;
+- `xmlid.groupe =` : un groupe Odoo `module.nom`, vide pour tous les groupes ;
+- `columns = a, b` avec `column.a = expression` : des cases a cocher ; le SQL contient `{colonnes}`, remplace par les expressions cochees.
+
+Les valeurs sont verifiees avant le lancement. Une valeur refusee arrete la requete sans la lancer. Aucune valeur saisie n'est collee dans le SQL : elle passe par `-v` de psql ou par une liste fermee.
+
+Option `--csv FILE` : exporte le resultat d'une seule requete (non destructive) dans un nouveau fichier CSV, en simulation (rien n'est ecrit dans la base). Le fichier ne doit pas exister ; il est cree en mode 600. Dans le menu, une question propose le meme export apres chaque requete reussie.
