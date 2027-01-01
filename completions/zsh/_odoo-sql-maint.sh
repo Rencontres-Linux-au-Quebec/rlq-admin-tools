@@ -11,6 +11,7 @@ _arguments -s \
   '--help[Show this help / Afficher cette aide]' \
   '--language[Interface language, fr or en / Langue de linterface, fr ou en]:LANG:' \
   '--list[List available queries / Lister les requetes]' \
+  '--menu[Open the query menu (dialog) / Ouvrir le menu des requetes (dialog)]' \
   '--run[Run one or several queries, in order, without the menu / Executer une ou plusieurs requetes, dans lordre, sans menu]:NAME,NAME...:' \
   '--since[xss-persistence - every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence  - toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la li]:DATE:' \
   '--until[With --since - end of the period (default - now) / Avec --since  - fin de la periode (defaut  - maintenant)]:DATE:' \

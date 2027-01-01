@@ -1,0 +1,38 @@
+# Personal queries for odoo-sql-maint.sh (1.20).
+# Copy this file to ~/.odoo-sql-maint.queries (or /etc/default/odoo-sql-maint.queries), then run:
+#   odoo-sql-maint.sh --menu
+#
+# Format: one block per query.
+#   [name]                name: lowercase letters, digits and hyphens
+#   desc_fr = ...         description shown in French
+#   desc_en = ...         description shown in English
+#   sql = ...             one SQL statement; the final semicolon is optional
+# A key value may go on in the following lines, when they start with a space or a tab.
+# A block that repeats a name replaces the earlier block of that name (the personal file wins over the system one).
+#
+# Safety rules:
+#   - one statement per query, no backslash command (\dt, \d, ...);
+#   - a query that does not start with SELECT or WITH, or that contains INSERT, UPDATE, DELETE, DROP, ALTER, ... is
+#     destructive: confirmation is asked, and it is refused on a database whose name matches PROD_PATTERN (unless --yes);
+#   - each query runs in a transaction: COMMIT for a real run, ROLLBACK with --dry-run.
+#
+# Table and column names come from Odoo 18: check them on your instance with psql, for example
+#   \d survey_user_input
+#   \d survey_survey
+
+[participants-2026]
+desc_fr = Nombre de participants distincts ayant repondu a un sondage de 2026
+desc_en = Distinct participants who answered a 2026 survey
+sql = SELECT COUNT(DISTINCT LOWER(COALESCE(NULLIF(ui.email, ''), ui.partner_id::text))) AS participants_2026
+  FROM survey_user_input ui
+  JOIN survey_survey s ON s.id = ui.survey_id
+  WHERE s.rlq_date_titre >= '2026-01-01'
+    AND s.rlq_date_titre <  '2027-01-01'
+    AND ui.state = 'done';
+
+[sondages-2026]
+desc_fr = Nombre de sondages de 2026
+desc_en = Number of surveys in 2026
+sql = SELECT COUNT(*) AS sondages_2026
+  FROM survey_survey
+  WHERE rlq_date_titre >= '2026-01-01' AND rlq_date_titre < '2027-01-01';

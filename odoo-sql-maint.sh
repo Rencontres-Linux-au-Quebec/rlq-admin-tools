@@ -18,13 +18,15 @@
 #   /etc/default/odoo-sql-maint.conf
 #   ~/.odoo-sql-maint.conf
 # Command-line options override both. --config FILE reads only FILE.
+# Queries: /etc/default/odoo-sql-maint.queries, then ~/.odoo-sql-maint.queries (the later block of a name wins).
+# See doc/fr/odoo-sql-maint.queries.example.
 # Passwords are never stored in a config file: use ~/.pgpass (chmod 600).
 #
 # Usage / Utilisation : odoo-sql-maint [OPTION]...   (sans option : menu dialog)
 #
 # Options (par ordre alphabetique) : see --help / voir --help
 
-__version__="1.19.20261230.132811"
+__version__="1.20.20261231.214600"
 
 set -u
 set -o pipefail
@@ -117,6 +119,14 @@ MSG_FR[bad_language]="Langue inconnue : %s (utilisez fr ou en)."
 MSG_EN[bad_period]="Invalid period: %s -> %s (dates YYYY-MM-DD HH:MM:SS, local time; --since before --until; --until needs --since)."
 MSG_FR[bad_period]="Periode invalide : %s -> %s (dates AAAA-MM-JJ HH:MM:SS, heure locale ; --since avant --until ; --until demande --since)."
 MSG_EN[bad_query]="Unknown query: %s (see --list)"
+MSG_EN[queries_read]="Queries file read: %s"
+MSG_FR[queries_read]="Fichier de requetes lu : %s"
+MSG_EN[queries_bad_line]="Queries file %s, line %s: ignored (expected [name], desc_fr =, desc_en =, sql = or an indented continuation line)."
+MSG_FR[queries_bad_line]="Fichier de requetes %s, ligne %s : ignoree (attendu : [nom], desc_fr =, desc_en =, sql = ou une ligne indentee de suite)."
+MSG_EN[queries_no_sql]="Query %s has no sql line: ignored."
+MSG_FR[queries_no_sql]="Requete %s sans ligne sql : ignoree."
+MSG_EN[queries_refused]="Query %s refused: one statement only, no backslash command, no empty statement: ignored."
+MSG_FR[queries_refused]="Requete %s refusee : une seule instruction, aucune commande backslash, aucune instruction vide : ignoree."
 MSG_FR[bad_query]="Requete inconnue : %s (voir --list)"
 # 1.8: detection of the Odoo database when none is given
 MSG_EN[db_none]="No Odoo database found on this server (a database is Odoo when it has the table ir_module_module). Use --database NAME."
@@ -433,6 +443,101 @@ init_colors() {
     C_RST=$'\e[0m'
     USE_COLOR=1
   fi
+}
+
+QUERY_FILES_READ=()
+CQ_ORDER=()
+declare -A CQ_SQL CQ_DESC_FR CQ_DESC_EN
+
+# load_queries_file PATH (1.20): queries defined by the user. One block per query: a line [name] (lowercase letters,
+# digits, hyphens), then desc_fr = ..., desc_en = ..., sql = ... . A value goes on in the following lines when they
+# start with a space or a tab. A block that repeats a name replaces the earlier block of that name.
+load_queries_file() {
+  local file="$1" line name="" key="" n=0 txt
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*$ || "$line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$line" =~ ^\[([a-z0-9-]+)\][[:space:]]*$ ]]; then
+      name="${BASH_REMATCH[1]}"
+      key=""
+      local present=0 existing
+      for existing in "${CQ_ORDER[@]}"; do [[ "$existing" == "$name" ]] && present=1; done
+      [[ "$present" -eq 0 ]] && CQ_ORDER+=("$name")
+      unset "CQ_SQL[$name]" "CQ_DESC_FR[$name]" "CQ_DESC_EN[$name]"
+      continue
+    fi
+    if [[ -n "$name" && "$line" =~ ^(desc_fr|desc_en|sql)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      txt="${BASH_REMATCH[2]}"
+      case "$key" in
+        desc_fr) CQ_DESC_FR[$name]="$txt" ;;
+        desc_en) CQ_DESC_EN[$name]="$txt" ;;
+        sql)     CQ_SQL[$name]="$txt" ;;
+      esac
+      continue
+    fi
+    if [[ -n "$name" && -n "$key" && "$line" =~ ^[[:space:]]+(.*)$ ]]; then
+      txt="${BASH_REMATCH[1]}"
+      case "$key" in
+        desc_fr) CQ_DESC_FR[$name]+=" $txt" ;;
+        desc_en) CQ_DESC_EN[$name]+=" $txt" ;;
+        sql)     CQ_SQL[$name]+=" $txt" ;;
+      esac
+      continue
+    fi
+    printf '%s\n' "$(t queries_bad_line "$file" "$n")" >&2
+  done < "$file"
+  QUERY_FILES_READ+=("$file")
+}
+
+# register_custom_queries (1.20): adds the queries read from the files to the menu and to --list, after the built-in ones.
+# A query is read-only only when it starts with SELECT or WITH and contains no writing keyword: any other query is
+# destructive (confirmation, and refused on the production pattern, like the built-in destructive queries).
+register_custom_queries() {
+  local name sql body first upper kw writes destructive
+  for name in "${CQ_ORDER[@]}"; do
+    sql="${CQ_SQL[$name]:-}"
+    sql="${sql%"${sql##*[![:space:]]}"}"
+    sql="${sql#"${sql%%[![:space:]]*}"}"
+    if [[ -z "$sql" ]]; then
+      printf '%s\n' "$(t queries_no_sql "$name")" >&2
+      continue
+    fi
+    body="${sql%;}"
+    if [[ "$body" == *";"* || "$body" == *'\'* || -z "${body//[[:space:]]/}" ]]; then
+      printf '%s\n' "$(t queries_refused "$name")" >&2
+      continue
+    fi
+    first="${sql%%[[:space:]]*}"
+    first="${first^^}"
+    upper=" ${sql^^} "
+    upper="${upper//[^A-Z0-9_]/ }"
+    writes=0
+    for kw in INSERT UPDATE DELETE DROP ALTER TRUNCATE CREATE GRANT REVOKE COPY VACUUM; do
+      [[ "$upper" == *" $kw "* ]] && writes=1
+    done
+    destructive=1
+    if [[ "$first" == "SELECT" || "$first" == "WITH" ]] && [[ "$writes" -eq 0 ]]; then destructive=0; fi
+    local deja=0
+    for kw in "${QUERY_NAMES[@]}"; do [[ "$kw" == "$name" ]] && deja=1; done
+    [[ "$deja" -eq 0 ]] && QUERY_NAMES+=("$name")
+    Q_SQL[$name]="$sql"
+    Q_DESC_FR[$name]="${CQ_DESC_FR[$name]:-$name}"
+    Q_DESC_EN[$name]="${CQ_DESC_EN[$name]:-$name}"
+    Q_DESTRUCTIVE[$name]="$destructive"
+  done
+}
+
+# load_queries_files (1.20): the two queries files, the system one first, then the personal one. Neither is created.
+load_queries_files() {
+  local file
+  for file in /etc/default/odoo-sql-maint.queries "$HOME/.odoo-sql-maint.queries"; do
+    if [[ -r "$file" ]]; then
+      load_queries_file "$file"
+    fi
+  done
+  register_custom_queries
 }
 
 query_desc() {
@@ -875,6 +980,7 @@ run_cli() {  # run_cli NAME[,NAME...]
 }
 
 list_queries() {
+  printf '%s\n' "$(t queries_read "${QUERY_FILES_READ[*]:-$(t config_none)}")"
   local name flag line
   for name in "${QUERY_NAMES[@]}"; do
     flag=""
@@ -931,6 +1037,7 @@ Options (alphabetical / ordre alphabetique):
   ${C_OPT}--help${C_RST}             Show this help / Afficher cette aide
   ${C_OPT}--language LANG${C_RST}    Interface language, fr or en / Langue de l'interface, fr ou en
   ${C_OPT}--list${C_RST}             List available queries / Lister les requetes
+  ${C_OPT}--menu${C_RST}             Open the query menu (dialog) / Ouvrir le menu des requetes (dialog)
   ${C_OPT}--run NAME[,NAME...]${C_RST} Run one or several queries, in order, without the menu / Executer une ou plusieurs requetes, dans l'ordre, sans menu
   ${C_OPT}--since DATE${C_RST}       xss-persistence: every row created or modified since DATE (local time), without the limit of 200 rows / xss-persistence : toutes les lignes creees ou modifiees depuis DATE (heure locale), sans la limite de 200 lignes
   ${C_OPT}--until DATE${C_RST}       With --since: end of the period (default: now) / Avec --since : fin de la periode (defaut : maintenant)
@@ -987,6 +1094,7 @@ parse_args() {
         esac
         ;;
       --list)      ACTION="list" ;;
+      --menu)      ACTION="menu" ;;
       --run)       ACTION="run"; RUN_NAME="$val" ;;
       --since)     SINCE="$val" ;;
       --until)     UNTIL="$val" ;;
@@ -1020,6 +1128,7 @@ main() {
   esac
 
   load_configuration
+  load_queries_files
   resolve_language
 
   case "$ACTION" in

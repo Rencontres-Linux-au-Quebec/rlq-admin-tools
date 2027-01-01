@@ -2703,6 +2703,16 @@ shows the version from `__version__`.
 
 ## odoo-sql-maint.sh
 
+### 1.20.20261231.214600 - Queries in a configuration file, option --menu
+
+- Title: Queries in a configuration file, option --menu.
+- Reason: request of 2026-12-31: run several SQL queries from a dialog menu, with the queries defined in a configuration file, for example the number of participants of 2026. The option --menu was listed in the common options but the program did not accept it.
+- Changes: two queries files read at start, in this order: /etc/default/odoo-sql-maint.queries, then ~/.odoo-sql-maint.queries (the last block of a name wins). Functions load_queries_file(), register_custom_queries() and load_queries_files(). New option --menu (same action as no option). --list shows the queries file read. Help line added. Templates doc/fr and doc/en odoo-sql-maint.queries.example (queries participants-2026 and sondages-2026). Section added to doc/fr and doc/en 29-odoo-sql-maint.md.
+- Bugs fixed: symptom: "odoo-sql-maint.sh --menu" answered "Unknown option: --menu". Diagnosis: the option was in the common options list but missing from the parser. Fix: the option is accepted.
+- Safeguards and edge cases: one statement per query: a semicolon in the middle, a backslash command or an empty statement refuses the block. A query that does not start with SELECT or WITH, or that contains a writing keyword (INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, CREATE, GRANT, REVOKE, COPY, VACUUM), is destructive: confirmation is asked and it is refused on a database matching PROD_PATTERN, as for the built-in destructive queries. A block without a sql line is ignored. A line that matches no known format is ignored, with its number. The queries files are never created. Without dialog or terminal, --menu still exits with code 3.
+- Checks performed: bash -n. Functional test with a temporary HOME: --list, --version, --help, --menu without terminal (code 3), invalid blocks refused, both example files loaded without warning. Not run against a PostgreSQL database or an Odoo instance: the SQL of the examples was not executed.
+- Action required: copy doc/fr/odoo-sql-maint.queries.example to ~/.odoo-sql-maint.queries (or to /etc/default/odoo-sql-maint.queries), check the column names with psql (\d survey_user_input), then run odoo-sql-maint.sh --menu.
+
 ### 1.19.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.

@@ -1,0 +1,38 @@
+# Requetes personnelles pour odoo-sql-maint.sh (1.20).
+# Copier ce fichier vers ~/.odoo-sql-maint.queries (ou /etc/default/odoo-sql-maint.queries), puis lancer :
+#   odoo-sql-maint.sh --menu
+#
+# Format : un bloc par requete.
+#   [nom]                 nom : lettres minuscules, chiffres et tirets
+#   desc_fr = ...         description affichee en francais
+#   desc_en = ...         description affichee en anglais
+#   sql = ...             une seule instruction SQL ; le point-virgule final est facultatif
+# La valeur d'une cle peut continuer sur les lignes suivantes, si elles commencent par un espace ou une tabulation.
+# Un bloc qui reprend un nom remplace le bloc precedent de ce nom (le fichier personnel l'emporte sur celui du systeme).
+#
+# Regles de securite :
+#   - une seule instruction par requete, pas de commande backslash (\dt, \d, ...) ;
+#   - une requete qui ne commence pas par SELECT ou WITH, ou qui contient INSERT, UPDATE, DELETE, DROP, ALTER, ... est
+#     destructive : confirmation demandee, refusee sur une base dont le nom correspond a PROD_PATTERN (sauf --yes) ;
+#   - chaque requete s'execute dans une transaction : COMMIT pour un vrai lancement, ROLLBACK avec --dry-run.
+#
+# Les noms de tables et de colonnes viennent d'Odoo 18 : verifier sur votre instance avec psql, par exemple
+#   \d survey_user_input
+#   \d survey_survey
+
+[participants-2026]
+desc_fr = Nombre de participants distincts ayant repondu a un sondage de 2026
+desc_en = Distinct participants who answered a 2026 survey
+sql = SELECT COUNT(DISTINCT LOWER(COALESCE(NULLIF(ui.email, ''), ui.partner_id::text))) AS participants_2026
+  FROM survey_user_input ui
+  JOIN survey_survey s ON s.id = ui.survey_id
+  WHERE s.rlq_date_titre >= '2026-01-01'
+    AND s.rlq_date_titre <  '2027-01-01'
+    AND ui.state = 'done';
+
+[sondages-2026]
+desc_fr = Nombre de sondages de 2026
+desc_en = Number of surveys in 2026
+sql = SELECT COUNT(*) AS sondages_2026
+  FROM survey_survey
+  WHERE rlq_date_titre >= '2026-01-01' AND rlq_date_titre < '2027-01-01';

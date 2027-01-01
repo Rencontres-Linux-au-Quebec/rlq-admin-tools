@@ -72,3 +72,7 @@ Clés principales :
 ## Toutes les options
 
 Lancez `odoo-sql-maint.sh --help` pour la liste complète des options, triée par ordre alphabétique.
+
+## Requetes dans un fichier (1.20)
+
+Les requetes peuvent aussi etre definies dans un fichier : `/etc/default/odoo-sql-maint.queries`, puis `~/.odoo-sql-maint.queries` (le dernier bloc d'un nom l'emporte). Modele : `doc/fr/odoo-sql-maint.queries.example`, avec les requetes `participants-2026` et `sondages-2026`. Lancer `odoo-sql-maint.sh --menu` pour les choisir dans le menu.
