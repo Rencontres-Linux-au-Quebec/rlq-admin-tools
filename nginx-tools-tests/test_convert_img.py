@@ -616,14 +616,32 @@ open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode
         encoder = '#!/bin/bash\nif [ "$1" = --help ]; then echo "%s"; exit 0; fi\nfor a in "$@"; do last="$a"; done; printf "\\0\\0\\0\\x20ftypavif %%s" "$*" > "$last"\n'
         self.tool("avifenc", encoder % "-q,--qcolor Q")
         self.run_program("--from", "jpg", "--format", "avif", "--quality", "80")
-        self.assertRegex(self.read("a.avif"), rb"ftypavif -q 80 --qalpha 80 \S+/new\.png")
+        self.assertRegex(self.read("a.avif"), rb"ftypavif -q 80 --qalpha 80 -d 8 \S+/new\.png")
         self.tool("avifenc", encoder % "--min Q")                          # before version 1.0
         self.run_program("--force", "--from", "jpg", "--format", "avif", "--quality", "80")
-        self.assertRegex(self.read("a.avif"), rb"ftypavif --min 12 --max 12 --minalpha 12 --maxalpha 12 ")
+        self.assertRegex(self.read("a.avif"), rb"ftypavif --min 12 --max 12 --minalpha 12 --maxalpha 12 -d 8 ")
         self.assertIn("nothing to do", self.run_program("--from", "avif"))
         self.tool("avifenc", "#!/bin/sh\necho 'Failed to encode' >&2\nexit 1\n")
         self.assertIn("cannot write the AVIF file", self.run_program("--force", "--from", "jpg", "--format", "avif", code=1))
         self.assertIn(b"ftypavif", self.read("a.avif"))                    # the old image is not lost
+
+    def test_avif_depth(self):
+        """2027-01-01: 8, 10 or 12 bits; above 8, the PNG given to the encoder has 16 bits."""
+        self.photo("a.jpg", JFIF)
+        self.tool("avifenc", '#!/bin/bash\nif [ "$1" = --help ]; then echo "-q,--qcolor Q"; exit 0; fi\nfor a in "$@"; do last="$a"; done; echo "$*" > "$last"\n')
+        for depth, png in (("8", "-depth 8 png:-"), ("10", "-define png:bit-depth=16 -depth 16 png:-"), ("12", "-define png:bit-depth=16 -depth 16 png:-")):
+            out = self.run_program("-v", "--force", "--from", "jpg", "--format", "avif", "--avif-depth", depth)
+            self.assertIn(png, out)
+            self.assertIn(b" -d " + depth.encode() + b" ", self.read("a.avif"))
+            self.assertEqual("(" + depth + " bits)" in out, depth != "8")
+        self.write(os.path.join(self.etc, "convert-img.conf"), b"AVIF_DEPTH=10\n")
+        self.run_program("--force", "--from", "jpg", "--format", "avif")
+        self.assertIn(b" -d 10 ", self.read("a.avif"))
+        self.tool("heif-enc", self.HEIF_ENC.replace("sys.argv[1:3]", "sys.argv[1:6]"))
+        self.env["PATH"] = self.without("avifenc")
+        self.run_program("--force", "--from", "jpg", "--format", "avif")
+        self.assertIn(b"-q 95 -A -b 10", self.read("a.avif"))
+        self.assertIn("8, 10 or 12 bits expected", self.run_program("--avif-depth", "9", code=2))
 
     def test_kind_of_the_other_formats(self):
         """From the content: a TIFF start is a RAW file only with the extension of one; brand mif1 is HEIC or AVIF."""
@@ -703,7 +721,7 @@ open(target, "wb").write(b"\0\0\0\x18ftypheic " + " ".join(sys.argv[1:3]).encode
         bad = os.path.join(self.d, "bad.conf")
         self.write(bad, b"QUALITY=abc\nFORCE=maybe\nTHEME=9\n")
         runs = ((("--help",), 0), (("--dry-run",), 0), (("--force",), 1), (("--dry-run", "-c", bad), 0), (("--dry-run", "--report-err"), 0), (("--menu",), 1),
-                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "xyz"), 2), (("--from", "gif,tif,bmp,avif,jxl", "--dry-run"), 0), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
+                (("--theme", "9"), 2), (("--quality", "0"), 2), (("--format", "gif"), 2), (("--avif-depth", "9"), 2), (("--from", "raw", "--dry-run"), 0), (("--from", "xyz"), 2), (("--from", "gif,tif,bmp,avif,jxl", "--dry-run"), 0), (("--resize", "big"), 2), (("--max-mb", "x"), 2), (("--rename", "--resize", "50%"), 2), (("--from", "webp"), 0),
                 (("--rename", "--dry-run"), 0), (("--date-name", "--resize", "50%", "--dry-run"), 0), (("--color", "blue"), 2), (("--bg-method", "x"), 2), (("--bg-model", "x"), 2), (("--remove-background", "--bg-method", "color"), 1), (("--effect", "3d"), 2), (("--combine", "x.jpg", "a.heic"), 2), (("--combine", "x.gif"), 2),
                 (("--effect", "big"), 2), (("--suffix", "a/b"), 2), (("-resize", "@list"), 2), (("-write", "x"), 2), (("--engine", "x"), 2), (("--engine", "gm", "-splice", "1x1"), 2), (("--max-mb", "1", "--dry-run"), 0), (("--jobs", "x"), 2), (("--unknown",), 2), (("-c", "/absent.conf"), 2),
                 (("absent.heic",), 1), (("--quality",), 2))

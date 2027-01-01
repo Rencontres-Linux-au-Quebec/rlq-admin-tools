@@ -2,6 +2,8 @@
 # Read from /etc/default/convert-img.conf, then from ~/.convert-img.conf if it exists (the last one wins).
 # The command line has priority over these files. Main keys: FORMAT, FROM, QUALITY and OUTPUT_FOLDER.
 
+# Bits for each color in the AVIF files (--avif-depth): 8 (read everywhere), 10 (finer gradients, HDR) or 12 (archives)
+#AVIF_DEPTH=8
 # How --remove-background works (--bg-method): ai = rembg, for a real photo; color = plain background; auto = color if it is plain, otherwise ai
 #BG_METHOD=auto
 # Model of rembg (--bg-model): u2net, u2netp (light), u2net_human_seg (people), isnet-general-use, birefnet-general (slow, more precise)

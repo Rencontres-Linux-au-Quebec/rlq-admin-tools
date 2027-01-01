@@ -69,6 +69,8 @@ convert-img.sh --from raw --format tiff ~/Photos                     # pour la r
 | `.bmp` | oui | non | anciennes images et captures, converties en PNG |
 
 - **AVIF** : écrit par `avifenc`, sinon par `heif-enc`. La qualité 95 est élevée pour ce format : 75 à 85 suffit pour le web. L'encodage est plus lent que celui du JPEG.
+- **AVIF en 10 ou 12 bits** : `convert-img.sh --from raw --format avif --avif-depth 10 ~/Photos`. Dégradés (ciel, ombres) plus fins. Utile si la source a plus de 8 bits : RAW, PNG ou TIFF de 16 bits ; un JPEG n'a que 8 bits, rien n'est ajouté. 10 bits est un bon choix pour les photos ; 12 bits pour l'archivage, moins de programmes le lisent.
+- **Odoo 18** : son sélecteur d'images refuse l'AVIF (`.jpg`, `.png`, `.svg`, `.gif`, `.webp` seulement) ; prendre `--format webp`.
 - **TIFF** : ImageMagick 6 n'y copie pas les données EXIF ; la date du fichier est conservée. Pour garder l'appareil et les réglages : PNG, WebP ou AVIF.
 
 ## JPEG XL
@@ -199,6 +201,7 @@ Les originaux ne sont jamais modifiés (--rename change seulement leur nom).
 CHEMIN : dossier (avec ses sous-dossiers) ou image ; défaut : le dossier courant. Aussi : IMAGE NOUVELLE_IMAGE.
 
 Options (par ordre alphabétique) :
+  --avif-depth BITS        bits par couleur des fichiers AVIF : 8 (lu partout), 10 (dégradés plus fins, HDR) ou 12 (archivage) ; utile si la source a plus de 8 bits : RAW, PNG ou TIFF de 16 bits (actuel : 8 ; clé AVIF_DEPTH)
   --bg-method METHOD       avec --remove-background : ai (rembg, pour une vraie photo), color (fond de couleur unie) ou auto = color si le fond est uni, sinon ai (actuel : auto ; clé BG_METHOD)
   --bg-model MODEL         modèle de rembg : u2net, u2netp (léger), u2net_human_seg (personnes), isnet-general-use, birefnet-general (lent, plus précis)... (actuel : u2net ; clé BG_MODEL)
   --changelog              affiche le journal des modifications de ce programme

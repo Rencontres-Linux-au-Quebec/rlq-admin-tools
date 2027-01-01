@@ -18,6 +18,7 @@
 # dnf (Fedora, RHEL), zypper (openSUSE) or pacman (Arch).
 #
 # Configuration (/etc/default/convert-img.conf, then ~/.convert-img.conf if it exists; the last one wins, the command line has priority):
+#   AVIF_DEPTH=8       bits for each color in the AVIF files: 8, 10 or 12
 #   BG_METHOD=auto     --remove-background: ai (rembg), color (plain background) or auto
 #   BG_MODEL=u2net     model of rembg
 #   COLOR=auto         auto, always or never
@@ -36,7 +37,7 @@
 
 set -uo pipefail
 
-readonly SCRIPT_VERSION="1.13.20270101.091905"
+readonly SCRIPT_VERSION="1.14.20270101.094559"
 readonly SCRIPT_NAME="convert-img"
 SCRIPT_FILE="$SCRIPT_NAME.sh"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -44,6 +45,7 @@ readonly SCRIPT_FILE SCRIPT_DIR
 readonly CHANGELOG_FILE="$SCRIPT_DIR/CHANGELOG.md"
 
 # Default values (the configuration files, then the command line, replace them).
+AVIF_DEPTH="8"
 BG_METHOD="auto"
 BG_MODEL="u2net"
 DATE_NAME=0
@@ -162,6 +164,8 @@ show_help() {
         "PATH: folder (with its sub-folders) or image; default: the current folder. Also: IMAGE NEW_IMAGE.")"
     echo
     printf '%s\n' "$(t "Options (par ordre alphabétique) :" "Options (sorted alphabetically):")"
+    opt "--avif-depth BITS" "$(t "bits par couleur des fichiers AVIF : 8 (lu partout), 10 (dégradés plus fins, HDR) ou 12 (archivage) ; utile si la source a plus de 8 bits : RAW, PNG ou TIFF de 16 bits (actuel : $AVIF_DEPTH ; clé AVIF_DEPTH)" \
+        "bits for each color in the AVIF files: 8 (read everywhere), 10 (finer gradients, HDR) or 12 (archives); useful when the source has more than 8 bits: RAW, 16-bit PNG or TIFF (current: $AVIF_DEPTH; key AVIF_DEPTH)")"
     opt "--bg-method METHOD" "$(t "avec --remove-background : ai (rembg, pour une vraie photo), color (fond de couleur unie) ou auto = color si le fond est uni, sinon ai (actuel : $BG_METHOD ; clé BG_METHOD)" \
         "with --remove-background: ai (rembg, for a real photo), color (plain background) or auto = color when the background is plain, otherwise ai (current: $BG_METHOD; key BG_METHOD)")"
     opt "--bg-model MODEL" "$(t "modèle de rembg : u2net, u2netp (léger), u2net_human_seg (personnes), isnet-general-use, birefnet-general (lent, plus précis)... (actuel : $BG_MODEL ; clé BG_MODEL)" \
@@ -688,6 +692,9 @@ engine_command() {
         tiff) if [[ " ${IM_ARGS[*]} " != *" -compress "* ]]; then ENGINE_CMD+=(-compress Zip); fi      # no loss
             ENGINE_CMD+=(tiff:-) ;;
         png8) ENGINE_CMD+=(-depth 8 png:-) ;;                  # for heif-enc and avifenc: 16 bits would give a 10-bit file, which few programs read
+        png16)                                                 # AVIF of 10 or 12 bits; heif-enc needs the 16 bits even when the source has 8
+            if [[ "$engine" == im ]]; then ENGINE_CMD+=(-define png:bit-depth=16); fi
+            ENGINE_CMD+=(-depth 16 png:-) ;;
         miff) ENGINE_CMD+=(miff:-) ;;       # between two steps: unlike PNG, ImageMagick 6 reads the EXIF data back from it
         *) ENGINE_CMD+=(png:-) ;;
     esac
@@ -799,20 +806,21 @@ write_jxl() {
 # write_image PICTURE OUTPUT KIND FORMAT QUALITY SCALE: run_engines, then another program for HEIC (heif-enc), for AVIF (avifenc, otherwise
 # heif-enc) and for JPEG XL (cjxl): ImageMagick often reads these formats only.
 write_image() {
-    local error code level
+    local error code level png="png8"
     local -a cmd=(heif-enc -q "$5")
     if [[ "$4" == jxl ]]; then write_jxl "$1" "$2" "$3" "$5" "$6"; return; fi
     if [[ ! "$4" =~ ^(heic|avif)$ ]]; then run_engines "$@"; return; fi
-    run_engines "$1" "$CUT/new.png" "$3" png8 "$5" "$6" || return 1
+    if [[ "$4" == avif && "$AVIF_DEPTH" != 8 ]]; then png="png16"; fi
+    run_engines "$1" "$CUT/new.png" "$3" "$png" "$5" "$6" || return 1
     if [[ "$4" == avif ]] && command -v avifenc >/dev/null 2>&1; then
         if [[ "$(avifenc --help 2>&1)" == *--qcolor* ]]; then cmd=(avifenc -q "$5" --qalpha "$5")
         else                                                                 # before version 1.0: 0 (no loss) to 63
             level=$(( (100 - $5) * 63 / 100 ))
             cmd=(avifenc --min "$level" --max "$level" --minalpha "$level" --maxalpha "$level")
         fi
-        cmd+=("$CUT/new.png" "$2")
+        cmd+=(-d "$AVIF_DEPTH" "$CUT/new.png" "$2")
     else
-        if [[ "$4" == avif ]]; then cmd+=(-A); fi
+        if [[ "$4" == avif ]]; then cmd+=(-A -b "$AVIF_DEPTH"); fi
         cmd+=(-o "$2" "$CUT/new.png")
     fi
     if (( VERBOSE )); then printf '+ %s\n' "${cmd[*]}" >&2; fi
@@ -1065,6 +1073,7 @@ convert_one() {
     fi
     if [[ "$USED_ENGINE" == gm && "$ENGINE" != graphicsmagick* ]]; then note+="${note:+, }GraphicsMagick"; fi
     if [[ "$USED_ENGINE" == im && "$ENGINE" == graphicsmagick* ]]; then note+="${note:+, }ImageMagick"; fi
+    if [[ "$format" == avif && "$AVIF_DEPTH" != 8 ]] && (( ! copied )); then note+="${note:+, }$AVIF_DEPTH bits"; fi
     if (( LOSSLESS )); then note+="${note:+, }$(t "sans perte" "no loss")"; fi
     if (( quality != QUALITY )); then note+="${note:+, }$(t "qualité $quality" "quality $quality")"; fi
     touch -r "$source" -- "$TMP_FILE" 2>/dev/null
@@ -1461,6 +1470,7 @@ choose_language "$@"
 if [[ -n "${CFG_EXPLICITE:-}" && ! -r "$CFG_EXPLICITE" ]]; then
     stop "$(t "fichier de configuration introuvable ou illisible : " "configuration file not found or unreadable: ")$CFG_EXPLICITE"
 fi
+config_defaut AVIF_DEPTH AVIF_DEPTH --avif-depth nombre
 config_defaut BG_METHOD BG_METHOD --bg-method
 config_defaut BG_MODEL BG_MODEL --bg-model
 config_defaut DATE_NAME DATE_NAME --date-name booleen
@@ -1505,6 +1515,8 @@ PATHS=()
 need_value() { (( $2 >= 2 )) || stop "$(t "valeur attendue après $1" "value expected after $1")"; }
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --avif-depth) need_value "$1" $#; AVIF_DEPTH="$2"; shift 2 ;;
+        --avif-depth=*) AVIF_DEPTH="${1#*=}"; shift ;;
         --bg-method) need_value "$1" $#; BG_METHOD="$2"; shift 2 ;;
         --bg-method=*) BG_METHOD="${1#*=}"; shift ;;
         --bg-model) need_value "$1" $#; BG_MODEL="$2"; shift 2 ;;
@@ -1587,6 +1599,7 @@ from_types="all|heic|jpg|png|webp|avif|jxl|tiff|gif|bmp|raw|${RAW_TYPES// /|}"
 if [[ "$MAX_MB" =~ ^[0.]+$ ]]; then MAX_MB=0; fi
 [[ "$RESIZE" =~ ^([1-9][0-9]{0,4}x([1-9][0-9]{0,4})?|x[1-9][0-9]{0,4}|[1-9][0-9]{0,2}%|)[!^\<\>]?$ ]] \
     || stop "$(t "taille attendue pour --resize : 1200x627, 1200x, x627 ou 50% (reçu : $RESIZE)" "size expected for --resize: 1200x627, 1200x, x627 or 50% (received: $RESIZE)")"
+[[ "$AVIF_DEPTH" =~ ^(8|10|12)$ ]] || stop "$(t "8, 10 ou 12 bits attendus pour --avif-depth : $AVIF_DEPTH" "8, 10 or 12 bits expected for --avif-depth: $AVIF_DEPTH")"
 [[ "${BG_METHOD,,}" =~ ^(auto|ai|color)$ ]] || stop "$(t "méthode auto, ai ou color attendue pour --bg-method : $BG_METHOD" "method auto, ai or color expected for --bg-method: $BG_METHOD")"
 BG_METHOD="${BG_METHOD,,}"
 # Only the models that run on this computer (rembg also has names that send the picture to a paid service).

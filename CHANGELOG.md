@@ -8738,6 +8738,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## convert-img.sh
 
+### 1.14.20270101.094559 - AVIF files in 8, 10 or 12 bits
+
+- Title: AVIF files in 8, 10 or 12 bits.
+- Reason for the request: request of 2027-01-01: let AVIF be saved in 8, 10 and 12 bits.
+- Changes: option --avif-depth, key AVIF_DEPTH (default 8); write_image (avifenc -d, heif-enc -b), engine_command (format png16). Files: convert-img.sh, doc/fr and doc/en 41-convert-img.md (also: formats taken by Odoo 18) and convert-img.conf.example, completions, test_convert_img.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: any other value is refused (code 2); 8 bits stays the default, read by more programs; the depth is shown after the name of the new image above 8 bits; an AVIF source that is not changed is not encoded again.
+- Checks performed: ShellCheck; test_convert_img (1 new test) and the related modules; with the real libavif 1.0.4, through a stand-in for avifenc: depth read back in the files, and a 16-bit gradient kept in 8, 33 and 116 shades for 8, 10 and 12 bits. The real avifenc and heif-enc were not tried.
+- Action required: none.
+
 ### 1.13.20270101.091905 - JPEG XL (read and written), JPEG files packed without loss
 
 - Title: JPEG XL (read and written), JPEG files packed without loss.

@@ -2,6 +2,8 @@
 # Lu dans /etc/default/convert-img.conf, puis dans ~/.convert-img.conf s'il existe (le dernier l'emporte).
 # La ligne de commande est prioritaire. Clés principales : FORMAT, FROM, QUALITY et OUTPUT_FOLDER.
 
+# Bits par couleur des fichiers AVIF (--avif-depth) : 8 (lu partout), 10 (dégradés plus fins, HDR) ou 12 (archivage)
+#AVIF_DEPTH=8
 # Méthode de --remove-background (--bg-method) : ai = rembg, pour une vraie photo ; color = fond uni ; auto = color si le fond est uni, sinon ai
 #BG_METHOD=auto
 # Modèle de rembg (--bg-model) : u2net, u2netp (léger), u2net_human_seg (personnes), isnet-general-use, birefnet-general (lent, plus précis)
