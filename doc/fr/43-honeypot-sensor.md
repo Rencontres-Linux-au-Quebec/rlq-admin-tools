@@ -1,6 +1,6 @@
 # honeypot-sensor.py - qui se connecte là où personne n'a rien à faire
 
-Ouvre des ports pièges (SSH, bases de données, Odoo, bureau à distance) sur une machine virtuelle qui ne sert à rien d'autre, et note l'adresse, le port et les premiers octets reçus. Donne un rapport et une liste d'adresses. **Ne bannit personne.**
+Ouvre des ports pièges (SSH, web, bases de données, Odoo, courriel) sur une machine virtuelle qui ne sert à rien d'autre, et note l'adresse, le port et les premiers octets reçus. Donne un rapport et une liste d'adresses. **Ne bannit personne.**
 
 > **Droits** : root pour installer le service et lire le rapport. Le service tourne sans root et refuse de démarrer en root.
 
@@ -8,6 +8,7 @@ Ouvre des ports pièges (SSH, bases de données, Odoo, bureau à distance) sur u
 
 - [Préparer la machine virtuelle](#préparer-la-machine-virtuelle)
 - [Pour commencer](#pour-commencer)
+- [Choisir les services](#choisir-les-services)
 - [Lire le rapport](#lire-le-rapport)
 - [Envoyer les lignes à un collecteur](#envoyer-les-lignes-à-un-collecteur)
 - [Configuration](#configuration)
@@ -44,7 +45,28 @@ sudo honeypot-sensor.py --days 7 --list     # une adresse par ligne, pour un aut
 
 Sans `LISTEN`, le capteur demande toutes les adresses, et le port 22 est déjà pris par le vrai sshd : `--install-service` le dit, et les autres ports fonctionnent.
 
-Le service a son propre compte temporaire (`DynamicUser`), un seul droit (ouvrir les ports sous 1024) et n'écrit que dans `/var/lib/honeypot-sensor`. Une bannière fixe est envoyée sur les ports 22 et 5900, où le serveur parle en premier ; ailleurs, rien n'est répondu.
+Le service a son propre compte temporaire (`DynamicUser`), un seul droit (ouvrir les ports sous 1024) et n'écrit que dans `/var/lib/honeypot-sensor`. Une bannière fixe est envoyée pour les services où le serveur parle en premier (SSH, FTP, SMTP...) ; ailleurs, rien n'est répondu.
+
+## Choisir les services
+
+```bash
+honeypot-sensor.py --services        # chaque service, sa clé, ses ports, ouvert ou non
+```
+
+Chaque service a sa clé dans `/etc/default/honeypot-sensor.conf` : `yes` (ports habituels), `no`, ou d'autres numéros.
+
+```text
+LISTEN_FTP=no
+LISTEN_ORACLE=yes
+LISTEN_SSH=22,2200
+LISTEN_OTHER=7777
+```
+
+Ouverts par défaut, comme sur nos serveurs : FTP, SSH, SMTP, HTTP, HTTPS, IMAPS, MySQL, TURN, PostgreSQL, XMPP, Redis, Proxmox et Odoo. Les autres (Windows, Oracle, etc.) sont dans le fichier, à `no`. Après un changement : `sudo systemctl restart honeypot-sensor`, et ouvrir le même port dans le pare-feu de Proxmox.
+
+Un fichier créé par la version 1.0 n'a pas ces clés (les services par défaut sont ouverts quand même) : `sudo honeypot-sensor.py --config-merge` les ajoute. Si `PORTS` a une valeur, seuls ses ports sont ouverts.
+
+Sur les ports 80 et 443, le capteur remplace nginx : il note le début de la requête (sur 443, chiffrée, donc illisible). Pour garder nginx sur la VM : `LISTEN_HTTP=no` et `LISTEN_HTTPS=no`.
 
 ## Lire le rapport
 
@@ -66,7 +88,7 @@ if $programname == "honeypot-sensor" then {
 
 ## Configuration
 
-`/etc/default/honeypot-sensor.conf`, puis `~/.honeypot-sensor.conf`. Clés importantes : `LISTEN` (adresse publique), `PORTS` (ports ouverts). Après un changement : `systemctl restart honeypot-sensor`. Historique : `/var/lib/honeypot-sensor/hits-AAAA-MM-JJ.jsonl`, gardé 90 jours (`KEEP_DAYS`).
+`/etc/default/honeypot-sensor.conf`, puis `~/.honeypot-sensor.conf`. Clés importantes : `LISTEN` (adresse publique), `LISTEN_...` (services ouverts). Après un changement : `systemctl restart honeypot-sensor`. Historique : `/var/lib/honeypot-sensor/hits-AAAA-MM-JJ.jsonl`, gardé 90 jours (`KEEP_DAYS`).
 
 ## Limites
 
@@ -82,8 +104,8 @@ if $programname == "honeypot-sensor" then {
 usage : honeypot-sensor.py [--anonymize] [--changelog] [--color WHEN] [-c FILE] [--config-merge]
                           [--days N] [-h] [--install-service] [--json] [--keep-days N]
                           [--lang LANG] [--list] [--listen ADDRESSES] [--menu] [--ports PORTS]
-                          [--record] [--report-err] [--theme N] [--uninstall-service] [-v]
-                          [--version]
+                          [--record] [--report-err] [--services] [--theme N] [--uninstall-service]
+                          [-v] [--version]
 
 Note qui se connecte à des ports où personne n'a rien à faire (SSH, bases de données, Odoo, bureau
 à distance) sur une machine virtuelle qui ne sert à rien d'autre, et donne le rapport et la liste
@@ -98,7 +120,7 @@ options :
                        dans le fichier de configuration ou dans app-default.conf)
   -c, --config FILE    Fichier de configuration à lire SEUL (sinon : /etc/default/honeypot-
                        sensor.conf, puis le fichier personnel .honeypot-sensor.conf ; clés COLOR,
-                       DAYS, KEEP_DAYS, LANGUAGE, LISTEN, PORTS, THEME, VERBOSE)
+                       DAYS, KEEP_DAYS, LANGUAGE, LISTEN, LISTEN_..., PORTS, THEME, VERBOSE)
   --config-merge       Réécrire le fichier de configuration d'après la NOUVELLE configuration par
                        défaut (exemple de la langue actuelle), en gardant les valeurs du fichier
                        lu jusqu'ici ; l'ancien fichier est d'abord copié en FICHIER.bak-AAAAMMJJ-
@@ -118,12 +140,14 @@ options :
                        adresses IPv4 ; mieux : l'adresse publique de la machine) ; clé LISTEN
   --menu               menu interactif des opérations courantes (dialog si installé ; terminal
                        requis)
-  --ports PORTS        Ports à ouvrir, séparés par des virgules (défaut :
-                       22,1433,3306,3389,5432,5900,6379,8069,27017) ; clé PORTS
+  --ports PORTS        Ouvrir SEULEMENT ces ports, séparés par des virgules, au lieu des services
+                       choisis par les clés LISTEN_... ; clé PORTS
   --record             Écouter et noter les connexions jusqu'à l'arrêt (ce que lance le service ;
                        jamais en root)
   --report-err         Afficher à la fin un rapport d'erreurs à copier-coller (programme, version,
                        serveur, échecs, avertissements)
+  --services           Afficher chaque service connu, sa clé, ses ports, et s'il est ouvert, puis
+                       quitter
   --theme N            Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre
                        ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair,
                        contraste élevé (THEME dans le fichier de configuration ou dans app-

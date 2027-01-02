@@ -4,7 +4,7 @@ _arguments -s \
   '--anonymize[Anonymizes what is displayed (IP addresses, emails, identifiers, tokens) with stable pseudonyms; key ANONYMIZE]' \
   '--changelog[Show the change log]' \
   '--color[Colors - auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)]:WHEN:' \
-  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/honeypot-sensor.conf, then the personal file .honeypot-sensor.conf; keys COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, PORTS, THEME, VERBOSE)]:file:_files' \
+  '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/honeypot-sensor.conf, then the personal file .honeypot-sensor.conf; keys COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, LISTEN_..., PORTS, THEME, ]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--days[Period of the report in days, 1 to 366 (default - 1); key DAYS]:N:' \
   '(-h --help)'{-h,--help}'[show this help message and exit]' \
@@ -15,9 +15,10 @@ _arguments -s \
   '--list[Print one address per line (address, hits, ports, first and last time), without those of the white list, then exit]' \
   '--listen[Addresses to listen on, separated by commas (default - 0.0.0.0, every IPv4 address; better - the public address of the machine); key LISTEN]:ADDRESSES:' \
   '--menu[interactive menu of the common operations (dialog if installed; terminal required)]' \
-  '--ports[Ports to open, separated by commas (default - 22,1433,3306,3389,5432,5900,6379,8069,27017); key PORTS]:PORTS:' \
+  '--ports[Open these ports ONLY, separated by commas, instead of the services chosen by the LISTEN_... keys; key PORTS]:PORTS:' \
   '--record[Listen and write the connections until it is stopped (what the service runs; never as root)]' \
   '--report-err[Print at the end an error report to copy and paste (program, version, server, failures, warnings)]' \
+  '--services[Show every known service, its key, its ports, and whether it is open, then exit]' \
   '--theme[Color theme - 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration f]:N:' \
   '--uninstall-service[Stop and remove the service; the history is kept (root)]' \
   '(-v --verbose)'{-v,--verbose}'[Show each command run]' \

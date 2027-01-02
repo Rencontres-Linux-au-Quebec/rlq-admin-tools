@@ -11,7 +11,7 @@ _rlq_honeypot_sensor_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --days --help --install-service --json --keep-days --lang --list --listen --menu --ports --record --report-err --theme --uninstall-service --verbose --version -c -h -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --changelog --color --config --config-merge --days --help --install-service --json --keep-days --lang --list --listen --menu --ports --record --report-err --services --theme --uninstall-service --verbose --version -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi
