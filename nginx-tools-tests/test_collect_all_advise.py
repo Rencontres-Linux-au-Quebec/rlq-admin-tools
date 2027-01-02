@@ -1263,6 +1263,18 @@ echo "# fake report" > "$dest"
         self.assertIn("-name 'debut-collecte.txt'", texte)
         self.assertLess(texte.index("debut-collecte.txt\" 2>/dev/null"), texte.index("archiver || ARCHIVE_OK=0"))
 
+    def test_since_et_until_refus(self):
+        # 1.70: --until needs --since; a bad date, a start not before the end, or a window over 366 days is refused (code 2)
+        self.assertEqual(self.lancer("--until", "2026-01-01", "--dest", self.dest).returncode, 2)
+        self.assertEqual(self.lancer("--since", "pas-une-date", "--dest", self.dest).returncode, 2)
+        self.assertEqual(self.lancer("--since", "2026-01-02", "--until", "2026-01-01", "--dest", self.dest).returncode, 2)
+        self.assertEqual(self.lancer("--since", "2020-01-01", "--dest", self.dest).returncode, 2)
+
+    def test_since_et_until_dans_l_aide(self):
+        r = self.lancer("--help")
+        self.assertIn("--since DATE", r.stdout)
+        self.assertIn("--until DATE", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -125,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.69.20270102.120619"
+readonly SCRIPT_VERSION="1.70.20270102.124204"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -467,6 +467,7 @@ aide() {
 --offsite-target USER@HOST   l'autre hôte de la copie, par exemple rlqarchive@proxmox9 @@ the other host of the copy, for instance rlqarchive@proxmox9
 --program PATH               app-log-live.py sur les machines @@ app-log-live.py on the guests
 --report-err                 rapport d'erreurs à copier-coller à la fin @@ error report to copy and paste at the end
+--since DATE                 début de la collecte, AAAA-MM-JJ [HH:MM:SS], heure locale ; remplace --days @@ start of the collection, YYYY-MM-DD [HH:MM:SS], local time; replaces --days
 --sqli-evidence              preuves d'injection SQL dans CHAQUE conteneur Odoo en marche (défaut) @@ SQL injection evidence in EVERY running Odoo container (default)
 --sqli-from DATE             début de la fenêtre d'attaque, AAAA-MM-JJ HH:MM:SS, heure locale (défaut : --days) @@ start of the attack window, YYYY-MM-DD HH:MM:SS, local time (default: --days)
 --sqli-to DATE               fin de la fenêtre d'attaque, heure locale (défaut : maintenant) @@ end of the attack window, local time (default: now)
@@ -474,6 +475,7 @@ aide() {
 --sync                       copie la suite dans les invités en retard, sans question (défaut : affiche seulement les commandes) @@ copy the suite to the guests that are behind, no question (default: only show the commands)
 --theme N                    thème de couleurs : 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration) @@ color theme: 0 terminal colors (default), 1 dark background, 2 light background, 3 dark background high contrast, 4 light background high contrast (THEME in the configuration)
 --uninstall-timer               supprime le minuteur systemd (root) @@ remove the systemd timer (root)
+--until DATE                 fin de la collecte, heure locale (défaut : maintenant ; seulement avec --since) ; ne limite ni les journaux ni les rapports des invités, qui vont jusqu'à maintenant @@ end of the collection, local time (default: now; only with --since); it limits neither the logs nor the reports of the guests, which go up to now
 -v, --verbose                affiche chaque étape et chaque commande lancée dans les invités @@ show each step and each command run in the guests
 --version                    affiche la version et quitte @@ show the version and exit
 --vm-logs                    journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut) @@ logs of the running virtual machines (--name), copied as they are through ssh (default)
@@ -2160,6 +2162,7 @@ ODOO_HTML_PASSWORD_FILE="${CFG[ODOO_HTML_PASSWORD_FILE]:-/etc/pve-security-audit
 ODOO_HTML_PROTECT="$(oui_non "${CFG[ODOO_HTML_PROTECT]:-yes}")"
 SQLI_EVIDENCE=1
 if [[ "$(oui_non "${CFG[SQLI_EVIDENCE]:-yes}")" == 0 ]]; then SQLI_EVIDENCE=0; fi
+SINCE=""; UNTIL=""                    # 1.70: --since / --until, the collection window (local time)
 SQLI_DEBUT="${CFG[SQLI_FROM]:-}"
 SQLI_FIN="${CFG[SQLI_TO]:-}"
 SQLI_FENETRE_OPTION=0             # 1.65: 1 with --sqli-from or --sqli-to: the window goes into the names of the files
@@ -2195,6 +2198,14 @@ while [[ $# -gt 0 ]]; do
         --theme=*) shift ;;
         -c|--config) shift 2 ;;
         --config=*) shift ;;
+        --since)
+            if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --since : date attendue" "option --since: date expected")" >&2; exit 2; fi
+            SINCE="$2"; shift 2 ;;
+        --since=*) SINCE="${1#--since=}"; shift ;;
+        --until)
+            if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --until : date attendue" "option --until: date expected")" >&2; exit 2; fi
+            UNTIL="$2"; shift 2 ;;
+        --until=*) UNTIL="${1#--until=}"; shift ;;
         --days)
             if [[ $# -lt 2 ]]; then printf '%s\n' "$(t "option --days : nombre de jours attendu" "option --days: number of days expected")" >&2; exit 2; fi
             DAYS="$2"; shift 2 ;;
@@ -2295,9 +2306,31 @@ if (( HTML_ODOO == 1 )) && ! [[ "$HTML_ODOO_LXC" =~ ^[1-9][0-9]{0,8}$ ]]; then
     printf '%s\n' "$(t "--html-odoo : indiquer le conteneur LXC d'Odoo avec --html-odoo-lxc N (ou HTML_ODOO_LXC=N)" "--html-odoo: give the LXC container of Odoo with --html-odoo-lxc N (or HTML_ODOO_LXC=N)")" >&2
     exit 2
 fi
-# SQLI_DEBUT / SQLI_FIN: the attack window, local time (default: the last --days days). Checked before any collection.
-if [[ -z "$SQLI_DEBUT" ]]; then SQLI_DEBUT="$(date -d "$DAYS days ago" '+%Y-%m-%d %H:%M:%S')"; fi
-if [[ -z "$SQLI_FIN" ]]; then SQLI_FIN="$(date '+%Y-%m-%d %H:%M:%S')"; fi
+# 1.70: --since / --until: the collection window, local time. --since replaces --days (the guests get --days computed here, up to
+# 366); --until needs --since. Neither limits the logs or the reports of the guests, which go up to now (the guests have no window).
+DEBUT_FENETRE=""; FIN_FENETRE=""
+if [[ -n "$UNTIL" && -z "$SINCE" ]]; then
+    printf '%s\n' "$(t "--until demande --since : donner aussi la date de début" "--until needs --since: give the start date too")" >&2
+    exit 2
+fi
+if [[ -n "$SINCE" ]]; then
+    since_s="$(date -d "$SINCE" +%s 2>/dev/null)" || since_s=""
+    if [[ -n "$UNTIL" ]]; then until_s="$(date -d "$UNTIL" +%s 2>/dev/null)" || until_s=""; else until_s="$(date +%s)"; fi
+    if [[ -z "$since_s" || -z "$until_s" ]] || (( since_s >= until_s )); then
+        printf '%s\n' "$(t "--since / --until : date AAAA-MM-JJ [HH:MM:SS] attendue, le début avant la fin (reçu : $SINCE -> ${UNTIL:-maintenant})" "--since / --until: date YYYY-MM-DD [HH:MM:SS] expected, start before end (got: $SINCE -> ${UNTIL:-now})")" >&2
+        exit 2
+    fi
+    DAYS=$(( (until_s - since_s + 86399) / 86400 ))
+    if (( DAYS > 366 )); then
+        printf '%s\n' "$(t "--since : la fenêtre dépasse 366 jours" "--since: the window is longer than 366 days")" >&2
+        exit 2
+    fi
+    DEBUT_FENETRE="$(date -d "@$since_s" '+%Y-%m-%d %H:%M:%S')"
+    FIN_FENETRE="$(date -d "@$until_s" '+%Y-%m-%d %H:%M:%S')"
+fi
+# SQLI_DEBUT / SQLI_FIN: the attack window, local time (default: the collection window). Checked before any collection.
+if [[ -z "$SQLI_DEBUT" ]]; then SQLI_DEBUT="${DEBUT_FENETRE:-$(date -d "$DAYS days ago" '+%Y-%m-%d %H:%M:%S')}"; fi
+if [[ -z "$SQLI_FIN" ]]; then SQLI_FIN="${FIN_FENETRE:-$(date '+%Y-%m-%d %H:%M:%S')}"; fi
 if ! debut_s="$(date -d "$SQLI_DEBUT" +%s 2>/dev/null)" || ! fin_s="$(date -d "$SQLI_FIN" +%s 2>/dev/null)" || (( debut_s > fin_s )); then
     printf '%s\n' "$(t "--sqli-from / --sqli-to : date AAAA-MM-JJ HH:MM:SS attendue, le début avant la fin (reçu : $SQLI_DEBUT -> $SQLI_FIN)" "--sqli-from / --sqli-to: date YYYY-MM-DD HH:MM:SS expected, start before end (got: $SQLI_DEBUT -> $SQLI_FIN)")" >&2
     exit 2
@@ -2396,7 +2429,7 @@ if (( HTML_ODOO == 1 && ODOO_HTML_PROTECT == 1 )) && [[ -n "$INTERACTIF" && ! -e
 fi
 # 1.45: archives of this run, machines expected and period of the HTML summary
 ARCHIVES_SOMMAIRE=(); ATTENDUS=()
-DEBUT_COLLECTE="$(date -d "$DAYS days ago" '+%Y-%m-%d %H:%M:%S')"
+DEBUT_COLLECTE="${DEBUT_FENETRE:-$(date -d "$DAYS days ago" '+%Y-%m-%d %H:%M:%S')}"
 LXC_LOGS_OK=1
 if (( LXC_LOGS == 1 )); then
     collecter_journaux_lxc || LXC_LOGS_OK=0
@@ -2414,7 +2447,7 @@ if (( SQLI_EVIDENCE == 1 )); then
 fi
 
 # 1.69: the start and the end of the collection window, local time of the host, in the folder of the archive (debut-collecte.txt)
-{ printf 'start=%s\n' "$DEBUT_COLLECTE"; printf 'end=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"; printf 'timezone=%s\n' "$(date +%Z)"; } >"$RUN/debut-collecte.txt" 2>/dev/null || true
+{ printf 'start=%s\n' "$DEBUT_COLLECTE"; printf 'end=%s\n' "${FIN_FENETRE:-$(date '+%Y-%m-%d %H:%M:%S')}"; printf 'timezone=%s\n' "$(date +%Z)"; } >"$RUN/debut-collecte.txt" 2>/dev/null || true
 
 ARCHIVE_OK=1
 if (( SECURITY == 1 )); then relever_securite; fi      # 1.51: before the archive, which carries security-updates.txt

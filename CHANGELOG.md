@@ -3639,6 +3639,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.70.20270102.124204 - Options --since and --until
+
+- Title: Options --since and --until for the collection window.
+- Reason: request of 2027-01-02: the 12-month charts need the start and the end of each collection, set by the operator.
+- Changes: options --since DATE (AAAA-MM-JJ [HH:MM:SS], local time) and --until DATE (only with --since). --since replaces --days: the guests get --days computed from the window (up to 366). --until sets the end of the window: it limits the SQL evidence (the default of --sqli-to) and debut-collecte.txt, not the logs or the reports of the guests, which go up to now. --sqli-from and --sqli-to are kept for the SQL window only; their default now follows --since and --until. Help (bilingual), completions (bash and zsh). debut-collecte.txt gets the real end of the window.
+- Bugs fixed: none.
+- Guards and edge cases: --until without --since is refused (code 2); an invalid date, a start not before the end, or a window longer than 366 days is refused (code 2) before any collection. Checked by test_collect_all_advise.py.
+- Checks: bash -n; refusals checked by hand (exit code 2 for the four cases above); completions regenerated with make-completions.py.
+- Action required from the user: none. Known limit: the guests still analyse up to now; the window of the logs will come with attack-daily-report.py and app-log-live.py (next PRs).
+
 ### 1.69.20270102.120619 - Start and end of the collection window in the archive
 
 - Title: Start and end of the collection window in the archive.

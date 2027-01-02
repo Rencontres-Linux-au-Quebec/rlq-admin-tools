@@ -35,6 +35,7 @@ _arguments -s \
   '--offsite-target[USER@HOST   lautre hôte de la copie, par exemple rlqarchive@proxmox9]' \
   '--program[app-log-live.py sur les machines]:file:_files' \
   '--report-err[rapport derreurs à copier-coller à la fin]' \
+  '--since[début de la collecte, AAAA-MM-JJ (HH -MM -SS), heure locale ; remplace --days]:DATE:' \
   '--sqli-evidence[preuves dinjection SQL dans CHAQUE conteneur Odoo en marche (défaut)]' \
   '--sqli-from[début de la fenêtre dattaque, AAAA-MM-JJ HH -MM -SS, heure locale (défaut  - --days)]:DATE:' \
   '--sqli-to[fin de la fenêtre dattaque, heure locale (défaut  - maintenant)]:DATE:' \
@@ -42,6 +43,7 @@ _arguments -s \
   '--sync[copie la suite dans les invités en retard, sans question (défaut  - affiche seulement les commandes)]' \
   '--theme[thème de couleurs  - 0 couleurs du terminal (défaut), 1 fond sombre, 2 fond clair, 3 fond sombre contrasté, 4 fond clair contrasté (THEME dans la configuration)]:N:' \
   '--uninstall-timer[supprime le minuteur systemd (root)]' \
+  '--until[fin de la collecte, heure locale (défaut  - maintenant ; seulement avec --since) ; ne limite ni les journaux ni les rapports des invités, qui vont jusquà maintenant]:DATE:' \
   '(-v --verbose)'{-v,--verbose}'[affiche chaque étape et chaque commande lancée dans les invités]' \
   '--version[affiche la version et quitte]' \
   '--vm-logs[journaux des machines virtuelles en marche (--name), copiés tels quels par ssh (défaut)]'
