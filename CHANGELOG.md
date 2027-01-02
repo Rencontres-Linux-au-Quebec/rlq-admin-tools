@@ -698,6 +698,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.46.20270101.210534 - app-log-live service checked on Proxmox and YunoHost
+
+- Title: app-log-live service checked on Proxmox and YunoHost.
+- Reason for the request: on proxmox9 (2027-01-01), --first-setup did not check app-log-live: the step "app" was limited to BigBlueButton and Odoo. app-log-live.py already runs on the Proxmox host (administration access) and on YunoHost.
+- Changes: FIRST_SETUP_STEPS: step "app" for bbb, odoo, proxmox and yunohost. Platform of app-log-live.py in the program table of rlq.sh: odoo, bbb, proxmox, yunohost. doc/fr and doc/en 40-first-setup.md updated.
+- Bugs fixed: symptom: on Proxmox, --first-setup did not show the live log service and systemctl restart app-log-live.service failed with "Unit not found". Diagnosis: the platform list of the step excluded proxmox and yunohost. Fix: added to the platform list.
+- Safeguards and edge cases: the step is a need step on these servers, so it is asked, never installed silently; the other Proxmox and YunoHost steps are unchanged.
+- Checks performed: test_rlq_first_setup, test_rlq_applicable, test_docs, test_i18n, test_conventions, test_completions (see the pull request).
+- Action required: rlq.sh --fetch (root), then rlq.sh --first-setup on proxmox9 and on each YunoHost server; answer yes to app-log-live, or run sudo /opt/rlq-admin-tools/app-log-live.py --install-service.
+
 ### 1.45.20270101.181828 - --first-setup checks every service of the suite
 
 - Title: --first-setup checks every service of the suite.

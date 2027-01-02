@@ -145,7 +145,7 @@ class RlqApplicable(unittest.TestCase):
             f.write("#!/bin/sh\nexit 0\n")
         os.chmod(os.path.join(self.bin, "bbb-conf"), 0o755)
         rc, out, err = self.lancer("--applicable")
-        self.assertIn("[OK]     app-log-live.py : Odoo / BigBlueButton présent", out)
+        self.assertIn("[OK]     app-log-live.py : Odoo / BigBlueButton / Proxmox / YunoHost présent", out)
         self.assertNotIn("installed", out)
 
     # rlq.sh 1.16: the folders /etc/odoo*, /opt/odoo and /etc/bigbluebutton are looked for under an empty root, so the test also runs on a server
@@ -156,7 +156,7 @@ class RlqApplicable(unittest.TestCase):
         racine = os.path.join(self.d, "racine-vide")
         os.makedirs(racine, exist_ok=True)
         rc, out, err = self.lancer("--applicable", racine=racine)
-        self.assertIn("[ATTN]   app-log-live.py : Odoo / BigBlueButton absent", out)
+        self.assertIn("[ATTN]   app-log-live.py : Odoo / BigBlueButton / Proxmox / YunoHost absent", out)
 
     @unittest.skipUnless(pve_absent(), "Proxmox installed on this machine")
     def test_proxmox_absent_est_signale(self):

@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.45.20270101.181828"
+SCRIPT_VERSION="1.46.20270101.210534"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -308,7 +308,7 @@ APPLICABLE_TABLE=(
     "odoo-docs.py|odoo"
     "db-anonymize.py|odoo"
     "yunohost-check.sh|yunohost"
-    "app-log-live.py|odoo,bbb"
+    "app-log-live.py|odoo,bbb,proxmox,yunohost"
     "attack-daily-report.py|linux"
     "admin-menu.sh|linux"
     "collect-all-advise.sh|proxmox"
@@ -545,7 +545,7 @@ FIRST_SETUP_STEPS=(
     "ufw-hook|bbb|need|Liste de CrowdSec remise à chaque démarrage d'ufw|CrowdSec list restored each time ufw starts"
     "ban-expiry|bbb,odoo,yunohost|need|Levée quotidienne des bannissements échus|Daily lift of the expired bans"
     "monitor|bbb,odoo,yunohost|need|Surveillance toutes les heures (web-monitor.py)|Monitoring every hour (web-monitor.py)"
-    "app-log|bbb,odoo|need|Journal en direct des applications (app-log-live, service)|Live log of the applications (app-log-live, service)"
+    "app-log|bbb,odoo,proxmox,yunohost|need|Journal en direct des applications (app-log-live, service)|Live log of the applications (app-log-live, service)"
     "odoo-backup|odoo|need|Sauvegarde quotidienne d'Odoo (base et fichiers)|Daily backup of Odoo (database and files)"
     "odoo-warmup|odoo|need|Préchauffage d'Odoo après chaque démarrage|Warm-up of Odoo after each start"
     "pve-watch|proxmox|need|Surveillance de l'hôte et de ses machines toutes les 15 minutes|Watch of the host and its guests every 15 minutes"
