@@ -145,6 +145,18 @@ Jamais retirées : la dernière clé d'un compte, celles du compte de collecte, 
 
 Le premier `--update` garde la liste des clés présentes : c'est la référence (`/var/lib/system-hardening/ssh-keys-known.txt`). Ensuite, une clé absente de cette liste est signalée à chaque passage, avec sa dernière utilisation, jusqu'à ce que quelqu'un la reconnaisse avec `--clean-ssh-keys`. `--update` ne l'accepte jamais de lui-même. Une clé connue ajoutée à un autre compte est aussi une clé ajoutée. Relire la liste avant le premier `--update` : tout ce qui est présent à ce moment devient la référence.
 
+## Réputation des adresses du serveur (1.45)
+
+```bash
+system-hardening.sh --dns-block-check 192.0.2.10,192.0.2.11
+```
+
+Demande à Spamhaus ZEN et à Barracuda si ces adresses IPv4 sont listées. Rien n'est modifié ni banni. Code de retour 1 si une adresse est listée.
+
+Chaque liste est d'abord testée : `127.0.0.2` doit être listée et `127.0.0.1` ne doit pas l'être (RFC 5782). Sinon, la liste ne donne aucun verdict. Un résolveur qui bloque la liste, une panne ou un délai dépassé ne sont donc jamais affichés comme « non listée ».
+
+Spamhaus refuse les résolveurs publics, et certains hébergeurs bloquent ces listes. Solution : un résolveur local (`apt install unbound`), puis `DNS_BLOCK_RESOLVER=127.0.0.1` dans la configuration. Barracuda peut demander d'inscrire l'adresse du résolveur sur son site. SORBS n'existe plus depuis juin 2024.
+
 ## Options avancées (root ou rôle sudo)
 
 ```bash

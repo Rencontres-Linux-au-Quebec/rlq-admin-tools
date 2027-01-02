@@ -18160,6 +18160,26 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## system-hardening.sh
 
+### 1.45.20270102.133856 - --dns-block-check: a failed query is never "not listed"
+
+- Title: --dns-block-check: a failed query is never "not listed".
+- Reason for the request: request of 2027-01-02: correct the two defects of 1.44 before the merge.
+- Changes: dns_block_query() (new, replaces dns_block_answer() and dns_block_reverse()): reads the status of the DNS answer and every address; dns_block_listed(), dns_block_reliable() (new); dns_block_meaning(), dns_block_check(); DNSBL_LISTS: Barracuda is now checked, SORBS removed (closed in June 2024). Help, doc/fr and doc/en 19-system-hardening.md, comment of DNS_BLOCK_RESOLVER in the two configuration examples. New test_system_hardening_dns_block.py (8 tests).
+- Bugs fixed: symptom: an address could be shown as "not listed" when its query had failed. Diagnosis: "dig +short" prints nothing for SERVFAIL as for NXDOMAIN. Fix: the status is read, and only NXDOMAIN means "not listed". Symptom 2: Barracuda never gave a verdict. Diagnosis: no test address in 1.44, although 127.0.0.2 is the one of every list (RFC 5782). Fix: same test for every list.
+- Safeguards and edge cases: resolver that blocks the zone (NXDOMAIN to everything, as 213.186.33.99 of OVH for Spamhaus), resolver refused by the list (127.255.255.x), SERVFAIL, REFUSED, timeout, empty answer, zone that lists everything (127.0.0.1 must not be listed): no verdict. An address with several codes shows them all. dig missing: a failure, nothing is checked. A listed address gives exit code 1.
+- Checks performed: test_system_hardening_dns_block with a fake dig; ShellCheck 0.11.0. Not tried against the real lists: no DNS access where it was written.
+- Action required: on a server whose resolver gives no verdict: install unbound, then DNS_BLOCK_RESOLVER=127.0.0.1.
+
+### 1.44.20270102.123825 - --dns-block-check: addresses in the DNS blocklists, each list tested first
+
+- Title: --dns-block-check: addresses in the DNS blocklists, each list tested first.
+- Reason for the request: request of 2027-01-02: check whether the addresses of the servers are listed in the DNS blocklists (Spamhaus ZEN, Barracuda, SORBS), with a resolver that the lists accept.
+- Changes: dns_block_check(), dns_block_answer(), dns_block_reverse(), dns_block_ipv4(), dns_block_meaning(); DNSBL_LISTS (zone, test address, name); option --dns-block-check IP[,IP...] (mode dns-block-check, help entry, alphabetical); configuration key DNS_BLOCK_RESOLVER (validated in load_settings, help key list); doc/en and doc/fr system-hardening.conf.example; requis_verifier call for dig (bind9-dnsutils).
+- Bugs fixed: none.
+- Safeguards and edge cases: each list is first checked with its test address (127.0.0.2 for Spamhaus ZEN): when the resolver does not answer 127.0.0.x, the list is unreliable and gives no verdict, never "not listed" (a refused or empty answer would otherwise look clean). A list with no known test address (Barracuda, SORBS here) is unreliable until a test address is documented. 127.255.255.x (Spamhaus refusal of public resolvers) is an error, not a verdict. Invalid IPv4 addresses are refused with exit code 2; an invalid DNS_BLOCK_RESOLVER is reported in the configuration problems and ignored. Nothing is banned or changed: the option only reports.
+- Checks performed: bash -n; --version; an invalid address is refused with exit code 2; without network access, the three lists are reported as unreliable with no verdict, and the run exits 0.
+- Action required: the OVH resolver 213.186.33.99 answered NXDOMAIN for the Spamhaus test address, so it is not usable for Spamhaus ZEN; the canary reports it and gives no verdict. Use an unbound local resolver or a Spamhaus DQS key for ZEN. Barracuda and SORBS need a documented test address before they give verdicts.
+
 ### 1.43.20270102.105439 - EGRESS_LOG: log of the new outgoing connections, and --egress-report
 
 - Title: log of the new outgoing connections of a container (chain RLQ_OUT), and --egress-report to read it.

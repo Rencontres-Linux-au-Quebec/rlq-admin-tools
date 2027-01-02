@@ -11,6 +11,7 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[ce fichier de configuration SEUL (défaut  - /etc/default/system-hardening.conf, puis ~/.system-hardening.conf)]:file:_files' \
   '--config-merge[réécrit le fichier de configuration daprès la NOUVELLE configuration par défaut en gardant ses valeurs (copie FICHIER.bak-AAAAMMJJ-HHMMSS), puis quitte]' \
   '--disable-services[avec --update  - arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive]:NAMES:' \
+  '--dns-block-check[vérifie si des adresses IPv4 sont listées dans les listes DNS de blocage (Spamhaus ZEN, Barracuda) ; chaque liste est dabord testée, et une liste non fiable ne donne aucun verdict (résolveur  - clé DN]:IP,IP...:' \
   '--egress-report[journal des connexions sortantes nouvelles (chaîne RLQ_OUT, EGRESS_LOG) sur 24 h  - par destination et port, et celles absentes de egress-known.txt]' \
   '(-h --help)'{-h,--help}'[affiche cette aide et quitte]' \
   '--integrity-refresh[après le contrôle quotidien dAIDE (utilisé par sa minuterie)  - garde le rapport, puis nouvelle référence si des paquets ont été mis à jour]' \

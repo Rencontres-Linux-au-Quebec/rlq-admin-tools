@@ -12,6 +12,7 @@
 # Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
 #COLOR=auto
 #DISABLE_SERVICES=              # services à arrêter et désactiver avec --update, séparés par des espaces (ex. rpcbind si rien n'utilise NFS) ; option --disable-services NOMS
+#DNS_BLOCK_RESOLVER=                # résolveur des listes DNS de blocage pour --dns-block-check (adresse IPv4, ex. 127.0.0.1 avec un unbound local : Spamhaus refuse les résolveurs publics) ; vide : le résolveur du système
 #EGRESS_LOG=yes                  # conteneur LXC avec iptables : journal des connexions sortantes NOUVELLES (chaîne RLQ_OUT, journal seulement, rien n'est bloqué) ; --update l'applique, --egress-report le lit
 #FAIL2BAN=yes                   # conteneur LXC : fail2ban installé et démarré (--update), jails chargées, adresses bannies vraiment dans le pare-feu
 #FIREWALL=yes                   # conteneur LXC : son propre pare-feu ; --update l'applique si rien ne filtre (YunoHost : yunohost firewall reload ; sinon iptables : SSH, 80, 443, politique DROP)
