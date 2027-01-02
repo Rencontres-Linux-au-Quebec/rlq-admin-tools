@@ -11,7 +11,7 @@ _rlq_host_perf_audit_py() {
             return 0 ;;
     esac
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "--anonymize --apply --changelog --color --config --config-merge --csv --duration --export-ai --guest-command --guest-run --guest-sync --guests --health --help --inside --install-timer --interval --io-latency --lang --menu --no-collect --no-guests --notify --repo-init --repo-odoo-dir --report-err --sync-git --sync-source --theme --top --uninstall-timer --verbose --version --yes -c -h -v" -- "$cur") )
+        COMPREPLY=( $(compgen -W "--anonymize --apply --changelog --color --config --config-merge --csv --disk-writers --duration --export-ai --guest-command --guest-run --guest-sync --guests --health --help --inside --install-timer --interval --io-latency --lang --menu --no-collect --no-guests --notify --repo-init --repo-odoo-dir --report-err --sync-git --sync-source --theme --top --uninstall-timer --verbose --version --yes -c -h -v" -- "$cur") )
     else
         COMPREPLY=( $(compgen -f -- "$cur") )
     fi

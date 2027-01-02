@@ -8990,6 +8990,16 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## host-perf-audit.py
 
+### 1.43.20270102.105305 - Option --disk-writers: who writes to the disks
+
+- Title: option --disk-writers, who writes to the disks, per process and per guest.
+- Reason for the request: request of 2027-01-02: know which programs write most to the SATA disks, to optimise their access.
+- Changes: new option --disk-writers (uses --duration and --top); function disk_writers(); new component apps/_disk_writers.py (read_proc_writes, writers_delta, sum_by, human_bytes, guest_from_cgroup); disk_writers_report() in host-perf-audit.py holds the texts; lang/host-perf-audit.fr.po (translations); completions regenerated; nginx-tools-tests/test_disk_writers.py (new).
+- Bugs fixed: none.
+- Safeguards and edge cases: read only, nothing is written and no process is touched; without root only the processes of the current user are counted, and the report says so; a process that starts during the window counts from zero; a pid reused by another program counts from zero; a process that ends is left out; an interrupt (Ctrl-C) reports the time really measured.
+- Checks performed: unit tests of apps/_disk_writers.py (fake /proc tree); a real run of --disk-writers --duration 5 on the test machine.
+- Action required: none. Run host-perf-audit.py --disk-writers --duration 600 on a Proxmox host while the guests are busy, to see the writers.
+
 ### 1.42.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.

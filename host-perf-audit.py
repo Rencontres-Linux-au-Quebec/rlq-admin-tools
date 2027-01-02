@@ -50,7 +50,7 @@ import sys
 import time
 import traceback
 
-__version__ = "1.42.20261230.132811"
+__version__ = "1.43.20270102.105305"
 
 # 1.30: lines that explain an error in the output of a guest command (shown when its exit code is not 0)
 # 1.31: known causes in the output of a guest command, and what to do (shown under the guest and in the report)
@@ -175,6 +175,7 @@ def load_module(name):
 
 SYSPERF = load_module("_sysperf")
 IOLAT = load_module("_iolatency")          # 1.23: --io-latency (who waits for the disks, on which files)
+DISKW = load_module("_disk_writers")      # 1.43: --disk-writers (who writes to the disks: per process, per guest)
 SCHEMA_CONFIG = {"CSV": ("csv", str), "DURATION": ("duration", str), "EXPORT_AI": ("export_ai", str), "GUEST_COMMAND": ("guest_command", str), "GUESTS": ("guests", str), "SYNC_GIT": ("sync_git", str), "SYNC_SOURCE": ("sync_source", str),
                  "INSIDE": ("inside", bool), "INTERVAL": ("interval", float), "IO_LATENCY": ("io_latency", float), "NO_GUESTS": ("no_guests", bool), "REPO_ODOO_DIR": ("repo_odoo_dir", str), "TOP": ("top", int),
                  "VERBOSE": ("verbose", bool)}
@@ -3202,6 +3203,50 @@ def apply_common_options(args, program, trace=False):
             pass
 
 
+def disk_writers_report(rows, duration, top):
+    """1.43: the lines of --disk-writers. The texts are here, so that lang/host-perf-audit.fr.po translates them (T)."""
+    total = sum(r[0] for r in rows)
+    lines = [f"{T('Bytes written to the disks during')} {duration:.0f} s: {DISKW.human_bytes(total)} {T('(all processes that could be read)')}", ""]
+    if not rows:
+        return lines + [T("No process wrote to a disk during this window.")]
+    lines.append(f"{T('Busiest processes')} (top {top}):")
+    lines.append(f"  {T('written'):>12}  {'share':>6}  {'pid':>7}  {T('guest'):<12}  {T('process')}")
+    for size, pid, comm, guest in rows[:top]:
+        lines.append(f"  {DISKW.human_bytes(size):>12}  {100.0 * size / total:5.1f}%  {pid:>7}  {guest:<12}  {comm}")
+    lines.append("")
+    lines.append(T("Per guest (the host itself is the guest named host):"))
+    for guest, size in DISKW.sum_by(rows, 3)[:top]:
+        lines.append(f"  {DISKW.human_bytes(size):>12}  {100.0 * size / total:5.1f}%  {guest}")
+    lines.append("")
+    lines.append(T("Per process name:"))
+    for name, size in DISKW.sum_by(rows, 2)[:top]:
+        lines.append(f"  {DISKW.human_bytes(size):>12}  {100.0 * size / total:5.1f}%  {name}")
+    lines.append("")
+    lines.append(T("Writes are counted by the kernel when the process asks for them: the data may still sit in the page cache."))
+    return lines
+
+
+def disk_writers(duration, top):
+    """1.43: --disk-writers: the bytes each process wrote during the window, from /proc/PID/io read at the start and at the end.
+    Without root only the processes of the current user can be read: the report says so."""
+    if DISKW is None:
+        eprint("ERROR: component apps/_disk_writers.py missing: copy the whole nginx-tools folder (apps/ included).")
+        return 2
+    if os.geteuid() != 0:
+        eprint("Limited rights: without root, only the processes of this user are counted (sudo for every process).")
+    before, started = DISKW.read_proc_writes(), time.monotonic()
+    try:
+        time.sleep(duration)
+    except KeyboardInterrupt:
+        eprint("Stopped early: the report covers the time up to now.")
+    elapsed = time.monotonic() - started
+    after = DISKW.read_proc_writes()
+    rows = DISKW.writers_delta(before, after)
+    for line in disk_writers_report(rows, elapsed, top):
+        print(line)
+    return 0
+
+
 def main():
     global VERBOSE
     parser = (I18N.parser if I18N else LocalizedArgumentParser)(
@@ -3214,6 +3259,8 @@ def main():
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/host-perf-audit.conf, then the personal file .host-perf-audit.conf; UPPERCASE options: CSV, DURATION, EXPORT_AI, GUEST_COMMAND, GUESTS, INSIDE, INTERVAL, LANGUAGE, NO_GUESTS, SYNC_GIT, SYNC_SOURCE, TOP, VERBOSE)")
     parser.add_argument("--csv", default=None, metavar="FILE", help="Also write every sample to this CSV file (one line per interval: CPU, waits, memory, ARC, each disk)")
+    parser.add_argument("--disk-writers", action="store_true",
+                        help="Who writes to the disks: bytes written per process and per guest over --duration (default 60 seconds), the biggest first; read only, nothing is changed")
     parser.add_argument("--duration", default="60", metavar="TIME", help="Length of the measurement: 90 (seconds), 10m, 4h, 1h30m… (default: 60 seconds)")
     parser.add_argument("--export-ai", nargs="?", const="", default=None, metavar="FILE",
                         help="Also write the report and the raw state of the host (pools, datasets, snapshots, disks, guests, backups, tasks, kernel warnings) to a Markdown "
@@ -3323,6 +3370,8 @@ def main():
         parser.error(f"--duration: unreadable value « {args.duration} » (e.g. 90, 10m, 4h, 1h30m)")
     if not 5 <= duration <= 7 * 86400:
         parser.error("--duration expects between 5 seconds and 7 days")
+    if args.disk_writers:                     # 1.43: who writes to the disks, between two reads of /proc/PID/io
+        return disk_writers(duration, args.top)
     interval = args.interval or (5.0 if duration <= 120 else 15.0 if duration <= 1800 else 60.0)
     interval = max(1.0, min(interval, duration))
     if SYSPERF is None:

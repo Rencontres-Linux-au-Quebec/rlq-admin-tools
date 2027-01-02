@@ -63,3 +63,4 @@
 #   --no-collect  Seulement lister les commandes à la fin : ne pas lancer celles en lecture seule et ne pas proposer les changements
 #   --notify  Avec --health : envoyer les constats par courriel et au journal système quand il y a du nouveau (rappel après 24 heures ; un message au retour à la normale)
 #   --uninstall-timer  Retirer le minuteur de --install-timer, puis quitter
+#   --disk-writers  Qui écrit sur les disques : octets écrits par processus et par invité pendant --duration (défaut 60 secondes), les plus gros d'abord ; lecture seule

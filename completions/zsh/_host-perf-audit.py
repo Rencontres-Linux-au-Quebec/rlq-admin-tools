@@ -8,6 +8,7 @@ _arguments -s \
   '(-c --config)'{-c,--config}'[Configuration file to read ALONE (otherwise - /etc/default/host-perf-audit.conf, then the personal file .host-perf-audit.conf; UPPERCASE options - CSV, DURATION, EXPORT_AI, GUEST_COMMAND, GUESTS, INSI]:file:_files' \
   '--config-merge[Rewrite the configuration file from the NEW default configuration (example of the current language), keeping the values set in the file read until now; the old file is copied first to FILE.bak-YYYYMMD]' \
   '--csv[Also write every sample to this CSV file (one line per interval - CPU, waits, memory, ARC, each disk)]:file:_files' \
+  '--disk-writers[Who writes to the disks - bytes written per process and per guest over --duration (default 60 seconds), the biggest first; read only, nothing is changed]' \
   '--duration[Length of the measurement - 90 (seconds), 10m, 4h, 1h30m... (default - 60 seconds)]:TIME:' \
   '--export-ai[Also write the report and the raw state of the host (pools, datasets, snapshots, disks, guests, backups, tasks, kernel warnings) to a Markdown file without colors, to send for verification (default FI]:file:_files' \
   '--guest-command[With --guest-run - the command to run in the guests (default - /opt/rlq-admin-tools/nginx-hardening.sh --update)]:CMD:' \

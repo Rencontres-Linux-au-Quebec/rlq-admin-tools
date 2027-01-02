@@ -2025,3 +2025,45 @@ msgstr "apt ou dpkg est occupé ou a été interrompu dans l'invité : attendre 
 
 msgid "Color theme: 0 = the colors of the terminal (default); 1 = dark background; 2 = light background; 3 = dark background, high contrast; 4 = light background, high contrast (THEME in the configuration file or in app-default.conf)"
 msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond sombre ; 2 = fond clair ; 3 = fond sombre, contraste élevé ; 4 = fond clair, contraste élevé (THEME dans le fichier de configuration ou dans app-default.conf)"
+
+msgid "Who writes to the disks: bytes written per process and per guest over --duration (default 60 seconds), the biggest first; read only, nothing is changed"
+msgstr "Qui écrit sur les disques : octets écrits par processus et par invité pendant --duration (défaut 60 secondes), les plus gros d'abord ; lecture seule, rien n'est modifié"
+
+msgid "Limited rights: without root, only the processes of this user are counted (sudo for every process)."
+msgstr "Droits limités : sans root, seuls les processus de cet utilisateur sont comptés (sudo pour tous les processus)."
+
+msgid "Stopped early: the report covers the time up to now."
+msgstr "Arrêt anticipé : le rapport couvre le temps écoulé jusqu'ici."
+
+msgid "ERROR: component apps/_disk_writers.py missing: copy the whole nginx-tools folder (apps/ included)."
+msgstr "ERREUR : composant apps/_disk_writers.py absent : copier tout le dossier nginx-tools (apps/ inclus)."
+
+msgid "Bytes written to the disks during"
+msgstr "Octets écrits sur les disques pendant"
+
+msgid "(all processes that could be read)"
+msgstr "(tous les processus lisibles)"
+
+msgid "No process wrote to a disk during this window."
+msgstr "Aucun processus n'a écrit sur un disque pendant cette fenêtre."
+
+msgid "Busiest processes"
+msgstr "Processus les plus actifs"
+
+msgid "written"
+msgstr "écrit"
+
+msgid "guest"
+msgstr "invité"
+
+msgid "process"
+msgstr "processus"
+
+msgid "Per guest (the host itself is the guest named host):"
+msgstr "Par invité (l'hôte lui-même est l'invité nommé host) :"
+
+msgid "Per process name:"
+msgstr "Par nom de processus :"
+
+msgid "Writes are counted by the kernel when the process asks for them: the data may still sit in the page cache."
+msgstr "Les écritures sont comptées par le noyau au moment où le processus les demande : les données peuvent encore se trouver dans le cache de pages."
