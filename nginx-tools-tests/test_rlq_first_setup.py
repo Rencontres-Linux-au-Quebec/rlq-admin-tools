@@ -341,18 +341,18 @@ class PremiereInstallation(unittest.TestCase):
         with open(os.path.join(other, "completions", "bash", "rlq.sh"), "a", encoding="utf-8") as f:
             f.write("# new version\n")
         self.env["GIT_COMMITTER_DATE"] = "2027-01-02T17:47:12Z"
-        self.git("-C", other, "commit", "-q", "-a", "-m", "new version")
+        self.git("-C", other, "commit", "-q", "-a", "-m", "Merge pull request #932 from Group/feat/branch", "-m", "rlq.sh 1.50: new version")
         self.git("-C", other, "push", "-q", "origin", "main")
 
     def test_depot_en_retard_sur_github(self):
         self.serveur("etc/pve")
         self.assertRegex(self.sans_terminal("--check")[1], r"\[\?\] +1\. .*n'est pas un dépôt git")
         self.depot()
-        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\. Programmes de la suite à jour \(GitHub\) : \w{7} \(2027-01-01 21:36:32\)\n")
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\. Programmes de la suite à jour \(GitHub\) : \w{7} \(2027-01-01 21:36:32\) x\n")
         self.publier()
         avant = self.git("rev-parse", "HEAD")
         out = self.sans_terminal("--check")[1]
-        self.assertRegex(out, r"\[ATTN\] +1\. Programmes de la suite.*\n +ici : \w{7} \(2027-01-01 21:36:32\) ; sur GitHub : \w{7} \(2027-01-02 12:47:12\)\n +sudo .*/rlq\.sh --fetch\n")
+        self.assertRegex(out, r"\[ATTN\] +1\. Programmes de la suite.*\n +ici : \w{7} \(2027-01-01 21:36:32\) x\n +sur GitHub : \w{7} \(2027-01-02 12:47:12\) PR #932 : rlq\.sh 1\.50: new version\n +sudo .*/rlq\.sh --fetch\n")
         self.assertEqual((self.git("rev-parse", "HEAD"), self.git("for-each-ref", "refs/remotes")), (avant, ""), "--check downloads nothing")
         with open(os.path.join(self.repo, "nginx-hardening.sh"), "a", encoding="utf-8") as f:
             f.write("# local\n")
@@ -365,6 +365,18 @@ class PremiereInstallation(unittest.TestCase):
         self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\.")
         os.rename(os.path.join(self.d, "origin.git"), os.path.join(self.d, "gone.git"))
         self.assertRegex(self.sans_terminal("--check")[1], r"\[\?\] +1\. .*GitHub ne répond pas")
+
+    def test_pull_request_of_a_commit(self):
+        """1.49: number and title of the pull request, from a merge commit, a squashed one, or none."""
+        self.depot()
+        for messages, expected in ((["Merge pull request #928 from Group/fix/csv", "tool.py 1.2: title"], "PR #928 : tool.py 1.2: title"),
+                                   (["Merge pull request #7 from Group/fix/csv"], "PR #7"), (["tool.py 1.3: title (#929)"], "PR #929 : tool.py 1.3: title"),
+                                   (["tool.py 1.4: see #930"], "tool.py 1.4: see #930")):
+            with self.subTest(messages=messages):
+                self.git("commit", "-q", "--allow-empty", *[a for m in messages for a in ("-m", m)])
+                for option in ("--version", "--status"):
+                    out = subprocess.run(["bash", os.path.join(self.repo, "rlq.sh"), "--lang", "fr", option], env=self.env, capture_output=True, text=True).stdout
+                    self.assertRegex(out, r"(?m)^(repository: )?\w{7} \(2027-01-01 21:36:32\) " + re.escape(expected) + "$")
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_mise_a_jour_puis_reprise(self):
