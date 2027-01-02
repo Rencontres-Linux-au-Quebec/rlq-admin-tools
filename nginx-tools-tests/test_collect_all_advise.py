@@ -194,7 +194,8 @@ class CollectAllAdvise(unittest.TestCase):
         with tarfile.open(os.path.join(self.dest, archives[0]), "r:xz") as t:
             noms = [m.name for m in t.getmembers() if m.isfile()]
         self.assertTrue(noms, "archive vide")
-        self.assertTrue(all(n.endswith((".md", "security-updates.txt")) for n in noms), noms)
+        self.assertTrue(all(n.endswith((".md", "security-updates.txt", "debut-collecte.txt")) for n in noms), noms)
+        self.assertIn("./debut-collecte.txt", noms)          # 1.69: start and end of the collection
 
     def dossier_du_run(self):
         dossiers = [n for n in os.listdir(self.dest) if re.match(r"\d{8}-\d{6}$", n)]

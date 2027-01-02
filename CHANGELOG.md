@@ -3659,6 +3659,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.71.20270102.134901 - Test of the archive accepts debut-collecte.txt
+
+- Title: Test of the archive accepts debut-collecte.txt.
+- Reason for the request: 2027-01-02: the checks of GitHub failed on main since 1.69 and 1.70 (pull request 932).
+- Changes: test_collect_all_advise.py: test_collecte_lxc_et_vm_puis_archive_des_seuls_md. The program itself is unchanged.
+- Bugs fixed: symptom: the test failed on debut-collecte.txt. Diagnosis: the file was added to the archive on purpose, the list of the test was not updated. Fix: the file is accepted, and must be there.
+- Safeguards and edge cases: any other file in the archive still makes the test fail.
+- Checks performed: test_collect_all_advise and test_docs pass in sandbox.sh.
+- Action required: none.
+
 ### 1.70.20270102.124204 - Options --since and --until
 
 - Title: Options --since and --until for the collection window.
