@@ -48,7 +48,7 @@ Les mêmes commandes, à lancer à la main dans cet ordre si vous préférez :
 
 | Étape | Commande (root, dans `/opt/rlq-admin-tools`) | Serveurs | Ce qui reste en place |
 |---|---|---|---|
-| Mise à jour | `rlq.sh --fetch`, si GitHub a une version plus récente ; `--first-setup` reprend ensuite avec les programmes à jour | tous | le dernier commit de `main` ; le hash est suivi de la date et de l'heure locales du commit. Avec des modifications locales, rien n'est lancé : les enregistrer ou les copier d'abord |
+| Mise à jour | `rlq.sh --fetch`, si GitHub a une version plus récente ; `--first-setup` reprend ensuite avec les programmes à jour | tous | le dernier commit de `main` ; le hash est suivi de la date et de l'heure locales du commit, puis du numéro et du titre de la PR (programme et version). Avec des modifications locales, rien n'est lancé : les enregistrer ou les copier d'abord |
 | PATH et alias | `rlq.sh --install` | tous | `/etc/profile.d/rlq-admin-tools.sh`, et un bloc dans `/etc/zsh/zshrc` si zsh est installé (zsh ne lit pas `/etc/profile.d`) |
 | Complétion | `rlq.sh --install-completions` | tous | `/etc/bash_completion.d/` et `/usr/local/share/zsh/site-functions/` ; `rlq.sh --fetch` en root les garde à jour (ouvrir une nouvelle session) |
 | Configuration | `rlq.sh --config-merge` | tous | `/etc/default/*.conf` |

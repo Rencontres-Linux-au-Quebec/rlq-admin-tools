@@ -708,6 +708,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.49.20270102.142042 - Pull request and version beside every commit hash
+
+- Title: Pull request and version beside every commit hash.
+- Reason for the request: request of 2027-01-02: show the version of the pull request in --first-setup.
+- Changes: commit_info() replaces commit_date(), remote_commit_info() replaces remote_commit_date(): number and title of the pull request after the date; the title begins with the program and its version. first_setup_repository(): one line per commit. --fetch, --status and --version: the same text. doc/fr and doc/en 40-first-setup.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: read in the message of the commit (merge or squash of GitHub), without another request to GitHub; a commit without a pull request: its own title; control characters of a title are removed.
+- Checks performed: tried with the real GitHub and the commits of #928 and #938; test_rlq_first_setup (1 new test), test_ctrl_c, test_docs, test_i18n, test_completions, test_rlq_applicable, test_color, test_saisie_terminal, test_config_commune and test_collect_all_advise pass in sandbox.sh; ShellCheck without a finding. The complete run-all.sh was left to GitHub.
+- Action required: none.
+
 ### 1.48.20270102.135058 - --applicable knows honeypot-sensor.py
 
 - Title: --applicable knows honeypot-sensor.py.
