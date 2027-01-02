@@ -50,7 +50,7 @@
 #                        the next synchronisation does not block it again). Asks for confirmation like --ban (skipped with --yes).
 #   - --ban-days N    : (2.73) duration in days of THIS ban, whatever the origin of the address (0 = no expiry). Without it, the duration
 #                        depends on the origin: --ban-days-hosting (BAN_DAYS_HOSTING, default 30: hosting provider, cloud), --ban-days-isp
-#                        (BAN_DAYS_ISP, default 90: access provider, address reassigned more often), --ban-days-other (BAN_DAYS_OTHER, default
+#                        (BAN_DAYS_ISP, default 30: access provider, address reassigned more often), --ban-days-other (BAN_DAYS_OTHER, default
 #                        365: origin unknown), --ban-days-vpn (BAN_DAYS_VPN, default 7: VPN, Tor or relay exit, shared by many people).
 #                        On a terminal, --ban also asks for the number of days (2.185; Enter = the default). The expiry date is written in bans.tsv (columns 6 and 7: expiry, origin).
 #   - --repair-bans   : (2.175) does each ban really block? Order of the ufw rules, bans of fail2ban without a firewall rule; repairs after
@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.217.20270101.200711"
+readonly SCRIPT_VERSION="2.218.20270101.220923"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -277,7 +277,7 @@ BAN_DAYS=""              # 2.73 --ban-days N: duration of THIS ban (any origin);
 BAN_UNTIL=""             # 2.201 --ban-until "YYYY-MM-DD HH:MM": exact expiry of a shared ban
 SHARED_EVIDENCE=""       # 2.201 --shared-evidence SERVER:N/7: ban decided by the gate of another server (pve-ban-sync.py)
 BAN_DAYS_HOSTING=30      # 2.73 hosting provider / cloud (BAN_DAYS_HOSTING); 2.129: 30 days (was 365)
-BAN_DAYS_ISP=90          # 2.73 access provider: addresses reassigned to other customers more often (BAN_DAYS_ISP)
+BAN_DAYS_ISP=30          # 2.73 access provider: addresses reassigned to other customers more often (BAN_DAYS_ISP)
 BAN_DAYS_OTHER=365       # 2.73 origin unknown (BAN_DAYS_OTHER)
 BAN_DAYS_VPN=7           # 2.185 VPN, Tor or relay exit: shared by many people, left quickly by the attacker (BAN_DAYS_VPN)
 # Set by investigate_and_propose: ENQUETE_INCOHERENTE=1 when the address changed during the investigation (no verdict then);
@@ -489,7 +489,7 @@ Options (par ordre alphabétique) :
   --ban IP                     bannir IP au pare-feu (preuves affichées, justification et confirmation demandées)
   --ban-days N                 avec --ban : durée de CE bannissement en jours, quelle que soit la provenance (0 : sans expiration)
   --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 30 ; 0 : sans expiration)
-  --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)
+  --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 30 ; 0 : sans expiration)
   --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)
   --ban-days-vpn N             durée d'un bannissement d'une sortie de VPN, de Tor ou d'un relais, en jours (défaut : 7 ; 0 : sans expiration)
   --ban-history                journal des bannissements et levées, manuels et automatiques (fail2ban) : date, heure, justification, origine (lecture seule)

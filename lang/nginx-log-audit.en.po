@@ -1007,6 +1007,12 @@ msgstr "      Ban kept."
 msgid "      Pour lever (avec confirmation) : nginx-log-audit.sh --unban "
 msgstr "      To lift (with confirmation): nginx-log-audit.sh --unban "
 
+msgid " (serveur "
+msgstr " (server "
+
+msgid ", tout l'historique : "
+msgstr ", full history: "
+
 msgid " ENQUÊTE SUR "
 msgstr " INVESTIGATION OF "
 
@@ -2546,8 +2552,8 @@ msgstr "  --ban-days N                 with --ban: duration of THIS ban in days,
 msgid "  --ban-days-hosting N         durée d'un bannissement d'une adresse d'hébergeur ou de nuage, en jours (défaut : 365 ; 0 : sans expiration)"
 msgstr "  --ban-days-hosting N         duration of a ban of a hosting or cloud address, in days (default: 365; 0: no expiry)"
 
-msgid "  --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 90 ; 0 : sans expiration)"
-msgstr "  --ban-days-isp N             duration of a ban of an access provider address, in days (default: 90; 0: no expiry)"
+msgid "  --ban-days-isp N             durée d'un bannissement d'une adresse de fournisseur d'accès, en jours (défaut : 30 ; 0 : sans expiration)"
+msgstr "  --ban-days-isp N             duration of a ban of an access provider address, in days (default: 30; 0: no expiry)"
 
 msgid "  --ban-days-other N           durée d'un bannissement d'une adresse de provenance inconnue, en jours (défaut : 365 ; 0 : sans expiration)"
 msgstr "  --ban-days-other N           duration of a ban of an address of unknown origin, in days (default: 365; 0: no expiry)"

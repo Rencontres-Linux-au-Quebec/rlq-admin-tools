@@ -15568,6 +15568,16 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## nginx-log-audit.sh
 
+### 2.218.20270101.220923 - Access-provider bans last 30 days instead of 90
+
+- Title: Access-provider bans last 30 days instead of 90.
+- Reason: Martial's decision after analysis. Access-provider addresses are reassigned to other subscribers, so a 90-day ban can block a real visitor for months. 30 days keeps the ban useful against scans, and repeat offenders still get longer bans (F2B_REPEAT_BANS).
+- Details: default of BAN_DAYS_ISP and --ban-days-isp changed from 90 to 30 (script, help text, example configuration files fr and en, documentation table). Files touched: nginx-log-audit.sh, doc/fr/nginx-log-audit.conf.example, doc/en/nginx-log-audit.conf.example, doc/en/02-nginx-log-audit.md.
+- Bugs fixed: none.
+- Guards and edge cases: existing bans keep their expiry date. Only new bans use the new default. Hosting, VPN and other durations unchanged. A value of 0 still means no expiry.
+- Checks: bash -n OK. Test suite not completed (see PR 926 discussion).
+- User action required: none for new bans. Bans already set to 90 days keep their date (for example 97.115.83.120 was not banned).
+
 ### 2.217.20270101.200711 - Investigation shows the server name and reads every access log in the verification command
 
 - Title: Investigation shows the server name and reads every access log in the verification command.

@@ -19,7 +19,7 @@
 # ou le propriétaire du bloc (RDAP). Une telle adresse change de locataire avec le temps : le bannissement expire. 0 = sans expiration.
 #BAN_DAYS_HOSTING=30
 # --ban-days-isp : durée en jours pour une adresse de fournisseur d'accès (ligne d'abonné : réattribuée plus souvent). 0 = sans expiration.
-#BAN_DAYS_ISP=90
+#BAN_DAYS_ISP=30
 # --ban-days-other : durée en jours pour une adresse de provenance inconnue. 0 = sans expiration.
 # L'échéance est écrite dans bans.tsv au bannissement ; --unban-expired lève les bannissements échus (cron /etc/cron.d/nginx-log-audit-expiry, chaque jour).
 #BAN_DAYS_OTHER=365
