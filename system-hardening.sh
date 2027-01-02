@@ -88,7 +88,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.43.20270102.105439"
+readonly SCRIPT_VERSION="1.44.20270102.123825"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -263,6 +263,7 @@ usage() {
         "rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit")"
     opt "--disable-services NAMES" "$(t "avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive" \
         "with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again")"
+    opt "--dns-block-check IP[,IP...]" "$(t "vérifie si des adresses IPv4 sont listées dans les listes DNS de blocage (Spamhaus ZEN, Barracuda, SORBS) ; chaque liste est d'abord testée avec son adresse de test, et une liste non fiable ne donne aucun verdict (résolveur : DNS_BLOCK_RESOLVER)" "checks whether IPv4 addresses are listed in the DNS blocklists (Spamhaus ZEN, Barracuda, SORBS); each list is first tested with its test address, and an unreliable list gives no verdict (resolver: DNS_BLOCK_RESOLVER)")"
     opt "--egress-report" "$(t "journal des connexions sortantes nouvelles (chaîne RLQ_OUT, EGRESS_LOG) sur 24 h : par destination et port, et celles absentes de egress-known.txt" "log of the new outgoing connections (chain RLQ_OUT, EGRESS_LOG) over 24 h: per destination and port, and those missing from egress-known.txt")"
     opt "-h, --help" "$(t "affiche cette aide et quitte" "show this help and exit")"
     opt "--integrity-refresh" "$(t "après le contrôle quotidien d'AIDE (utilisé par sa minuterie) : garde le rapport, puis nouvelle référence si des paquets ont été mis à jour" \
@@ -294,7 +295,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "EGRESS_LOG=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "ROOT_MAIL_TO=" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "DNS_BLOCK_RESOLVER=" "FAIL2BAN=yes" "EGRESS_LOG=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "ROOT_MAIL_TO=" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -343,6 +344,9 @@ load_settings() {
     # 1.29: Tailscale account whose devices go to the white list ("name@", as shown by tailscale status, is accepted)
     TAILSCALE_OWNER="${CFG[TAILSCALE_OWNER]:-}"; TAILSCALE_OWNER="${TAILSCALE_OWNER%@}"
     if [[ -n "$TAILSCALE_OWNER" && ! "$TAILSCALE_OWNER" =~ ^[A-Za-z0-9._+-]+(@[A-Za-z0-9.-]+)?$ ]]; then CFG_PROBLEMES+=("TAILSCALE_OWNER=$TAILSCALE_OWNER"); TAILSCALE_OWNER=""; fi
+    # 1.44: resolver of the DNS blocklists (--dns-block-check); empty: the resolver of the system
+    DNS_BLOCK_RESOLVER="${CFG[DNS_BLOCK_RESOLVER]:-}"
+    if [[ -n "$DNS_BLOCK_RESOLVER" ]] && ! dns_block_ipv4 "$DNS_BLOCK_RESOLVER"; then CFG_PROBLEMES+=("DNS_BLOCK_RESOLVER=$DNS_BLOCK_RESOLVER"); DNS_BLOCK_RESOLVER=""; fi
     SUDO_ADMIN_MIN="${CFG[SUDO_ADMIN_MINUTES]:-15}"
     if [[ ! "$SUDO_ADMIN_MIN" =~ ^[1-9][0-9]?$ ]] || (( SUDO_ADMIN_MIN > 60 )); then CFG_PROBLEMES+=("SUDO_ADMIN_MINUTES=$SUDO_ADMIN_MIN"); SUDO_ADMIN_MIN=15; fi
 }
@@ -2057,6 +2061,85 @@ collect_rollback() {
 }
 
 # ------------------------------------------------------------------------------------------------------------------------
+# DNS blocklists (1.44): --dns-block-check asks the DNS blocklists (DNSBL) whether addresses are listed.
+# Each list is first checked with its test address (127.0.0.2): when the resolver does not answer 127.0.0.x for it, the list is
+# "unreliable" and gives no verdict, because an empty or refused answer would read as "not listed". A list with no known test
+# address is unreliable too. Spamhaus refuses public resolvers (answer 127.255.255.254), so its answer is checked the same way.
+# ------------------------------------------------------------------------------------------------------------------------
+# zone|test address (empty: none known)|name
+DNSBL_LISTS=(
+    "zen.spamhaus.org|127.0.0.2|Spamhaus ZEN"
+    "b.barracudacentral.org||Barracuda"
+    "dnsbl.sorbs.net||SORBS"
+)
+DNS_BLOCK_IPS_CLI=""; DNS_BLOCK_RESOLVER=""
+
+# dns_block_ipv4 ADDRESS: true for a plain IPv4 address (four numbers from 0 to 255).
+dns_block_ipv4() {
+    [[ "$1" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+    (( 10#${BASH_REMATCH[1]} <= 255 && 10#${BASH_REMATCH[2]} <= 255 && 10#${BASH_REMATCH[3]} <= 255 && 10#${BASH_REMATCH[4]} <= 255 ))
+}
+# dns_block_reverse ADDRESS: the reversed address, as the lists expect it (1.2.3.4 -> 4.3.2.1).
+dns_block_reverse() { local a b c d; IFS=. read -r a b c d <<<"$1"; printf '%s.%s.%s.%s' "$d" "$c" "$b" "$a"; }
+# dns_block_answer NAME: the first address answered by the resolver (DNS_BLOCK_RESOLVER, or the system one); empty when none.
+dns_block_answer() {
+    local -a args=(+short +time=3 +tries=1)
+    [[ -n "$DNS_BLOCK_RESOLVER" ]] && args+=("@$DNS_BLOCK_RESOLVER")
+    dig "${args[@]}" A "$1" 2>/dev/null | head -n 1 || true
+}
+# dns_block_meaning ZONE ANSWER: what a listed answer (127.0.0.x) means for that list.
+dns_block_meaning() {
+    local code="${2##*.}"
+    case "$1:$code" in
+        zen.spamhaus.org:2|zen.spamhaus.org:3|zen.spamhaus.org:9) t "SBL : source de spam ou réseau détourné" "SBL: spam source or hijacked network" ;;
+        zen.spamhaus.org:[4-7]) t "XBL : machine compromise (virus, proxy ouvert)" "XBL: compromised machine (virus, open proxy)" ;;
+        zen.spamhaus.org:1[01]) t "PBL : adresse de fin d'utilisateur (politique)" "PBL: end-user address (policy)" ;;
+        *) t "code $code" "code $code" ;;
+    esac
+}
+
+dns_block_check() {
+    local entry zone test name answer ip
+    local -a ips=()
+    requis_verifier "$SCRIPT_FILE" "dig:bind9-dnsutils:vérification des listes DNS de blocage|DNS blocklist check"
+    for ip in ${DNS_BLOCK_IPS_CLI//,/ }; do
+        if ! dns_block_ipv4 "$ip"; then
+            { t "--dns-block-check : adresse IPv4 invalide :" "--dns-block-check: invalid IPv4 address:"; echo " $ip"; } >&2
+            exit 2
+        fi
+        ips+=("$ip")
+    done
+    if (( ${#ips[@]} == 0 )); then
+        { t "--dns-block-check : indiquer au moins une adresse IPv4, séparées par des virgules" "--dns-block-check: give at least one IPv4 address, separated by commas"; echo; } >&2
+        exit 2
+    fi
+    title "$(t "Listes DNS de blocage (DNSBL)" "DNS blocklists (DNSBL)")"
+    info "$(t "résolveur :" "resolver:") ${DNS_BLOCK_RESOLVER:-$(t "celui du système" "the system one")}"
+    for entry in "${DNSBL_LISTS[@]}"; do
+        IFS='|' read -r zone test name <<<"$entry"
+        if [[ -z "$test" ]]; then
+            warn "$name: $(t "aucune adresse de test connue : liste non fiable, aucun verdict" "no known test address: unreliable list, no verdict")"
+            continue
+        fi
+        answer="$(dns_block_answer "$(dns_block_reverse "$test").$zone")"
+        if [[ "$answer" != 127.0.0.* ]]; then
+            warn "$name: $(t "le test $test ne répond pas 127.0.0.x (réponse : ${answer:-aucune}) : liste non fiable, aucun verdict" \
+                "test $test does not answer 127.0.0.x (answer: ${answer:-none}): unreliable list, no verdict")"
+            continue
+        fi
+        for ip in "${ips[@]}"; do
+            answer="$(dns_block_answer "$(dns_block_reverse "$ip").$zone")"
+            case "$answer" in
+                "") pass "$name: $ip $(t "non listé" "not listed")" ;;
+                127.0.0.*) warn "$name: $ip $(t "LISTÉ" "LISTED") ($answer: $(dns_block_meaning "$zone" "$answer"))" ;;
+                127.255.255.*) warn "$name: $ip $(t "erreur de résolution ($answer) : aucun verdict" "resolution error ($answer): no verdict")" ;;
+                *) warn "$name: $ip $(t "réponse inattendue ($answer) : aucun verdict" "unexpected answer ($answer): no verdict")" ;;
+            esac
+        done
+    done
+}
+
+# ------------------------------------------------------------------------------------------------------------------------
 # Main
 # ------------------------------------------------------------------------------------------------------------------------
 config_lire "$SCRIPT_NAME" "$@"
@@ -2113,6 +2196,10 @@ while [[ $# -gt 0 ]]; do
             if [[ $# -lt 2 ]]; then { t "option --disable-services : noms de services séparés par des virgules attendus" "option --disable-services: service names separated by commas expected"; echo; } >&2; exit 2; fi
             SERVICES_CLI="$2"; SERVICES_CLI_SET=1; shift 2 ;;
         --disable-services=*) SERVICES_CLI="${1#--disable-services=}"; SERVICES_CLI_SET=1; shift ;;
+        --dns-block-check)
+            MODE="dns-block-check"; shift
+            if [[ $# -gt 0 && "$1" != -* ]]; then DNS_BLOCK_IPS_CLI="$1"; shift; fi ;;
+        --dns-block-check=*) MODE="dns-block-check"; DNS_BLOCK_IPS_CLI="${1#--dns-block-check=}"; shift ;;
         --egress-report) MODE="egress-report"; shift ;;
         -h|--help) DO_HELP=1; shift ;;
         --integrity-refresh) MODE="integrity-refresh"; shift ;;
@@ -3788,6 +3875,7 @@ case "$MODE" in
         uu_apply; audit_apply; aide_apply; notify_apply; root_mail_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; egress_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply; ssh_keys_check
         update_trace end "$N_FAIL" ;;
     egress-report) egress_report ;;
+    dns-block-check) dns_block_check ;;
     rollback) rollback ;;
     integrity-refresh) aide_refresh ;;
     integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;

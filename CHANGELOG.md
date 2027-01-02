@@ -18160,6 +18160,16 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## system-hardening.sh
 
+### 1.44.20270102.123825 - --dns-block-check: addresses in the DNS blocklists, each list tested first
+
+- Title: --dns-block-check: addresses in the DNS blocklists, each list tested first.
+- Reason for the request: request of 2027-01-02: check whether the addresses of the servers are listed in the DNS blocklists (Spamhaus ZEN, Barracuda, SORBS), with a resolver that the lists accept.
+- Changes: dns_block_check(), dns_block_answer(), dns_block_reverse(), dns_block_ipv4(), dns_block_meaning(); DNSBL_LISTS (zone, test address, name); option --dns-block-check IP[,IP...] (mode dns-block-check, help entry, alphabetical); configuration key DNS_BLOCK_RESOLVER (validated in load_settings, help key list); doc/en and doc/fr system-hardening.conf.example; requis_verifier call for dig (bind9-dnsutils).
+- Bugs fixed: none.
+- Safeguards and edge cases: each list is first checked with its test address (127.0.0.2 for Spamhaus ZEN): when the resolver does not answer 127.0.0.x, the list is unreliable and gives no verdict, never "not listed" (a refused or empty answer would otherwise look clean). A list with no known test address (Barracuda, SORBS here) is unreliable until a test address is documented. 127.255.255.x (Spamhaus refusal of public resolvers) is an error, not a verdict. Invalid IPv4 addresses are refused with exit code 2; an invalid DNS_BLOCK_RESOLVER is reported in the configuration problems and ignored. Nothing is banned or changed: the option only reports.
+- Checks performed: bash -n; --version; an invalid address is refused with exit code 2; without network access, the three lists are reported as unreliable with no verdict, and the run exits 0.
+- Action required: the OVH resolver 213.186.33.99 answered NXDOMAIN for the Spamhaus test address, so it is not usable for Spamhaus ZEN; the canary reports it and gives no verdict. Use an unbound local resolver or a Spamhaus DQS key for ZEN. Barracuda and SORBS need a documented test address before they give verdicts.
+
 ### 1.43.20270102.105439 - EGRESS_LOG: log of the new outgoing connections, and --egress-report
 
 - Title: log of the new outgoing connections of a container (chain RLQ_OUT), and --egress-report to read it.

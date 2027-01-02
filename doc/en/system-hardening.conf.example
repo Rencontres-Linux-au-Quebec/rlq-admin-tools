@@ -12,6 +12,7 @@
 # Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
 #COLOR=auto
 #DISABLE_SERVICES=              # services to stop and disable with --update, separated by spaces (e.g. rpcbind when nothing uses NFS); option --disable-services NAMES
+#DNS_BLOCK_RESOLVER=                # resolver of the DNS blocklists for --dns-block-check (e.g. an OVH or ISP resolver that Spamhaus accepts); empty: the resolver of the system
 #EGRESS_LOG=yes                  # LXC container with iptables: log of the NEW outgoing connections (chain RLQ_OUT, log only, nothing dropped); --update applies it, --egress-report reads it
 #FAIL2BAN=yes                   # LXC container: fail2ban installed and started (--update), jails loaded, banned addresses really in the firewall
 #FIREWALL=yes                   # LXC container: its own firewall; --update applies it when nothing filters (YunoHost: yunohost firewall reload; otherwise iptables: SSH, 80, 443, policy DROP)
