@@ -61,7 +61,7 @@ The same commands, to run by hand in this order if you prefer:
 | Monitoring | `web-monitor.py --install-timer --interval-hours 1` | BigBlueButton, Odoo, YunoHost | timer `web-monitor`, every hour |
 | Backup of Odoo | `odoo-backup.sh --install-timer` | Odoo | timer `odoo-backup`; `[ATTN]` until `REMOTE` (copy outside the server) is set |
 | Warm-up | `odoo-warmup.py --install-service` | Odoo | `odoo-warmup-NAME.service` |
-| Live log | `app-log-live.py --install-service` | BigBlueButton, Odoo | `app-log-live.service` |
+| Live log | `app-log-live.py --install-service` | BigBlueButton, Odoo, Proxmox, YunoHost | `app-log-live.service` |
 | Watch of the host | `pve-watch.py --install-timer` | Proxmox | timer `pve-watch`, every 15 minutes |
 | Daily collection | `collect-daily-to-send.sh --setup`, then `collect-daily-to-send.sh --install-timer` | Proxmox | timer `collect-daily-to-send` |
 | Backup of the guests | in the Proxmox interface | Proxmox | `/etc/pve/jobs.cfg` |

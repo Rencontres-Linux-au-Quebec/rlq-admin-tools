@@ -233,7 +233,7 @@ class PremiereInstallation(unittest.TestCase):
 
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_liste_montree_une_seule_fois_sans_etape_lancee(self):
-        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer",
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer", "etc/systemd/system/app-log-live.service",
                      "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer",
                      "etc/systemd/system/glances-events.service", "etc/systemd/system/pve-config-sync.timer",
                      "etc/systemd/system/pve-nightly-update.timer", "etc/systemd/system/collect-all-advise.timer")
@@ -281,7 +281,7 @@ class PremiereInstallation(unittest.TestCase):
         self.assertEqual(self.journal(), [])
 
     def test_yunohost_mise_a_jour_des_reglages_en_retard(self):
-        self.serveur("etc/yunohost", "etc/systemd/system/web-monitor.timer")
+        self.serveur("etc/yunohost", "etc/systemd/system/web-monitor.timer", "etc/systemd/system/app-log-live.service")
         rc, out = self.sans_terminal("--check")
         self.assertEqual((rc, "Détecté : YunoHost" in out), (0, True), out)
         self.poser("etc/default/nginx-hardening.conf", "LANGUAGE=fr\n")                       # settings changed since the last --update
@@ -299,7 +299,7 @@ class PremiereInstallation(unittest.TestCase):
 
     def test_fichier_nginx_reecrit_apres_update(self):
         self.poser("etc/nginx/nginx.conf", "user www-data;\n")
-        self.serveur("etc/yunohost", "etc/systemd/system/web-monitor.timer")
+        self.serveur("etc/yunohost", "etc/systemd/system/web-monitor.timer", "etc/systemd/system/app-log-live.service")
         self.assertEqual(self.sans_terminal("--check")[0], 0)
         self.poser("etc/nginx/nginx.conf", "user nginx;\n")
         rc, out = self.sans_terminal("--check")
@@ -311,7 +311,7 @@ class PremiereInstallation(unittest.TestCase):
               "ExecStart=/usr/bin/python3 /opt/rlq-admin-tools/host-perf-audit.py --health --inside --notify\n")
 
     def test_service_installe_avec_d_anciens_reglages(self):
-        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer", "etc/systemd/system/app-log-live.service")
         self.poser("etc/pve/jobs.cfg", "vzdump: backup-1\n")
         self.poser("etc/systemd/system/host-perf-audit-health.service", self.ANCIEN)
         rc, out = self.sans_terminal("--check")
@@ -367,7 +367,7 @@ class PremiereInstallation(unittest.TestCase):
     @unittest.skipUnless(os.geteuid() == 0, "root required")
     def test_mise_a_jour_puis_reprise(self):
         """After --fetch, the program starts again: the steps are those of the new version. The installed completion files follow."""
-        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer",
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer", "etc/systemd/system/app-log-live.service",
                      "etc/systemd/system/host-perf-audit-health.timer", "etc/systemd/system/pve-ban-sync.timer")
         self.depot()
         self.publier()
@@ -418,8 +418,14 @@ class PremiereInstallation(unittest.TestCase):
         self.assertIn("app-log-live.py --install-service", out)
         self.assertEqual(self.journal(), [])
 
+    def test_app_log_live_hote_proxmox(self):
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer")
+        rc, out = self.sans_terminal("--check")
+        self.assertIn("app-log-live.py --install-service", out)        # 1.46: the host Proxmox has the live log too
+        self.assertIn("Journal en direct des applications", out)
+
     def test_proxmox_sans_nginx_avec_tache_de_sauvegarde(self):
-        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer")
+        self.serveur("etc/pve", "etc/systemd/system/pve-watch.timer", "etc/systemd/system/collect-daily-to-send.timer", "etc/systemd/system/app-log-live.service")
         rc, out = self.sans_terminal("--check")
         self.assertEqual(rc, 1, out)
         self.assertIn("Détecté : Proxmox", out)
