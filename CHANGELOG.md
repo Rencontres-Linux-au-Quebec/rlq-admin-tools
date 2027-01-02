@@ -68,6 +68,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## nginx-tools suite (doc/nginx-tools.version)
 
+### 1.219.20270102.135058 - New program honeypot-sensor.py
+
+- Title: sensor for an isolated honeypot virtual machine.
+- Reason for the request: see honeypot-sensor.py 1.0.
+- Changes: nginx-tools-tests/test_honeypot_sensor.py; apps/_units.py 1.3 knows the service honeypot-sensor, and carries --listen and --ports when a service is written again; the program is in the lists of test_config_order.py, test_conventions.py, test_docs.py, test_every_linux.py, test_i18n.py and test_units.py.
+- Bugs fixed: none.
+- Safeguards and edge cases: see honeypot-sensor.py 1.0.
+- Checks performed: see honeypot-sensor.py 1.0.
+- Action required: none.
+
 ### 1.218.20261231.144951 - New program pve-nightly-update.py
 
 - Title: nightly updates of the guests of a Proxmox host.
@@ -697,6 +707,16 @@ Earlier history was archived outside this repository when this file was created.
 - Action required: none for this change. Separately, one of the two page 31 files should be renamed so that test_docs passes (not done here). The zip commands still appear in doc/CONTEXTE.md and in the hint printed by run-all.sh; they are not changed here.
 
 ## rlq.sh
+
+### 1.48.20270102.135058 - --applicable knows honeypot-sensor.py
+
+- Title: --applicable knows honeypot-sensor.py.
+- Reason for the request: new program honeypot-sensor.py.
+- Changes: list of the programs: honeypot-sensor.py, platform linux.
+- Bugs fixed: none.
+- Safeguards and edge cases: never proposed by --first-setup: it is for a machine used for nothing else.
+- Checks performed: see honeypot-sensor.py 1.0.
+- Action required: none.
 
 ### 1.47.20270102.131333 - Date and time beside every commit hash
 
@@ -8624,6 +8644,18 @@ Action required from the user: none. The next .tar contains csv/.
 - Safeguards and edge cases: Glances 4.3.1 keeps ten events at most, in the memory of one session, and its server measures only when a client asks: nothing could be asked in the morning about the night, hence the recording. A long event pushed out of the list of ten is put together again; an event is written 30 seconds after its end, because Glances can open it again; a kill or a power failure loses nothing already in current.json; the periods without a recording are named, and "no event" is never said of them; control characters of the process names removed; Glances silent or stopped: exit code 1, started again by systemd after 60 seconds; no network port.
 - Checks: test_glances_events.py (14 tests); recording of a real processor overload with the real Glances 4.3.1. Service not run under systemd on a real Proxmox host before the pull request.
 - Action required: on the Proxmox host: update the suite, then sudo glances-events.py --install-service.
+
+## honeypot-sensor.py
+
+### 1.0.20270102.135058 - New program: who connects to ports where nobody has any business
+
+- Title: New program: who connects to ports where nobody has any business.
+- Reason for the request: request of 2027-01-02: a honeypot virtual machine that listens on several ports (SSH, MySQL, PostgreSQL, Odoo...), to build a list of addresses of attackers shared between the servers.
+- Changes: new program, standard library only. --record (service of --install-service) opens the ports of PORTS on the addresses of LISTEN and writes one JSON line per connection (time, address, port, first bytes) to /var/lib/honeypot-sensor and to the journal. Without an option: report. --list: one address per line for another program. --json, --keep-days, --uninstall-service, and the common options. Documentation 43 (fr, en), configuration examples, translation, completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: it bans nobody; the ban stays with the score of nginx-log-audit.sh. Never as root: temporary account (DynamicUser), one capability (ports under 1024), strict sandbox of systemd. Nothing received is interpreted; what is kept is escaped (terminal codes, forged lines). Limits: 500 connections, 10 per address, 60 lines per address and per hour then a total, 200 MB a day. Port already taken: said, the others work. Addresses that are not public and those of the common white list are never in --list. Connections open at the stop are written.
+- Checks performed: test_honeypot_sensor (real connections on the loopback address, flood, taken port, service); systemd-analyze verify without a finding, security 1.6 (OK). Not tried yet: the service on a real Debian 13, and a connection from the Internet.
+- Action required: prepare the virtual machine first (isolation, firewall, real sshd on the Tailscale address only: documentation 43), set LISTEN, then sudo honeypot-sensor.py --install-service.
 
 ## pve-dashboard.py
 

@@ -1,0 +1,26 @@
+# Configuration file of honeypot-sensor.py (example: every key, commented out = default value).
+# Fichier de configuration de honeypot-sensor.py (exemple : toutes les clés, en commentaire = valeur par défaut).
+# The following files are READ IN THIS ORDER (the last one wins); the command line takes priority over the files:
+#   1. /etc/default/honeypot-sensor.conf    (system file)
+#   2. ~/.honeypot-sensor.conf               (if it exists: settings of the user)
+# -c/--config FILE: that file ALONE. The program always shows which file(s) it reads, then a line with the important options.
+# Format: KEY=value, one per line; # = comment; quotes optional. This file is READ, never executed.
+# Important: LISTEN (public address of this machine), PORTS (ports opened). After a change: systemctl restart honeypot-sensor
+
+# --- Options (alphabetical order / ordre alphabétique) ---
+# Colors (--color WHEN): auto = on a terminal only (default), always = also in a pipe started from a terminal (PROGRAM | less -R), never = none
+#COLOR=auto
+# --days: period of the report in days, 1 to 366
+#DAYS=1
+# --keep-days: days of history kept (1 to 3660)
+#KEEP_DAYS=90
+# en, fr or auto (follow LC_ALL / LC_MESSAGES / LANG).
+#LANGUAGE=auto
+# --listen: addresses to listen on, separated by commas; the public address leaves port 22 of the administration address to the real sshd
+#LISTEN=0.0.0.0
+# --ports: ports to open, separated by commas (64 at most)
+#PORTS=22,1433,3306,3389,5432,5900,6379,8069,27017
+# Color theme (--theme N): 0 = colors of the terminal (default), 1 = dark background, 2 = light background, 3 and 4 = high contrast
+#THEME=0
+# --verbose: show each command run
+#VERBOSE=no

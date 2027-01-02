@@ -27,6 +27,7 @@
 | `pve-dashboard.py` | python | on a Proxmox host: live dashboard of the host and of every container and VM, refreshed every minute (read-only) | yes |
 | `pve-nightly-update.py` | python | on a Proxmox host: updates the containers and VMs at night, one after the other, and checks that every service is back (report only without `--apply`) | yes |
 | `glances-events.py` | python | on a Proxmox host (or any Linux server): keeps the events of Glances on disk (disk waits, memory, processor...) and reports them | yes |
+| `honeypot-sensor.py` | python | on an isolated honeypot VM: writes who connects to the trap ports; report and list of the addresses, bans nobody | for the service and the report |
 | `pve-watch.py` | python | on a Proxmox host: overview of the host and every guest, problems worst first, alerts when something is new, metrics for Grafana | yes |
 | `pve-security-audit.py` | python | on a Proxmox host: security and update audit of the host, the running containers and the running VMs, with a verdict per machine (update recommended or systems up to date) | yes |
 | `system-hardening.sh` | bash | operating system hardening (Proxmox host, VM, LXC container): security updates (unattended-upgrades), audit (auditd), file integrity (AIDE), daily summary by e-mail | `--update` only |

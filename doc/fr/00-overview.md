@@ -52,6 +52,7 @@
 | [pve-dashboard.py](37-pve-dashboard.md) | tableau de bord en direct de l'hôte Proxmox et de ses invités | root |
 | [pve-nightly-update.py](42-pve-nightly-update.md) | mises à jour de nuit des conteneurs et VM, l'un après l'autre, avec contrôle des services avant et après | root |
 | [glances-events.py](38-glances-events.md) | historique des événements de Glances (attente des disques, mémoire...), gardé sur disque | root |
+| [honeypot-sensor.py](43-honeypot-sensor.md) | note qui se connecte aux ports pièges d'une VM honeypot isolée ; rapport et liste des adresses, aucun bannissement | root pour le service et le rapport |
 | [pve-watch.py](23-pve-watch.md) | vue d'ensemble d'un Proxmox et de ses invités | root |
 | [pve-security-audit.py](24-pve-security-audit.md) | audit de sécurité et de mises à jour de l'hôte Proxmox, des conteneurs et des VM en marche, avec un verdict par machine | root |
 | [rlq.sh](32-installation-git.md) | commandes de tous les jours de la suite : installation, mise à jour (`--fetch`), fusion des configurations, programmes applicables | `--install` : root ; `--fetch` : droits d'écriture sur le dossier de la suite |
