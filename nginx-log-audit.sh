@@ -168,7 +168,7 @@ grep_q() { grep "$@" >/dev/null; }
 #                              ne peut pas le voir, le texte etant entre apostrophes (faux positif).
 trap 'ec=$?; echo "" >&2; echo "*** ARRÊT INATTENDU DU SCRIPT (code $ec) À LA LIGNE $LINENO ***" >&2; echo "*** Commande fautive : $BASH_COMMAND" >&2; echo "*** Si le rapport ci-dessus semble incomplet (ex. sections Top 10 absentes), c'\''est probablement la cause." >&2' ERR
 
-readonly SCRIPT_VERSION="2.216.20261231.091544"
+readonly SCRIPT_VERSION="2.217.20270101.200711"
 
 # lire_journal FILE: the text of a log file, decompressed on the fly: .xz with xzcat, .gz with zcat, plain otherwise.
 # The rotations written since 1.25 of the logrotate rules are .xz; the older ones stay .gz, and both are read.
@@ -4421,7 +4421,7 @@ investigate_and_propose() {
     fi
     echo "      Pour vérifier soi-même :"
     echo "        host $ip"
-    echo "        zgrep -F \"$ip \" ${src%%  (*} | awk -F'\"' '{print \$6}' | sort | uniq -c"
+    echo "        zgrep -F \"$ip \" /var/log/nginx/*access.log* | awk -F'\"' '{print \$6}' | sort | uniq -c"
     echo
 
     # 2.78: the facts of the investigation, for the advice (recommander) printed by --investigate after this function.
@@ -5954,7 +5954,7 @@ fi
 # --- --investigate IP : enquete complete sur TOUT l'historique disponible (actif + rotations + .gz) ------------------
 if [[ -n "$INVESTIGATE_IP" ]]; then
     echo "=============================================================="
-    echo " ENQUÊTE SUR $INVESTIGATE_IP (tout l'historique : $ENV, rotations et .gz compris)"
+    echo " ENQUÊTE SUR $INVESTIGATE_IP (serveur $(hostname -s 2>/dev/null || echo inconnu), tout l'historique : $ENV, rotations et .gz compris)"
     echo "=============================================================="
     echo
     LOT_IP="$INVESTIGATE_IP"
