@@ -698,6 +698,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## rlq.sh
 
+### 1.47.20270102.131333 - Date and time beside every commit hash
+
+- Title: Date and time beside every commit hash.
+- Reason for the request: request of 2027-01-02 (already made the day before): --first-setup shows the hash of the commits without their date and time.
+- Changes: commit_date() and remote_commit_date() (new); first_setup_repository(): "here: HASH (DATE); on GitHub: HASH (DATE)", and the installed commit on the [OK] line of step 1; --fetch, --status and --version: the date after the hash. doc/fr and doc/en 40-first-setup.md.
+- Bugs fixed: none.
+- Safeguards and edge cases: local time of the server. The commit of GitHub is not on the server yet: it is read alone, without file nor history, in a temporary repository removed at once; the repository of the server is not written, also with --check. No date given by GitHub (20 s at most): the hash alone.
+- Checks performed: tried with the real GitHub and the commits of the request (ab839ab and 61b3193): 1.3 s. test_rlq_first_setup, test_ctrl_c, test_docs, test_i18n, test_completions, test_color, test_rlq_applicable, test_old_config, test_every_linux, test_saisie_terminal and test_pve_watch pass in sandbox.sh; test_conventions too, except four sub-tests due to the PATH of the session. ShellCheck without a finding. The complete run-all.sh was left to GitHub.
+- Action required: none.
+
 ### 1.46.20270101.210534 - app-log-live service checked on Proxmox and YunoHost
 
 - Title: app-log-live service checked on Proxmox and YunoHost.

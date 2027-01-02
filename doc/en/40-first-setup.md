@@ -48,7 +48,7 @@ The same commands, to run by hand in this order if you prefer:
 
 | Step | Command (root, in `/opt/rlq-admin-tools`) | Servers | What stays in place |
 |---|---|---|---|
-| Update | `rlq.sh --fetch`, when GitHub has a newer version; `--first-setup` then goes on with the updated programs | all | the last commit of `main`. With local changes, nothing is run: commit or copy them first |
+| Update | `rlq.sh --fetch`, when GitHub has a newer version; `--first-setup` then goes on with the updated programs | all | the last commit of `main`; the hash is followed by the local date and time of the commit. With local changes, nothing is run: commit or copy them first |
 | PATH and aliases | `rlq.sh --install` | all | `/etc/profile.d/rlq-admin-tools.sh`, and a block in `/etc/zsh/zshrc` when zsh is installed (zsh does not read `/etc/profile.d`) |
 | Completion | `rlq.sh --install-completions` | all | `/etc/bash_completion.d/` and `/usr/local/share/zsh/site-functions/`; `rlq.sh --fetch` run by root keeps them up to date (open a new session) |
 | Configuration | `rlq.sh --config-merge` | all | `/etc/default/*.conf` |

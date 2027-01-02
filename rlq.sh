@@ -12,7 +12,7 @@
 # The script reads nothing else than the repository it lives in.
 # The aliases are written by "install" to /etc/profile.d/rlq-admin-tools.sh (login shells of every user).
 
-SCRIPT_VERSION="1.46.20270101.210534"
+SCRIPT_VERSION="1.47.20270102.131333"
 SCRIPT_NAME="rlq.sh"
 REPO_DIR="${RLQ_ADMIN_DIR:-/opt/rlq-admin-tools}"
 PROFILE_FILE="${RLQ_PROFILE_FILE:-/etc/profile.d/rlq-admin-tools.sh}"
@@ -141,6 +141,12 @@ tl() {
     t "$1" "$2"; echo
 }
 
+# commit_date (1.47): date and local time of a commit: commit_date COMMIT GIT-COMMAND...; nothing when the commit is not in the repository.
+commit_date() {
+    local commit="$1"; shift
+    "$@" log -1 --date=format-local:'%Y-%m-%d %H:%M:%S' --format=%cd "$commit" -- 2>/dev/null
+}
+
 # fetch: the update of the repository, refused (exit 5) when local changes exist, unless --force.
 cmd_fetch() {
     local force="$1"
@@ -154,7 +160,7 @@ cmd_fetch() {
     fi
     if ! { git checkout main && git fetch origin && git reset --hard origin/main; }; then die "git update failed"; fi
     chmod a+rx ./*.py 2>/dev/null
-    echo "OK: $REPO_DIR at $(git rev-parse --short HEAD)"
+    echo "OK: $REPO_DIR at $(git rev-parse --short HEAD) ($(commit_date HEAD git))"
     completions_refresh
     units_notice
 }
@@ -263,14 +269,14 @@ install_zsh() {
 
 cmd_status() {
     cd "$REPO_DIR" || die "$REPO_DIR not found"
-    git log -1 --oneline
+    git log -1 --date=format-local:'%Y-%m-%d %H:%M:%S' --format='%h (%cd) %s'
     git status --short --branch
 }
 
 cmd_version() {
     echo "$SCRIPT_NAME $SCRIPT_VERSION"
     if [ -d "$REPO_DIR/.git" ]; then
-        echo "repository: $(git -C "$REPO_DIR" log -1 --format='%h %s')"
+        echo "repository: $(git -C "$REPO_DIR" log -1 --date=format-local:'%Y-%m-%d %H:%M:%S' --format='%h (%cd) %s')"
     fi
 }
 
@@ -678,8 +684,25 @@ first_setup_state() {
 # first_setup_repository (1.42): is the last commit of main on GitHub in this repository? git ls-remote only: nothing is downloaded nor written. GitHub is
 # asked once (FS_REMOTE), the state is read again after --fetch. A repository with commits of its own on top of main is up to date.
 FS_REMOTE=""
+FS_REMOTE_DATE=""
+
+# remote_commit_date (1.47): date of the commit FS_REMOTE. ls-remote gives no date: when the commit is not here yet, it is read alone (no file, no
+# history) in a temporary repository, removed at once; $REPO_DIR is never written. Nothing when GitHub does not give it: the hash is then shown alone.
+remote_commit_date() {
+    local tmp url date
+    date="$(commit_date "$FS_REMOTE" "$@")"
+    if [ -z "$date" ] && url="$("$@" remote get-url origin 2>/dev/null)" && tmp="$(mktemp -d)"; then
+        if git init -q --bare "$tmp" 2>/dev/null && GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}" \
+            timeout --foreground 20 git -C "$tmp" fetch -q --depth 1 --filter=tree:0 "$url" refs/heads/main >/dev/null 2>&1 </dev/null; then
+            date="$(commit_date "$FS_REMOTE" git -C "$tmp")"
+        fi
+        rm -rf -- "$tmp"
+    fi
+    printf '%s' "$date"
+}
+
 first_setup_repository() {
-    local git=(git -c "safe.directory=$REPO_DIR" -c core.fileMode=false -C "$REPO_DIR") head
+    local git=(git -c "safe.directory=$REPO_DIR" -c core.fileMode=false -C "$REPO_DIR") head here there
     head="$("${git[@]}" rev-parse HEAD 2>/dev/null)"
     if [ ! -e "$REPO_DIR/.git" ] || [ -z "$head" ]; then
         FS_STATE=unknown; FS_REASON="$(t "$REPO_DIR n'est pas un dépôt git lisible" "$REPO_DIR is not a readable git repository")"
@@ -693,9 +716,11 @@ first_setup_repository() {
     if [ "$FS_REMOTE" = none ]; then
         FS_STATE=unknown; FS_REASON="$(t "GitHub ne répond pas (réseau ou droits) : git -C $REPO_DIR ls-remote origin main" "no answer from GitHub (network or rights): git -C $REPO_DIR ls-remote origin main")"
     elif "${git[@]}" merge-base --is-ancestor "$FS_REMOTE" "$head" 2>/dev/null; then
-        FS_STATE=ok
+        FS_STATE=ok; FS_REASON="${head:0:7} ($(commit_date "$head" "${git[@]}"))"
     else
-        FS_STATE=again; FS_REASON="$(t "ici : ${head:0:7} ; sur GitHub : ${FS_REMOTE:0:7}" "here: ${head:0:7}; on GitHub: ${FS_REMOTE:0:7}")"
+        [ -n "$FS_REMOTE_DATE" ] || FS_REMOTE_DATE="$(remote_commit_date "${git[@]}")"
+        here="${head:0:7} ($(commit_date "$head" "${git[@]}"))"; there="${FS_REMOTE:0:7}${FS_REMOTE_DATE:+ ($FS_REMOTE_DATE)}"
+        FS_STATE=again; FS_REASON="$(t "ici : $here ; sur GitHub : $there" "here: $here; on GitHub: $there")"
         if [ -n "$(GIT_OPTIONAL_LOCKS=0 "${git[@]}" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
             FS_STATE=look; FS_REASON+="$(t " ; modifications locales à enregistrer ou à copier avant rlq.sh --fetch (rlq.sh --status les montre)" "; local changes to commit or copy before rlq.sh --fetch (rlq.sh --status shows them)")"
         fi
@@ -877,7 +902,8 @@ first_setup_show() {
         return 0
     fi
     case "$FS_STATE" in
-        ok) echo "  ${vert}[OK]${fin}    $2. $label"; return 0 ;;
+        ok) if [ "$id" = update ]; then label="$label : $FS_REASON"; fi      # 1.47: which version is installed
+            echo "  ${vert}[OK]${fin}    $2. $label"; return 0 ;;
         na) echo "  [--]    $2. $label $(t "(non offert sur ce système)" "(not available on this system)")"; echo "              $FS_REASON"; return 0 ;;
         unknown) echo "  [?]     $2. $label : $FS_REASON"; return 0 ;;
         root) echo "  [?]     $2. $label : $(t "root requis pour vérifier" "root required to check")"; return 0 ;;
