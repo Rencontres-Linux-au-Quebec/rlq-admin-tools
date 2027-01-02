@@ -1963,6 +1963,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## attack-daily-report.py
 
+### 0.36.20270102.130802 - Daily report logs its errors in the journal; --html-odoo only on a server with Odoo
+
+- Title: daily report logs its errors in the journal; --html-odoo only on a server with Odoo.
+- Reason for the request: request of 2027-01-02: attack-daily-report-daily.service failed on yuno (Yunohost) without any message, and a server without Odoo must not ask for the Odoo page. Every service must log its errors.
+- Changes: daily_units(program, odoo) (unit: StandardOutput=journal, StandardError=journal, ExecStart --format text, plus --html-odoo only with Odoo); odoo_present() (apps/_odoo_conf.py); daily_timer() writes the unit according to Odoo's presence, and its message says where the text report goes. apps/_units.py 1.2: table of the daily unit (journal, no null); ODOO_OPTIONS: --html-odoo is expected only when Odoo is installed; an old unit with StandardOutput=null or --html-odoo on a server without Odoo is reported to write again. Tests: test_units.py (daily report in the journal, old unit written again without Odoo), test_attack_daily_report.py (unit with and without Odoo).
+- Bugs fixed: symptom: attack-daily-report-daily.service failed at 23:59 and on manual start (status=1), and journalctl showed only "Failed with result 'exit-code'". Diagnosis: the unit had StandardOutput=null, so the messages of the program were discarded; the rerun journal showed "[FAIL] --html-odoo : compte d'Odoo introuvable" because the unit asked for the Odoo page on a server without Odoo. Fix: the unit without --html-odoo when no Odoo is found, output in the journal.
+- Safeguards and edge cases: an explicit --html-odoo on a server without Odoo still fails with its clear message (no silent success); the HTML page for Odoo is written only with Odoo present. The daily text report in the journal is the table of the day (no HTML dumped into the journal).
+- Checks performed: test_units (daily unit in the journal; old unit written again without Odoo; the table matches the program), test_attack_daily_report (activation with and without Odoo), test_completions; 123 tests OK. py_compile of attack-daily-report.py and apps/_units.py.
+- Action required: on each server where the daily timer already exists, update the suite, then run `attack-daily-report.py --enable-daily` as root (or rlq.sh --install-timer for attack-daily-report). On yuno, this rewrites the unit without --html-odoo.
+
 ### 0.35.20261230.220434 - Commands and PostgreSQL logs of the other distributions
 
 - Title: Commands and PostgreSQL logs of the other distributions.

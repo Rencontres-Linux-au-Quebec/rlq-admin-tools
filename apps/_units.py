@@ -23,7 +23,7 @@ import re
 import shlex
 import sys
 
-__version__ = "1.1.20261231.144951"
+__version__ = "1.2.20270102.130802"
 
 FOLDER = os.environ.get("NGINX_TOOLS_UNITS_DIR", "/etc/systemd/system")      # the variable: tests only
 VOLATILE = {"Description", "Documentation", "ExecStart", "ExecStartPre", "ExecStop", "OnCalendar", "EnvironmentFile"}
@@ -41,7 +41,7 @@ UNITS = {
                      NETWORK + ("Before=nginx.service", "Type=simple", "Restart=always", "RestartSec=30", "Nice=10", "Environment=PYTHONUNBUFFERED=1",
                                 "WantedBy=multi-user.target"), None, ()),
     "attack-daily-report-daily": ("attack-daily-report.py", "--enable-daily", ("--format", "--html-odoo"),
-                                  NETWORK + ("Type=oneshot", "Nice=10", "StandardOutput=null"), TIMER, ()),
+                                  NETWORK + ("Type=oneshot", "Nice=10", "StandardOutput=journal", "StandardError=journal"), TIMER, ()),
     "attack-daily-report-hourly": ("attack-daily-report.py", "--enable-hourly", ("--hourly", "--format", "--output"),
                                    NETWORK + ("Type=oneshot", "Nice=10"), TIMER + ("RandomizedDelaySec=60",), ()),
     "collect-all-advise": ("collect-all-advise.sh", "--install-timer", (),
@@ -98,7 +98,20 @@ def compare(settings, expected, volatile):
     return ["+" + x for x in expected if x not in here] + ["-" + x for x in here if x not in expected]
 
 
-def differences(name, folder):
+ODOO_OPTIONS = {"attack-daily-report-daily": ("--html-odoo",)}     # options written only when Odoo is installed on the server
+
+
+def odoo_here():
+    """True when an Odoo configuration file is found (apps/_odoo_conf.py, next to this file). False when it is not, or unknown."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import _odoo_conf
+        return _odoo_conf.trouver() is not None
+    except Exception:                                   # noqa: BLE001 - no detection: no Odoo option expected
+        return False
+
+
+def differences(name, folder, odoo=None):
     """What the program would change in NAME.service and NAME.timer: "+setting" to add, "-setting" to remove. [] when nothing, or when it is not ours."""
     key = "odoo-warmup-*" if name.startswith("odoo-warmup-") else name
     program, _install, options, service, timer, volatile = UNITS[key]
@@ -106,7 +119,12 @@ def differences(name, folder):
     words = command_words(settings, program)
     if words is None:
         return []
+    absent = key in ODOO_OPTIONS and not (odoo_here() if odoo is None else odoo)
+    if absent:
+        options = [o for o in options if o not in ODOO_OPTIONS[key]]
     res = compare(settings, service, volatile) + ["+" + o for o in options if o not in words]
+    if absent:
+        res += ["-option " + o for o in ODOO_OPTIONS[key] if o in words]      # written by an older version, on a server without Odoo
     found = read_unit(os.path.join(folder, name + ".timer")) if timer else []
     return res + (compare(found, timer, volatile) if found else [])
 

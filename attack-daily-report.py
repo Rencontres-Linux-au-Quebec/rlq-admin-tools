@@ -63,7 +63,7 @@ import subprocess
 import sys
 import urllib.parse
 
-__version__ = "0.35.20261230.220434"
+__version__ = "0.36.20270102.130802"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -115,19 +115,31 @@ WantedBy=timers.target
 DAILY_UNIT = "attack-daily-report-daily"
 
 
-def daily_units(program):
-    """0.16: the two systemd units written by --enable-daily. The service writes the HTML page of the day for Odoo
-    (--html-odoo, 0.24: the month to date, one file per month, rewritten at each run); the timer runs it every day at 23:59 local time."""
+def odoo_present():
+    """0.36: True when an Odoo configuration file is found (apps/_odoo_conf.py). Without Odoo, no page is written for it."""
+    try:
+        module = load_shared("_odoo_conf")
+        return module is not None and module.trouver() is not None
+    except Exception:                                   # noqa: BLE001 - no detection: no Odoo page
+        return False
+
+
+def daily_units(program, odoo=False):
+    """0.16: the two systemd units written by --enable-daily. 0.36: the service logs its output in the journal (errors included) and the
+    HTML page for Odoo (--html-odoo, 0.24: the month to date, one file per month, rewritten at each run) is asked only when Odoo is
+    installed here (odoo=True); the text report of the day goes to the journal. The timer runs it every day at 23:59 local time."""
+    options = "--format text --html-odoo" if odoo else "--format text"
     service = f"""[Unit]
-Description=Rapport quotidien des attaques (attack-daily-report.py --html-odoo) : fin de journee
+Description=Rapport quotidien des attaques (attack-daily-report.py{' --html-odoo' if odoo else ''}) : fin de journee
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
 Nice=10
-ExecStart={program} --format html --html-odoo
-StandardOutput=null
+ExecStart={program} {options}
+StandardOutput=journal
+StandardError=journal
 """
     timer = """[Unit]
 Description=Rapport quotidien des attaques : chaque jour a 23:59
@@ -156,7 +168,7 @@ def daily_timer(enable, program, runner=run_systemctl):
     timer_path = os.path.join(SYSTEMD_DIR, DAILY_UNIT + ".timer")
     timer = DAILY_UNIT + ".timer"
     if enable:
-        service, unit_timer = daily_units(program)
+        service, unit_timer = daily_units(program, odoo_present())
         try:
             for path, text in ((service_path, service), (timer_path, unit_timer)):
                 with open(path, "w", encoding="utf-8") as f:
@@ -168,6 +180,11 @@ def daily_timer(enable, program, runner=run_systemctl):
         code2, text2 = runner("enable", "--now", timer)
         if code or code2:
             return False, tr(f"ERREUR : systemctl a echoue : {text or text2}", f"ERROR: systemctl failed: {text or text2}")
+        if not odoo_present():                           # 0.36: no Odoo here, no page for it
+            return True, tr(f"Rapport quotidien active : {timer} (chaque jour a 23:59, heure locale de la machine) ; "
+                            "le rapport texte va dans le journal (journalctl -u " + DAILY_UNIT + ")",
+                            f"Daily report enabled: {timer} (every day at 23:59, local time of the machine); the text report "
+                            "goes to the journal (journalctl -u " + DAILY_UNIT + ")")
         return True, tr(f"Rapport quotidien active : {timer} (chaque jour a 23:59, heure locale de la machine) ; "
                         "une page par jour est ecrite dans HTML_DIR pour Odoo (Parametres > RLQ > Rapport d'attaques)",
                         f"Daily report enabled: {timer} (every day at 23:59, local time of the machine); one page a day is "
