@@ -25,8 +25,8 @@ msgstr "Thème de couleurs : 0 = les couleurs du terminal (défaut) ; 1 = fond s
 msgid "Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)"
 msgstr "Couleurs : auto = sur un terminal seulement (défaut) ; always = aussi dans un tube ou un fichier (--color always | less -R) ; never = aucune (COLOR dans le fichier de configuration ou dans app-default.conf)"
 
-msgid "Configuration file to read ALONE (otherwise: /etc/default/honeypot-sensor.conf, then the personal file .honeypot-sensor.conf; keys COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, PORTS, THEME, VERBOSE)"
-msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/honeypot-sensor.conf, puis le fichier personnel .honeypot-sensor.conf ; clés COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, PORTS, THEME, VERBOSE)"
+msgid "Configuration file to read ALONE (otherwise: /etc/default/honeypot-sensor.conf, then the personal file .honeypot-sensor.conf; keys COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, LISTEN_..., PORTS, THEME, VERBOSE)"
+msgstr "Fichier de configuration à lire SEUL (sinon : /etc/default/honeypot-sensor.conf, puis le fichier personnel .honeypot-sensor.conf ; clés COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, LISTEN_..., PORTS, THEME, VERBOSE)"
 
 msgid "Days of history kept by --record (1 to 3660, default: 90); key KEEP_DAYS"
 msgstr "Jours d'historique gardés par --record (1 à 3660, défaut : 90) ; clé KEEP_DAYS"
@@ -90,9 +90,6 @@ msgstr "Période du rapport en jours, de 1 à 366 (défaut : 1) ; clé DAYS"
 
 msgid "Port 22: the real sshd must listen on the administration address only (ListenAddress), and LISTEN must be the public address of this machine."
 msgstr "Port 22 : le vrai sshd doit écouter seulement sur l'adresse d'administration (ListenAddress), et LISTEN doit être l'adresse publique de cette machine."
-
-msgid "Ports to open, separated by commas (default: 22,1433,3306,3389,5432,5900,6379,8069,27017); key PORTS"
-msgstr "Ports à ouvrir, séparés par des virgules (défaut : 22,1433,3306,3389,5432,5900,6379,8069,27017) ; clé PORTS"
 
 msgid "Print at the end an error report to copy and paste (program, version, server, failures, warnings)"
 msgstr "Afficher à la fin un rapport d'erreurs à copier-coller (programme, version, serveur, échecs, avertissements)"
@@ -162,3 +159,21 @@ msgstr "{hits} connexions, {n} adresses"
 
 msgid "{hits} connections, {n} addresses, {m} of them on several ports"
 msgstr "{hits} connexions, {n} adresses, dont {m} sur plusieurs ports"
+
+msgid "Open these ports ONLY, separated by commas, instead of the services chosen by the LISTEN_... keys; key PORTS"
+msgstr "Ouvrir SEULEMENT ces ports, séparés par des virgules, au lieu des services choisis par les clés LISTEN_... ; clé PORTS"
+
+msgid "Show every known service, its key, its ports, and whether it is open, then exit"
+msgstr "Afficher chaque service connu, sa clé, ses ports, et s'il est ouvert, puis quitter"
+
+msgid "Services and ports"
+msgstr "Services et ports"
+
+msgid "open"
+msgstr "ouvert"
+
+msgid "Ports opened: {ports}"
+msgstr "Ports ouverts : {ports}"
+
+msgid "ERROR: every service is off in the configuration, there is nothing to open"
+msgstr "ERREUR : tous les services sont désactivés dans la configuration, il n'y a rien à ouvrir"

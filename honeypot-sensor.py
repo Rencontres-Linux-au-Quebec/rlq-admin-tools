@@ -9,14 +9,15 @@
 # ========================================================================================================================
 #
 # honeypot-sensor.py - WHO CONNECTS TO PORTS WHERE NOBODY HAS ANY BUSINESS (SSH, databases, Odoo, remote desktop), and the report.
-#   * For a virtual machine used for nothing else, isolated from the other servers. It opens the ports, writes the address, the port and the first bytes
+#   * For a virtual machine used for nothing else, isolated from the other servers. It opens the ports of the services chosen in the configuration,
+#     by default those of our servers, writes the address, the port and the first bytes
 #     received, and closes. No service is imitated and nothing received is interpreted: the less code a stranger reaches, the better.
-#   * One banner is sent on the two ports where the server speaks first (SSH, VNC): without it, most robots say nothing.
+#   * One fixed banner is sent on the ports where the server speaks first (SSH, FTP, SMTP...): without it, most robots say nothing.
 #   * The service of --install-service runs without root, under an account of its own, with one right only: opening the ports under 1024.
 #   * Limits for the connections, the lines per address and the size of a day: nobody can fill the memory or the disk from outside.
 #   * It bans nobody. --list gives the addresses to the other servers, where the score of nginx-log-audit.sh and the white list decide.
 # Configuration (common rule): /etc/default/honeypot-sensor.conf THEN ~/.honeypot-sensor.conf (the last one wins; keys DAYS, KEEP_DAYS, LANGUAGE, LISTEN,
-# PORTS, THEME, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
+# LISTEN_SSH and the like (yes, no or port numbers: one key per service, --services shows them), PORTS, THEME, VERBOSE); -c/--config: that file ALONE; the command line takes priority.
 #
 # Usage:
 #   honeypot-sensor.py --install-service    listen from now on, and at each start of the machine (root)
@@ -37,7 +38,7 @@ import subprocess
 import sys
 import time
 
-__version__ = "1.0.20270102.135058"
+__version__ = "1.1.20270102.142110"
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
@@ -45,10 +46,35 @@ CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 STATE_DIR = os.environ.get("HONEYPOT_SENSOR_STATE_DIR", "/var/lib/honeypot-sensor")          # the variables: tests only
 SYSTEMD_DIR = os.environ.get("HONEYPOT_SENSOR_SYSTEMD_DIR", "/etc/systemd/system")
 UNIT = "honeypot-sensor.service"
-DEFAULT_PORTS = "22,1433,3306,3389,5432,5900,6379,8069,27017"
-SERVICES = {22: "SSH", 1433: "MSSQL", 3306: "MySQL", 3389: "RDP", 5432: "PostgreSQL", 5900: "VNC", 6379: "Redis", 8069: "Odoo", 27017: "MongoDB"}
-BANNERS = {22: b"SSH-2.0-OpenSSH_10.0p2 Debian-7\r\n", 5900: b"RFB 003.008\n"}          # the server speaks first; on the other ports, the client does
-MAX_PORTS = 64
+# KEY (LISTEN_KEY in the configuration): name shown, usual ports, open by default. The open ones are those of our servers; the others are examples.
+SERVICES = {
+    # --- used on our servers
+    "FTP": ("FTP", "21", True), "HTTP": ("HTTP", "80", True), "HTTPS": ("HTTPS", "443", True), "IMAPS": ("IMAPS (YunoHost)", "993", True),
+    "MYSQL": ("MySQL, MariaDB", "3306", True), "ODOO": ("Odoo", "8069,8072", True), "POSTGRESQL": ("PostgreSQL", "5432", True),
+    "PROXMOX": ("Proxmox VE", "8006", True), "REDIS": ("Redis (BBB, Odoo)", "6379", True), "SMTP": ("SMTP (YunoHost)", "25,587", True), "SSH": ("SSH", "22", True),
+    "TURN": ("STUN, TURN (BBB)", "3478", True), "XMPP": ("XMPP (YunoHost)", "5222,5269", True),
+    # --- Linux and Unix
+    "CUPS": ("CUPS", "631", False), "DOCKER": ("Docker", "2375", False), "GIT": ("Git", "9418", False), "KUBERNETES": ("Kubernetes", "6443", False),
+    "LDAP": ("LDAP", "389,636", False), "NFS": ("NFS", "2049", False), "RPCBIND": ("rpcbind", "111", False), "RSYNC": ("rsync", "873", False),
+    "SSH_ALT": ("SSH (other port)", "2222", False), "TELNET": ("Telnet", "23", False), "VNC": ("VNC", "5900", False), "WEBMIN": ("Webmin", "10000", False),
+    "X11": ("X11", "6000", False),
+    # --- Windows
+    "KERBEROS": ("Kerberos", "88", False), "MSRPC": ("MSRPC", "135", False), "MSSQL": ("SQL Server", "1433", False), "NETBIOS": ("NetBIOS", "139", False),
+    "RDP": ("RDP", "3389", False), "SMB": ("SMB", "445", False), "WINRM": ("WinRM", "5985,5986", False),
+    # --- databases
+    "CASSANDRA": ("Cassandra", "9042", False), "COUCHDB": ("CouchDB", "5984", False), "DB2": ("IBM Db2", "50000", False),
+    "ELASTICSEARCH": ("Elasticsearch", "9200", False), "FIREBIRD": ("Firebird", "3050", False), "INFLUXDB": ("InfluxDB", "8086", False),
+    "MEMCACHED": ("Memcached", "11211", False), "MONGODB": ("MongoDB", "27017", False), "ORACLE": ("Oracle", "1521", False),
+    # --- mail, web, network, objects
+    "ADB": ("Android ADB", "5555", False), "CPANEL": ("cPanel", "2083,2087", False), "GRAFANA": ("Grafana", "3000", False),
+    "HTTP_ALT": ("HTTP (other ports)", "8000,8080,8888", False), "HTTPS_ALT": ("HTTPS (other port)", "8443", False), "IMAP": ("IMAP", "143", False),
+    "MIKROTIK": ("MikroTik", "8291", False), "MODBUS": ("Modbus", "502", False), "MQTT": ("MQTT", "1883", False), "POP3": ("POP3", "110", False),
+    "PPTP": ("PPTP", "1723", False), "RABBITMQ": ("RabbitMQ", "5672", False), "SIP": ("SIP", "5060", False),
+}
+# The server speaks first: without a banner, most robots say nothing. On the ports of the other services, the client does.
+BANNERS = {"FTP": b"220 FTP server ready.\r\n", "IMAP": b"* OK IMAP4 ready\r\n", "POP3": b"+OK POP3 ready\r\n", "SMTP": b"220 mail.localdomain ESMTP\r\n",
+           "SSH": b"SSH-2.0-OpenSSH_10.0p2 Debian-7\r\n", "SSH_ALT": b"SSH-2.0-OpenSSH_10.0p2 Debian-7\r\n", "TELNET": b"login: ", "VNC": b"RFB 003.008\n"}
+MAX_PORTS = 128
 READ_BYTES = 1024
 KEPT_BYTES = 200           # of what was received
 READ_SECONDS = 10
@@ -150,6 +176,49 @@ def parse_listen(text):
     return list(dict.fromkeys(found))
 
 
+def choose_services(config):
+    """({KEY: [ports]} of the services to open, [problems]). LISTEN_KEY: yes (usual ports), no, or other port numbers; LISTEN_OTHER: ports without a name."""
+    chosen, problems = {}, []
+    for key, (_name, usual, default) in SERVICES.items():
+        value = str(config.get("LISTEN_" + key, "")).strip().lower()
+        answer = {"": default, "yes": True, "true": True, "on": True, "1": True, "oui": True, "no": False, "false": False, "off": False, "0": False, "non": False}.get(value)
+        try:
+            ports = parse_ports(value) if answer is None else parse_ports(usual) if answer else []
+        except ValueError:
+            problems.append(f"LISTEN_{key}={value}")
+            ports = parse_ports(usual) if default else []
+        if ports:
+            chosen[key] = ports
+    other = str(config.get("LISTEN_OTHER", "")).strip()
+    if other:
+        try:
+            chosen["OTHER"] = parse_ports(other)
+        except ValueError:
+            problems.append(f"LISTEN_OTHER={other}")
+    known = {"LISTEN_" + k for k in SERVICES} | {"LISTEN_OTHER"}
+    problems += [f"{k}={v}" for k, v in config.items() if k.startswith("LISTEN_") and k not in known]
+    return chosen, problems
+
+
+def port_keys(chosen):
+    """{port: KEY}: the services of the configuration, then the usual ports of the others."""
+    res = {port: key for key, ports in chosen.items() for port in ports if key != "OTHER"}
+    for key, (_name, usual, _default) in SERVICES.items():
+        for port in parse_ports(usual):
+            res.setdefault(port, key)
+    return res
+
+
+def show_services(chosen, listened):
+    """--services: every known service, its ports, and whether it is open."""
+    for key, (name, usual, _default) in SERVICES.items():
+        ports = chosen.get(key) or parse_ports(usual)
+        opened = bool(set(ports) & set(listened))
+        text = f"  {TR('open') if opened else '-':<8}  LISTEN_{key:<14}  {name:<20}  {', '.join(str(p) for p in ports)}"
+        out(color("32", text) if opened else text)
+    out("  " + TR("Ports opened: {ports}").format(ports=", ".join(str(p) for p in listened)))
+
+
 # ---------------------------------------------------------------------------------------------------------------- the history
 def iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(t))
@@ -232,8 +301,8 @@ class History:
 class Sensor:
     """Accepts, sends one fixed banner on the ports where the server speaks first, reads a few bytes, writes, closes. Nothing received is ever
     interpreted or answered. A connection is written only once established (TCP handshake complete): its source address cannot be forged."""
-    def __init__(self, history):
-        self.history, self.active = history, {}
+    def __init__(self, history, banners):
+        self.history, self.banners, self.active = history, banners, {}
 
     async def handle(self, reader, writer):
         now, peer, local = time.time(), writer.get_extra_info("peername"), writer.get_extra_info("sockname")
@@ -245,8 +314,8 @@ class Sensor:
         self.active[ip] = self.active.get(ip, 0) + 1
         try:
             if self.active[ip] <= MAX_PER_ADDRESS and sum(self.active.values()) <= MAX_CONNECTIONS:
-                if port in BANNERS:
-                    writer.write(BANNERS[port])
+                if port in self.banners:
+                    writer.write(self.banners[port])
                 data = await asyncio.wait_for(reader.read(READ_BYTES), READ_SECONDS)
         except (OSError, asyncio.TimeoutError):
             pass
@@ -258,9 +327,9 @@ class Sensor:
             self.history.hit(ip, port, data, now)
 
 
-async def serve(listen, ports, history):
+async def serve(listen, ports, history, banners):
     """Opens every port it can, then waits for SIGTERM. A port already taken is said, and the others work."""
-    sensor, servers, opened, stop = Sensor(history), [], [], asyncio.Event()
+    sensor, servers, opened, stop = Sensor(history, banners), [], [], asyncio.Event()
     for address in listen:
         for port in ports:
             try:
@@ -297,7 +366,7 @@ def record(args):
     if not os.access(STATE_DIR, os.W_OK):
         eprint(TR("ERROR: folder not writable: {path}").format(path=STATE_DIR))
         return 2
-    return asyncio.run(serve(args.listen, args.ports, History(args.keep_days)))
+    return asyncio.run(serve(args.listen, args.ports, History(args.keep_days), {p: BANNERS[k] for p, k in args.names.items() if k in BANNERS}))
 
 
 # ---------------------------------------------------------------------------------------------------------------- the report
@@ -357,7 +426,7 @@ def service_active():
         return False
 
 
-def report(data):
+def report(data, names):
     out(color("1", TR("HONEYPOT SENSOR on {host}, from {a} to {b}").format(host=data["host"], a=data["since"][:16].replace("T", " "), b=data["until"][:16].replace("T", " "))))
     if not data["running"]:
         out(color("33", "[ATTN] " + TR("the sensor is stopped: systemctl status {unit}, or sudo honeypot-sensor.py --install-service").format(unit=UNIT)))
@@ -367,7 +436,7 @@ def report(data):
         return
     out("\n" + color("1", TR("Per port")))
     for p in data["ports"]:
-        out(f"  {p['port']:>5}  {SERVICES.get(p['port'], '-'):<12}  " + TR("{hits} connections, {n} addresses").format(hits=p["hits"], n=p["addresses"]))
+        out(f"  {p['port']:>5}  {SERVICES[names[p['port']]][0] if p['port'] in names else '-':<20}  " + TR("{hits} connections, {n} addresses").format(hits=p["hits"], n=p["addresses"]))
     out("\n" + color("1", TR("Addresses, those seen on the most ports first")))
     width = max(len(r["ip"]) for r in data["addresses"][:MAX_LISTED])
     for r in data["addresses"][:MAX_LISTED]:
@@ -604,6 +673,7 @@ def apply_common_options(args, program, trace=False):
 MENU_ENTRIES = [
     ([], 'Report of the last day', 'Report of the last day', False),
     (['--days', '7'], 'Report of the last 7 days', 'Report of the last 7 days', False),
+    (['--services'], 'Services and ports', 'Services and ports', False),
     (['--list'], 'List of the addresses, for another program', 'List of the addresses, for another program', False),
     (['--install-service'], 'Listen from now on (service)', 'Listen from now on (service)', True),
 ]
@@ -619,7 +689,7 @@ def main():
                         help="Colors: auto = on a terminal only (default); always = in a pipe or a file as well (--color always | less -R); never = none (COLOR in the configuration file or in app-default.conf)")
     parser.add_argument("-c", "--config", metavar="FILE",
                         help="Configuration file to read ALONE (otherwise: /etc/default/honeypot-sensor.conf, then the personal file .honeypot-sensor.conf; "
-                             "keys COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, PORTS, THEME, VERBOSE)")
+                             "keys COLOR, DAYS, KEEP_DAYS, LANGUAGE, LISTEN, LISTEN_..., PORTS, THEME, VERBOSE)")
     parser.add_argument("--days", type=int, default=1, metavar="N", help="Period of the report in days, 1 to 366 (default: 1); key DAYS")
     parser.add_argument("--install-service", action="store_true", help="Install and start the service that listens (--record), at each start of the machine too (root)")
     parser.add_argument("--json", action="store_true", help="Print the report as JSON with every address (for another program), then exit")
@@ -628,10 +698,11 @@ def main():
     parser.add_argument("--list", action="store_true", help="Print one address per line (address, hits, ports, first and last time), without those of the white list, then exit")
     parser.add_argument("--listen", type=parse_listen, default="0.0.0.0", metavar="ADDRESSES",
                         help="Addresses to listen on, separated by commas (default: 0.0.0.0, every IPv4 address; better: the public address of the machine); key LISTEN")
-    parser.add_argument("--ports", type=parse_ports, default=DEFAULT_PORTS, metavar="PORTS",
-                        help="Ports to open, separated by commas (default: 22,1433,3306,3389,5432,5900,6379,8069,27017); key PORTS")
+    parser.add_argument("--ports", type=parse_ports, default=None, metavar="PORTS",
+                        help="Open these ports ONLY, separated by commas, instead of the services chosen by the LISTEN_... keys; key PORTS")
     parser.add_argument("--record", action="store_true", help="Listen and write the connections until it is stopped (what the service runs; never as root)")
     parser.add_argument("--report-err", action="store_true", help="Print at the end an error report to copy and paste (program, version, server, failures, warnings)")
+    parser.add_argument("--services", action="store_true", help="Show every known service, its key, its ports, and whether it is open, then exit")
     parser.add_argument("--uninstall-service", action="store_true", help="Stop and remove the service; the history is kept (root)")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show each command run")
     parser.add_argument("--version", action="version", version=f"honeypot-sensor.py version {__version__}")
@@ -657,6 +728,11 @@ def main():
                    nom=f"honeypot-sensor.py v{__version__}")
     if args.config and not os.path.isfile(args.config):
         parser.error(f"configuration file not found: {args.config}")
+    chosen, wrong = choose_services(I18N.config if I18N else {})
+    problems = list(problems) + wrong
+    args.names = port_keys(chosen)
+    if args.ports is None:
+        args.ports = sorted({p for ports in chosen.values() for p in ports})
     if I18N:
         if not (args.json or args.list):
             I18N.afficher_configuration(defaults, problems)
@@ -672,6 +748,12 @@ def main():
         if not low <= value <= high:
             eprint(TR("ERROR: {name} is between {low} and {high}").format(name=name, low=low, high=high))
             return 2
+    if args.services:
+        show_services(chosen, args.ports)
+        return 0
+    if args.install_service and not args.ports:
+        eprint(TR("ERROR: every service is off in the configuration, there is nothing to open"))
+        return 2
     if args.install_service or args.uninstall_service:
         return service(args.uninstall_service, args)
     if args.record:
@@ -686,7 +768,7 @@ def main():
     elif args.list:
         print_list(data)
     else:
-        report(data)
+        report(data, args.names)
     return 0 if data["running"] or args.list else 1
 
 

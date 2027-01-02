@@ -5,7 +5,7 @@
 #   2. ~/.honeypot-sensor.conf               (s'il existe : réglages de l'utilisateur)
 # -c/--config FICHIER : ce fichier SEUL. Le programme affiche toujours quel(s) fichier(s) il lit, puis une ligne résumant les options importantes.
 # Format : CLÉ=valeur, une par ligne ; # = commentaire ; guillemets facultatifs. Ce fichier est LU, jamais exécuté.
-# Important : LISTEN (adresse publique de cette machine), PORTS (ports ouverts). Après un changement : systemctl restart honeypot-sensor
+# Important : LISTEN (adresse publique de cette machine), LISTEN_SSH et les autres clés LISTEN_... (un service chacune : yes, no ou des numéros de ports ; honeypot-sensor.py --services les montre). Après un changement : systemctl restart honeypot-sensor
 
 # --- Options (ordre alphabétique / alphabetical order) ---
 # Couleurs (--color WHEN) : auto = sur un terminal seulement (défaut), always = aussi dans un tube lancé d'un terminal (PROGRAMME | less -R), never = aucune
@@ -18,9 +18,79 @@
 #LANGUAGE=auto
 # --listen : adresses d'écoute, séparées par des virgules ; l'adresse publique laisse le port 22 de l'adresse d'administration au vrai sshd
 #LISTEN=0.0.0.0
-# --ports : ports à ouvrir, séparés par des virgules (64 au plus)
-#PORTS=22,1433,3306,3389,5432,5900,6379,8069,27017
+# --ports : ouvrir SEULEMENT ces ports (128 au plus), sans tenir compte des clés LISTEN_... ; vide : les services choisis plus bas
+#PORTS=
 # Thème de couleurs (--theme N) : 0 = couleurs du terminal (défaut), 1 = fond sombre, 2 = fond clair, 3 et 4 = contraste élevé
 #THEME=0
 # --verbose : afficher chaque commande lancée
 #VERBOSE=no
+
+# --- Services de nos serveurs, ouverts par défaut ---
+# yes = ports habituels (à droite), no = fermé, ou d'autres numéros : LISTEN_SSH=22,2200. Pour changer : enlever le # et écrire la valeur.
+#LISTEN_FTP=yes               # FTP: 21
+#LISTEN_HTTP=yes              # HTTP: 80
+#LISTEN_HTTPS=yes             # HTTPS: 443
+#LISTEN_IMAPS=yes             # IMAPS (YunoHost): 993
+#LISTEN_MYSQL=yes             # MySQL, MariaDB: 3306
+#LISTEN_ODOO=yes              # Odoo: 8069,8072
+#LISTEN_POSTGRESQL=yes        # PostgreSQL: 5432
+#LISTEN_PROXMOX=yes           # Proxmox VE: 8006
+#LISTEN_REDIS=yes             # Redis (BBB, Odoo): 6379
+#LISTEN_SMTP=yes              # SMTP (YunoHost): 25,587
+#LISTEN_SSH=yes               # SSH: 22
+#LISTEN_TURN=yes              # STUN, TURN (BBB): 3478
+#LISTEN_XMPP=yes              # XMPP (YunoHost): 5222,5269
+
+# --- Autres services Linux et Unix ---
+#LISTEN_CUPS=no               # CUPS: 631
+#LISTEN_DOCKER=no             # Docker: 2375
+#LISTEN_GIT=no                # Git: 9418
+#LISTEN_KUBERNETES=no         # Kubernetes: 6443
+#LISTEN_LDAP=no               # LDAP: 389,636
+#LISTEN_NFS=no                # NFS: 2049
+#LISTEN_RPCBIND=no            # rpcbind: 111
+#LISTEN_RSYNC=no              # rsync: 873
+#LISTEN_SSH_ALT=no            # SSH (other port): 2222
+#LISTEN_TELNET=no             # Telnet: 23
+#LISTEN_VNC=no                # VNC: 5900
+#LISTEN_WEBMIN=no             # Webmin: 10000
+#LISTEN_X11=no                # X11: 6000
+
+# --- Windows ---
+#LISTEN_KERBEROS=no           # Kerberos: 88
+#LISTEN_MSRPC=no              # MSRPC: 135
+#LISTEN_MSSQL=no              # SQL Server: 1433
+#LISTEN_NETBIOS=no            # NetBIOS: 139
+#LISTEN_RDP=no                # RDP: 3389
+#LISTEN_SMB=no                # SMB: 445
+#LISTEN_WINRM=no              # WinRM: 5985,5986
+
+# --- Autres bases de données ---
+#LISTEN_CASSANDRA=no          # Cassandra: 9042
+#LISTEN_COUCHDB=no            # CouchDB: 5984
+#LISTEN_DB2=no                # IBM Db2: 50000
+#LISTEN_ELASTICSEARCH=no      # Elasticsearch: 9200
+#LISTEN_FIREBIRD=no           # Firebird: 3050
+#LISTEN_INFLUXDB=no           # InfluxDB: 8086
+#LISTEN_MEMCACHED=no          # Memcached: 11211
+#LISTEN_MONGODB=no            # MongoDB: 27017
+#LISTEN_ORACLE=no             # Oracle: 1521
+
+# --- Courriel, web, réseau, objets connectés ---
+#LISTEN_ADB=no                # Android ADB: 5555
+#LISTEN_CPANEL=no             # cPanel: 2083,2087
+#LISTEN_GRAFANA=no            # Grafana: 3000
+#LISTEN_HTTPS_ALT=no          # HTTPS (other port): 8443
+#LISTEN_HTTP_ALT=no           # HTTP (other ports): 8000,8080,8888
+#LISTEN_IMAP=no               # IMAP: 143
+#LISTEN_MIKROTIK=no           # MikroTik: 8291
+#LISTEN_MODBUS=no             # Modbus: 502
+#LISTEN_MQTT=no               # MQTT: 1883
+#LISTEN_POP3=no               # POP3: 110
+#LISTEN_PPTP=no               # PPTP: 1723
+#LISTEN_RABBITMQ=no           # RabbitMQ: 5672
+#LISTEN_SIP=no                # SIP: 5060
+
+# --- Ports sans nom ---
+# Numéros séparés par des virgules, en plus des services choisis
+#LISTEN_OTHER=

@@ -8667,6 +8667,16 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## honeypot-sensor.py
 
+### 1.1.20270102.142110 - One key per service to open or close its ports
+
+- Title: One key per service to open or close its ports.
+- Reason for the request: request of 2027-01-02: a way to turn each port on or off in the configuration, with examples of standard ports (Windows, Linux, Oracle...) off by default, and only the ports that our servers use open.
+- Changes: SERVICES (55 services), choose_services(), port_keys(), show_services() (new); keys LISTEN_SSH, LISTEN_HTTP... (yes, no or port numbers) and LISTEN_OTHER; option --services (key, ports and state of each service); PORTS and --ports are now empty by default and, when given, replace the services. Banners for FTP, SMTP, IMAP, POP3 and Telnet too, kept when a service is on another port. Names of the services in the report. Configuration examples, documentation 43, translation, completions.
+- Bugs fixed: none.
+- Safeguards and edge cases: open by default: FTP, HTTP, HTTPS, IMAPS, MySQL, Odoo, PostgreSQL, Proxmox, Redis, SMTP, SSH, TURN, XMPP. Closed from now on unless asked: RDP, VNC, SQL Server and MongoDB. Wrong value or unknown key: said at the start, and the default of the service is kept. Every service off: --install-service refuses.
+- Checks performed: test_honeypot_sensor (4 new tests: choice of the services, examples identical to the code, banner on another port), and the tests of configuration, translation, documentation and completions.
+- Action required: sudo honeypot-sensor.py --config-merge adds the new keys to a file created by 1.0; open the chosen ports in the firewall of Proxmox too. When nginx stays on the virtual machine: LISTEN_HTTP=no and LISTEN_HTTPS=no.
+
 ### 1.0.20270102.135058 - New program: who connects to ports where nobody has any business
 
 - Title: New program: who connects to ports where nobody has any business.

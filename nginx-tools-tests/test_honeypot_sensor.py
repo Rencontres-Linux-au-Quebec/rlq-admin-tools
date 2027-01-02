@@ -3,6 +3,7 @@ ENVIRONNEMENT = "commun"
 import importlib.util
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -57,10 +58,35 @@ class Pieces(EnvTest):
     def test_ports_and_addresses(self):
         self.assertEqual(self.m.parse_ports("5432, 22,22"), [22, 5432])
         self.assertEqual(self.m.parse_listen("203.0.113.5,2001:db8::5"), ["203.0.113.5", "2001:db8::5"])
-        for bad in ("", "0", "65536", "ssh", ",".join(str(p) for p in range(1, 70))):
+        for bad in ("", "0", "65536", "ssh", ",".join(str(p) for p in range(1, 200))):
             self.assertRaises(ValueError, self.m.parse_ports, bad)
         for bad in ("", "example.org", "1.2.3"):
             self.assertRaises(ValueError, self.m.parse_listen, bad)
+
+    def test_services_of_the_configuration(self):
+        chosen, problems = self.m.choose_services({})
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(chosen), sorted(k for k, v in self.m.SERVICES.items() if v[2]))
+        for key in ("SSH", "HTTP", "HTTPS", "FTP", "ODOO", "POSTGRESQL", "MYSQL", "PROXMOX"):
+            self.assertIn(key, chosen)
+        for key in ("RDP", "SMB", "ORACLE", "MSSQL"):
+            self.assertNotIn(key, chosen)
+        chosen, problems = self.m.choose_services({"LISTEN": "203.0.113.5", "LISTEN_SSH": "no", "LISTEN_ORACLE": "yes", "LISTEN_HTTP": "80, 8081", "LISTEN_OTHER": "7777",
+                                                   "LISTEN_FTP": "maybe", "LISTEN_RDP": "99999", "LISTEN_NOTHING": "yes"})
+        self.assertEqual((chosen.get("SSH"), chosen["ORACLE"], chosen["HTTP"], chosen["OTHER"], chosen["FTP"], chosen.get("RDP")), (None, [1521], [80, 8081], [7777], [21], None))
+        self.assertEqual(sorted(p.split("=")[0] for p in problems), ["LISTEN_FTP", "LISTEN_NOTHING", "LISTEN_RDP"])
+
+    def test_every_service_is_in_the_examples_with_its_default(self):
+        self.assertLessEqual(set(self.m.BANNERS), set(self.m.SERVICES))
+        for language in ("en", "fr"):
+            with open(script_path(f"doc/{language}/honeypot-sensor.conf.example"), encoding="utf-8") as f:
+                found = dict(re.findall(r"^#LISTEN_([A-Z0-9_]+)=(\w*)", f.read(), re.M))
+            self.assertEqual(found.pop("OTHER"), "")
+            self.assertEqual(found, {k: "yes" if v[2] else "no" for k, v in self.m.SERVICES.items()}, language)
+
+    def test_usual_ports_are_not_shared(self):
+        ports = [p for _name, usual, _default in self.m.SERVICES.values() for p in self.m.parse_ports(usual)]
+        self.assertEqual(len(ports), len(set(ports)))
 
     def test_what_a_stranger_sends_cannot_act_on_a_terminal_or_forge_a_line(self):
         history = self.m.History(90)
@@ -113,7 +139,7 @@ class Pieces(EnvTest):
         rows = [c.args[0] for c in self.out.call_args_list if not c.args[0].startswith("#")]
         self.assertEqual([r.split("\t")[:3] for r in rows], [["8.8.8.8", "2", "22,5432"], ["9.9.9.9", "1", "22"]])
         self.out.reset_mock()
-        self.m.report(data)
+        self.m.report(data, self.m.port_keys({}))
         self.assertIn("nginx-log-audit.sh", self.out.call_args_list[-1].args[0])
 
     def test_never_as_root(self):
@@ -219,6 +245,25 @@ class Program(EnvTest):
         with open(self.path("log"), encoding="utf-8") as f:
             self.assertEqual(f.read().splitlines(), ["daemon-reload", "enable honeypot-sensor.service", "restart honeypot-sensor.service",
                                                      "disable --now honeypot-sensor.service", "daemon-reload"])
+
+    def test_service_on_another_port_keeps_its_banner(self):
+        ssh, other = free_ports(2)
+        off = "".join(f"LISTEN_{k}=no\n" for k, v in load().SERVICES.items() if v[2] and k != "SSH")
+        conf = self.write("honeypot.conf", f"LISTEN=127.0.0.1\nLISTEN_SSH={ssh}\nLISTEN_OTHER={other}\n{off}")
+        code, text = self.run_program("-c", conf, "--services")
+        self.assertEqual(code, 0, text)
+        self.assertRegex(text, rf"open +LISTEN_SSH +SSH +{ssh}\n")
+        self.assertRegex(text, r"- +LISTEN_HTTP +HTTP +80\n")
+        p = subprocess.Popen([*self.command, "en", "-c", conf, "--record"], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.communicate()))
+        line = next(x for x in p.stderr if "Listening on" in x)
+        self.assertIn(f"ports {', '.join(str(x) for x in sorted((ssh, other)))}\n", line)
+        with socket.create_connection(("127.0.0.1", ssh), 10) as c:
+            self.assertTrue(c.recv(100).startswith(b"SSH-2.0-"))
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=30)
+        everything_off = self.write("off.conf", off + "LISTEN_SSH=no\n")
+        self.assertEqual(self.run_program("-c", everything_off, "--install-service")[0], 2)
 
     def test_wrong_values(self):
         for args in (("--ports", "ssh"), ("--listen", "here"), ("--days", "0"), ("--keep-days", "0")):
