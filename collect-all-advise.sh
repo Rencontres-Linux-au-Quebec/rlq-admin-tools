@@ -125,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.70.20270102.124204"
+readonly SCRIPT_VERSION="1.71.20270102.134901"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
