@@ -18100,6 +18100,16 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## system-hardening.sh
 
+### 1.43.20270102.105439 - EGRESS_LOG: log of the new outgoing connections, and --egress-report
+
+- Title: log of the new outgoing connections of a container (chain RLQ_OUT), and --egress-report to read it.
+- Reason for the request: request of 2027-01-02: save the outgoing traffic that a block would stop, to check the connections of the servers regularly (command-and-control detection).
+- Changes: key EGRESS_LOG (default yes, in doc/en and doc/fr system-hardening.conf.example); section 7 bis: EGRESS_CHAIN, EGRESS_RATE, EGRESS_BURST, egress_fill(), egress_remove(), egress_apply(), egress_report(); egress_apply after firewall_apply in --update; egress_remove at the start of fw_rollback (so --rollback removes the chain); option --egress-report (help, parsing, dispatch); completions regenerated; nginx-tools-tests/test_system_hardening_egress.py (new).
+- Bugs fixed: none.
+- Safeguards and edge cases: log only, nothing is dropped, so no connection can be blocked by this change; only in a container with iptables, with --update, never on a BigBlueButton server, YunoHost or firewalld; the chain is jumped to at the END of OUTPUT; a refused rule removes the chain again; DNS, NTP, loopback and tailscale0 are not logged; the log is rate limited (30 per minute, burst 100) to protect the SATA disks; a rollback removes the chain; the report reads the kernel log of the last 24 hours only and lists the destinations missing from STATE_DIR/egress-known.txt.
+- Checks performed: unit tests with a fake iptables and a fake journalctl (nginx-tools-tests/test_system_hardening_egress.py: rules, log only, removal, report, option in --help); bash syntax check of system-hardening.sh.
+- Action required: to run in a container with --update (root). Then --egress-report after a day. Put the known destinations (one address per line) in /var/lib/system-hardening/egress-known.txt. Enforcement (DROP) is not part of this version.
+
 ### 1.42.20261231.144956 - Fedora and RHEL: the AIDE commands of Debian are never called
 
 - Title: Fedora and RHEL: the AIDE commands of Debian are never called.

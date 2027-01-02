@@ -88,7 +88,7 @@ for _d in /usr/local/sbin /usr/sbin /sbin; do [[ -n "${NGINX_TOOLS_TESTS:-}" ]] 
 # (During the test suite, NGINX_TOOLS_TESTS disables this addition: the real system commands stay out of reach.)
 export PATH
 
-readonly SCRIPT_VERSION="1.42.20261231.144956"
+readonly SCRIPT_VERSION="1.43.20270102.105439"
 readonly SCRIPT_NAME="system-hardening"
 SCRIPT_FILE="$(basename "${BASH_SOURCE[0]}")"
 readonly SCRIPT_FILE
@@ -263,6 +263,7 @@ usage() {
         "rewrite the configuration file from the NEW default configuration, keeping its values (copy FILE.bak-YYYYMMDD-HHMMSS), then exit")"
     opt "--disable-services NAMES" "$(t "avec --update : arrête et désactive ces services inutilisés, séparés par des virgules (ex. rpcbind) ; --rollback les réactive" \
         "with --update: stop and disable these unused services, separated by commas (e.g. rpcbind); --rollback enables them again")"
+    opt "--egress-report" "$(t "journal des connexions sortantes nouvelles (chaîne RLQ_OUT, EGRESS_LOG) sur 24 h : par destination et port, et celles absentes de egress-known.txt" "log of the new outgoing connections (chain RLQ_OUT, EGRESS_LOG) over 24 h: per destination and port, and those missing from egress-known.txt")"
     opt "-h, --help" "$(t "affiche cette aide et quitte" "show this help and exit")"
     opt "--integrity-refresh" "$(t "après le contrôle quotidien d'AIDE (utilisé par sa minuterie) : garde le rapport, puis nouvelle référence si des paquets ont été mis à jour" \
         "after the daily check of AIDE (used by its timer): keep the report, then a new baseline when packages were updated")"
@@ -293,7 +294,7 @@ usage() {
         "Configuration (keys, one per line; template: doc/en/system-hardening.conf.example):")"
     local key
     for key in "LANGUAGE=auto" "VERBOSE=no" "UNATTENDED_UPGRADES=yes" "AUTOMATIC_REBOOT=no" "AUTOMATIC_REBOOT_TIME=03:30" "AUDITD=yes" \
-               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "ROOT_MAIL_TO=" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
+               "AUDIT_WATCH_CONTAINERS=yes" "AIDE=yes" "AIDE_CHECKSUMS=sha512" "AIDE_EXCLUDE=" "AIDE_REBASE_AFTER_UPDATE=yes" "DISABLE_SERVICES=" "FAIL2BAN=yes" "EGRESS_LOG=yes" "FIREWALL=yes" "GLANCES_EVENTS=yes" "NOTIFY=yes" "NOTIFY_TIME=07:30" "NOTIFY_ALWAYS=no" "PCP_LOCAL=no" "ROOT_MAIL_TO=" "SSH_KEYS_REVOKED=" "SUDO_ADMINS=" "SUDO_ADMIN_MINUTES=15" "TAILSCALE_GUESTS=" "TAILSCALE_OWNER=" "TAILSCALE_WHITE_LIST=yes"; do
         printf '  %s%s%s=%s\n' "$C_CYAN" "${key%%=*}" "$C_RESET" "${key#*=}"
     done
 }
@@ -301,10 +302,10 @@ usage() {
 # load_settings: values of the configuration file(s), defaults otherwise (the command line has priority, read afterwards).
 load_settings() {
     VERBOSE=0; yes_value "${CFG[VERBOSE]:-no}" && VERBOSE=1
-    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1; AIDE_REBASE=1; DO_GLANCES=1
+    DO_UU=1; DO_AUDIT=1; DO_AIDE=1; DO_NOTIFY_TIMER=1; AUTO_REBOOT=0; NOTIFY_ALWAYS=0; WATCH_CONTAINERS=1; DO_FIREWALL=1; DO_FAIL2BAN=1; PCP_LOCAL=0; DO_TAILSCALE_LIST=1; AIDE_REBASE=1; DO_GLANCES=1; DO_EGRESS=1
     local key var
     for key in UNATTENDED_UPGRADES:DO_UU AUDITD:DO_AUDIT AIDE:DO_AIDE AIDE_REBASE_AFTER_UPDATE:AIDE_REBASE NOTIFY:DO_NOTIFY_TIMER AUTOMATIC_REBOOT:AUTO_REBOOT \
-               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN GLANCES_EVENTS:DO_GLANCES PCP_LOCAL:PCP_LOCAL TAILSCALE_WHITE_LIST:DO_TAILSCALE_LIST; do
+               NOTIFY_ALWAYS:NOTIFY_ALWAYS AUDIT_WATCH_CONTAINERS:WATCH_CONTAINERS EGRESS_LOG:DO_EGRESS FIREWALL:DO_FIREWALL FAIL2BAN:DO_FAIL2BAN GLANCES_EVENTS:DO_GLANCES PCP_LOCAL:PCP_LOCAL TAILSCALE_WHITE_LIST:DO_TAILSCALE_LIST; do
         var="${key#*:}"; key="${key%%:*}"
         [[ -n "${CFG[$key]:-}" ]] || continue
         if yes_value "${CFG[$key]}"; then printf -v "$var" '%s' 1
@@ -2112,6 +2113,7 @@ while [[ $# -gt 0 ]]; do
             if [[ $# -lt 2 ]]; then { t "option --disable-services : noms de services séparés par des virgules attendus" "option --disable-services: service names separated by commas expected"; echo; } >&2; exit 2; fi
             SERVICES_CLI="$2"; SERVICES_CLI_SET=1; shift 2 ;;
         --disable-services=*) SERVICES_CLI="${1#--disable-services=}"; SERVICES_CLI_SET=1; shift ;;
+        --egress-report) MODE="egress-report"; shift ;;
         -h|--help) DO_HELP=1; shift ;;
         --integrity-refresh) MODE="integrity-refresh"; shift ;;
         --integrity-report) MODE="integrity-report"; shift ;;
@@ -2687,6 +2689,7 @@ fw_firewalld_rollback() {      # true when firewalld had been started by this pr
 # fw_rollback: chain RLQ_INPUT removed and INPUT policy ACCEPT (IPv4, and IPv6 when the chain is there); true when something changed.
 fw_rollback() {
     local cmd changed=1
+    egress_remove
     for cmd in iptables ip6tables; do
         have "$cmd" || continue
         "$cmd" -S "$FW_CHAIN" >/dev/null 2>&1 || continue
@@ -2705,6 +2708,86 @@ fw_rollback() {
         done
     fi
     return "$changed"
+}
+
+# --- 7 bis. Outgoing connections (1.43, EGRESS_LOG=yes, only with --update, containers with iptables). The chain RLQ_OUT is jumped to at the
+# END of OUTPUT and LOGS every NEW outgoing connection (rate limited, EGRESS_RATE), except lo, replies, DNS, NTP and tailscale0. Nothing is
+# dropped: this is a log, to see what a compromised server would call out to before blocking anything. --egress-report reads it (24 h).
+# A BigBlueButton server, YunoHost and firewalld are never touched here.
+EGRESS_CHAIN="RLQ_OUT"
+EGRESS_RATE="30/minute"
+EGRESS_BURST=100
+EGRESS_CMD=iptables
+
+# egress_fill: the chain RLQ_OUT (emptied first), its rules, then the jump at the end of OUTPUT. Returns 1 at the first refused rule.
+egress_fill() {
+    "$EGRESS_CMD" -N "$EGRESS_CHAIN" 2>/dev/null || "$EGRESS_CMD" -F "$EGRESS_CHAIN" || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -o lo -j ACCEPT || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -o tailscale0 -j ACCEPT || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -p udp --dport 53 -j ACCEPT || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -p tcp --dport 53 -j ACCEPT || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -p udp --dport 123 -j ACCEPT || return 1
+    "$EGRESS_CMD" -A "$EGRESS_CHAIN" -m conntrack --ctstate NEW -m limit --limit "$EGRESS_RATE" --limit-burst "$EGRESS_BURST" \
+        -j LOG --log-prefix "RLQ-EGRESS " --log-level 6 || return 1
+    "$EGRESS_CMD" -C OUTPUT -j "$EGRESS_CHAIN" 2>/dev/null || "$EGRESS_CMD" -A OUTPUT -j "$EGRESS_CHAIN" || return 1
+}
+
+# egress_remove: the jump from OUTPUT and the chain RLQ_OUT removed (rollback, or a fill refused). Nothing when the chain is absent.
+egress_remove() {
+    have iptables || return 0
+    "$EGRESS_CMD" -S "$EGRESS_CHAIN" >/dev/null 2>&1 || return 0
+    "$EGRESS_CMD" -D OUTPUT -j "$EGRESS_CHAIN" 2>/dev/null || true
+    "$EGRESS_CMD" -F "$EGRESS_CHAIN" 2>/dev/null || true
+    "$EGRESS_CMD" -X "$EGRESS_CHAIN" 2>/dev/null || true
+    pass "$(t "chaîne $EGRESS_CHAIN retirée : le journal des connexions sortantes est arrêté" "chain $EGRESS_CHAIN removed: the outgoing connection log is stopped")"
+}
+
+# egress_apply: --update with EGRESS_LOG=yes, in a container with iptables. Log only: the chain is saved with the other rules when netfilter-persistent exists.
+egress_apply() {
+    (( DO_EGRESS == 1 )) || return 0
+    in_container || return 0
+    have iptables || return 0
+    if have yunohost || have bbb-conf || (( DNF == 1 )); then return 0; fi
+    echo "  $(t "Plan : chaîne $EGRESS_CHAIN : journal des connexions sortantes NOUVELLES (rien n'est bloqué), au plus $EGRESS_RATE" \
+        "Plan: chain $EGRESS_CHAIN: log of NEW outgoing connections (nothing is blocked), at most $EGRESS_RATE")"
+    if ! egress_fill; then
+        egress_remove
+        fail "$(t "iptables a refusé la chaîne $EGRESS_CHAIN : sortie inchangée" "iptables refused the chain $EGRESS_CHAIN: output unchanged")"
+        return 0
+    fi
+    pass "$(t "journal des connexions sortantes actif (journalctl -k | grep RLQ-EGRESS ; --egress-report)" "outgoing connection log active (journalctl -k | grep RLQ-EGRESS ; --egress-report)")"
+    if have netfilter-persistent; then
+        run netfilter-persistent save >/dev/null 2>&1 || true
+        local f
+        for f in "$IPTABLES_DIR/rules.v4" "$IPTABLES_DIR/rules.v6"; do
+            if [[ -f "$f" ]] && grep -q 'f2b-' "$f"; then sed -i '/f2b-/d' "$f"; fi
+        done
+    fi
+}
+
+# egress_report: --egress-report, the NEW outgoing connections of the last 24 h, per destination and port, with the destinations
+# that are not in STATE_DIR/egress-known.txt (one address per line, written by hand). Reads the kernel log only.
+egress_report() {
+    local known="$STATE_DIR/egress-known.txt" lines dests kf="$STATE_DIR/egress-known.txt"
+    title "$(t "Connexions sortantes journalisées (24 h)" "Logged outgoing connections (24 h)")"
+    if ! have journalctl; then fail "$(t "journalctl absent : impossible de lire le journal du noyau" "journalctl missing: cannot read the kernel log")"; return 0; fi
+    lines="$(journalctl -k --since "24 hours ago" --no-pager -o cat 2>/dev/null | grep 'RLQ-EGRESS ' || true)"
+    if [[ -z "$lines" ]]; then
+        echo "  $(t "aucune connexion sortante journalisée : chaîne $EGRESS_CHAIN absente (--update avec EGRESS_LOG=yes) ou aucune sortie" \
+            "no outgoing connection logged: chain $EGRESS_CHAIN missing (--update with EGRESS_LOG=yes) or no outgoing traffic")"
+        return 0
+    fi
+    echo "  $(t "par destination et port (nombre, protocole, adresse:port) :" "per destination and port (count, protocol, address:port):")"
+    awk '{ dst = ""; dp = ""; pr = ""
+           for (i = 1; i <= NF; i++) { if ($i ~ /^DST=/) dst = substr($i, 5); if ($i ~ /^DPT=/) dp = substr($i, 5); if ($i ~ /^PROTO=/) pr = substr($i, 7) }
+           print pr " " dst ":" dp }' <<<"$lines" | sort | uniq -c | sort -rn | head -40 | sed 's/^/    /'
+    dests="$(awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^DST=/) print substr($i, 5) }' <<<"$lines" | sort -u)"
+    [[ -r "$kf" ]] || kf=/dev/null
+    echo "  $(t "adresses de destination absentes de $known :" "destination addresses missing from $known:")"
+    local manquantes
+    manquantes="$(grep -vxFf "$kf" <<<"$dests" || true)"
+    if [[ -n "$manquantes" ]]; then sed 's/^/    NOUVEAU \/ NEW: /' <<<"$manquantes"; else echo "    $(t "aucune" "none")"; fi
 }
 
 # --- 8. fail2ban (1.9), in a container (like step 7): installed, started, jails loaded, and each banned address present in the firewall (a ban that does not ---
@@ -3702,8 +3785,9 @@ case "$MODE" in
     update)
         if ! is_root; then echo "${C_RED}$(t "ERREUR : --update demande root (sudo)." "ERROR: --update needs root (sudo).")${C_RESET}" >&2; exit 1; fi
         update_trace start
-        uu_apply; audit_apply; aide_apply; notify_apply; root_mail_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply; ssh_keys_check
+        uu_apply; audit_apply; aide_apply; notify_apply; root_mail_apply; collect_apply; roles_apply; ssh_check; ssh_check_pq; firewall_apply; egress_apply; fail2ban_apply; services_apply; vpn_list_apply; tailscale_check; glances_apply; ssh_keys_check
         update_trace end "$N_FAIL" ;;
+    egress-report) egress_report ;;
     rollback) rollback ;;
     integrity-refresh) aide_refresh ;;
     integrity-report) aide_report; if (( N_FAIL > 0 )); then exit 1; fi; exit 0 ;;
