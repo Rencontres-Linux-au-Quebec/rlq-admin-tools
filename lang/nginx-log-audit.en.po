@@ -1007,6 +1007,12 @@ msgstr "      Ban kept."
 msgid "      Pour lever (avec confirmation) : nginx-log-audit.sh --unban "
 msgstr "      To lift (with confirmation): nginx-log-audit.sh --unban "
 
+msgid " (serveur "
+msgstr " (server "
+
+msgid ", tout l'historique : "
+msgstr ", full history: "
+
 msgid " ENQUÊTE SUR "
 msgstr " INVESTIGATION OF "
 

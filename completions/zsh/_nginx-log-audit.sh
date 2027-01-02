@@ -7,7 +7,7 @@ _arguments -s \
   '--ban[ban IP at the firewall (evidence shown, justification and confirmation asked)]:IP:' \
   '--ban-days[with --ban - duration of THIS ban in days, whatever the origin (0 - no expiry)]:N:' \
   '--ban-days-hosting[length of a ban of a hosting or cloud address, in days (default - 30; 0 - no expiry)]:N:' \
-  '--ban-days-isp[duration of a ban of an access provider address, in days (default - 90; 0 - no expiry)]:N:' \
+  '--ban-days-isp[duration of a ban of an access provider address, in days (default - 30; 0 - no expiry)]:N:' \
   '--ban-days-other[duration of a ban of an address of unknown origin, in days (default - 365; 0 - no expiry)]:N:' \
   '--ban-days-vpn[duration of a ban of a VPN, Tor or relay exit, in days (default - 7; 0 - no expiry)]:N:' \
   '--ban-history[journal of the bans and lifts, manual and automatic (fail2ban) - date, time, justification, origin (read-only)]' \

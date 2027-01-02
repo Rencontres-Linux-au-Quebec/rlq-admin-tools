@@ -1,4 +1,5 @@
 """Tests of apps/_csv_collecte.py: the daily tables and the bans of the collection become CSV files."""
+ENVIRONNEMENT = "commun"   # the daily tables of every server, read from the collection
 import csv
 import os
 import shutil
