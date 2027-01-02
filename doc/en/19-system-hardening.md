@@ -132,6 +132,18 @@ Never removed: the last key of an account, those of the collect account, and, on
 
 The first `--update` keeps the list of the keys present: this is the reference (`/var/lib/system-hardening/ssh-keys-known.txt`). From then on, a key that is not in this list is reported at each run, with its last use, until somebody recognizes it with `--clean-ssh-keys`. `--update` never accepts it by itself. A known key added to another account is an added key too. Read the list before the first `--update`: everything present at that time becomes the reference.
 
+## Reputation of the addresses of the server (1.45)
+
+```bash
+system-hardening.sh --dns-block-check 192.0.2.10,192.0.2.11
+```
+
+Asks Spamhaus ZEN and Barracuda whether these IPv4 addresses are listed. Nothing is changed or banned. Exit code 1 when an address is listed.
+
+Each list is tested first: `127.0.0.2` must be listed and `127.0.0.1` must not be (RFC 5782). Otherwise the list gives no verdict. So a resolver that blocks the list, a failure or a timeout is never shown as "not listed".
+
+Spamhaus refuses the public resolvers, and some hosting providers block these lists. Solution: a local resolver (`apt install unbound`), then `DNS_BLOCK_RESOLVER=127.0.0.1` in the configuration. Barracuda can ask for the address of the resolver to be registered on its site. SORBS has been closed since June 2024.
+
 ## Files written
 
 Only files of its own, removed by `--rollback`, and the `Checksums` line of `/etc/aide/aide.conf` (old line kept in a comment, put back by `--rollback`): `/etc/apt/apt.conf.d/52rlq-unattended-upgrades`, `/etc/audit/rules.d/60-rlq-hardening.rules`, `/etc/aide/aide.conf.d/99_rlq_exclusions`, `/etc/systemd/system/system-hardening-notify.service` and `.timer`. No other file of the distribution is modified. The packages (`unattended-upgrades`, `auditd`, `aide`) and the AIDE database stay after `--rollback`.
