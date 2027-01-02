@@ -111,7 +111,7 @@ A firewall ban is no longer permanent: an address changes hands over time (a clo
 |---|---|---|---|
 | VPN, Tor, relay (checked first) | owner of the block (RDAP) or official list of the Tor exits | `BAN_DAYS_VPN` (`--ban-days-vpn`) | 7 days |
 | hosting provider, cloud | reverse DNS (AWS, OVH, Vultr...) or owner of the block (RDAP) | `BAN_DAYS_HOSTING` (`--ban-days-hosting`) | 30 days |
-| access provider | reverse DNS of a subscriber line (dsl, cable, pool, dyn..., or the address written in the name) | `BAN_DAYS_ISP` (`--ban-days-isp`) | 90 days |
+| access provider | reverse DNS of a subscriber line (dsl, cable, pool, dyn..., or the address written in the name) | `BAN_DAYS_ISP` (`--ban-days-isp`) | 30 days |
 | unknown | neither | `BAN_DAYS_OTHER` (`--ban-days-other`) | 365 days |
 
 `0` = no expiry. `--ban IP --ban-days N` sets the duration of that ban only, whatever the origin. On a terminal, without `--ban-days` or `--yes`, `--ban IP` asks for the number of days after the confirmation and proposes the default of the origin (Enter accepts it). The expiry date and the origin are written in `bans.tsv` (columns 6 and 7) and shown by `--investigate` and `--ban-history`.
