@@ -3639,6 +3639,16 @@ done on the headers of the final page, as before. The other [FAIL] lines on HSTS
 
 ## collect-all-advise.sh
 
+### 1.69.20270102.120619 - Start and end of the collection window in the archive
+
+- Title: Start and end of the collection window in the archive.
+- Reason: request of 2027-01-02: the archive must say from when to when its data were collected, so that the 12-month charts know how far back the collection reaches.
+- Changes: the folder of each collection gets debut-collecte.txt (keys start, end and timezone, local time of the host), written just before the archive and packed in it. The archive step (archiver) packs this file. SCRIPT_VERSION 1.69.
+- Bugs fixed: none.
+- Guards and edge cases: the file is written with "|| true" so that a full disk or a missing folder never stops the collection. No option and no configuration key added, so no template, completion or translation change is needed.
+- Checks: bash -n on the script; test test_collect_all_advise.py checks that the file is written and packed.
+- Action required from the user: none.
+
 ### 1.68.20261230.132811 - Option --color and key COLOR
 
 - Title: Option --color and key COLOR.

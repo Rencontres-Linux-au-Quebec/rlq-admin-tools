@@ -1254,6 +1254,15 @@ echo "# fake report" > "$dest"
         self.assertEqual(r.returncode, 1)
         self.assertIn("TIMER_TIME refusé", r.stdout + r.stderr) if os.geteuid() == 0 else self.assertIn("en root", r.stdout + r.stderr)
 
+    def test_debut_collecte_ecrit_et_archive(self):
+        # 1.69: debut-collecte.txt is written before the archive and packed in it (static check of the script)
+        with open(PROG, encoding="utf-8") as f:
+            texte = f.read()
+        self.assertIn("debut-collecte.txt", texte)
+        self.assertIn("printf 'start=%s\\n' \"$DEBUT_COLLECTE\"", texte)
+        self.assertIn("-name 'debut-collecte.txt'", texte)
+        self.assertLess(texte.index("debut-collecte.txt\" 2>/dev/null"), texte.index("archiver || ARCHIVE_OK=0"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -125,7 +125,7 @@
 
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.68.20261230.132811"
+readonly SCRIPT_VERSION="1.69.20270102.120619"
 # Roots of the raw logs and of the archive of the logs (variables only for the tests).
 RACINE_LOG="${NGINX_TOOLS_LOG_ROOT:-/var/log}"
 RACINE_VAR="${NGINX_TOOLS_VAR_ROOT:-/var/lib}"
@@ -1383,7 +1383,7 @@ archiver() {
     # 1.44: the SQL verdict of the day is copied next to the reports, so that the archive carries it (same name, unique per host and day)
     verdict="$RACINE_VAR/$SCRIPT_NAME/$hote.$date_jour.sqli-verdict.txt"
     if [[ -f "$verdict" ]]; then cp -p "$verdict" "$RUN/" 2>/dev/null || true; fi
-    if ! (cd "$RUN" && find . \( -name '*.md' -o -name 'security-updates.txt' -o -name 'script-views.txt' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
+    if ! (cd "$RUN" && find . \( -name '*.md' -o -name 'security-updates.txt' -o -name 'script-views.txt' -o -name 'debut-collecte.txt' -o -name "$hote.$date_jour.sqli-verdict.txt" \) -print0 | tar --null -T - -cJf "$archive"); then
         printf '%s\n' "${C_RED}[ATTN]$C_RESET $(t "archive non créée" "archive not created") : $archive"
         return 1
     fi
@@ -2412,6 +2412,9 @@ SQLI_OK=1
 if (( SQLI_EVIDENCE == 1 )); then
     collecter_preuves_sqli || SQLI_OK=0
 fi
+
+# 1.69: the start and the end of the collection window, local time of the host, in the folder of the archive (debut-collecte.txt)
+{ printf 'start=%s\n' "$DEBUT_COLLECTE"; printf 'end=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"; printf 'timezone=%s\n' "$(date +%Z)"; } >"$RUN/debut-collecte.txt" 2>/dev/null || true
 
 ARCHIVE_OK=1
 if (( SECURITY == 1 )); then relever_securite; fi      # 1.51: before the archive, which carries security-updates.txt
