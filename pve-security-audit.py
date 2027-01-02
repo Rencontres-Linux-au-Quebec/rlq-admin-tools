@@ -84,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.69.20261230.224318"
+__version__ = "1.71.20270102.141230"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -189,12 +189,73 @@ OS_PROBE = "\n".join([
     ". /etc/os-release 2>/dev/null",
     'printf "ID=%s\\nCODENAME=%s\\nPRETTY=%s\\n" "$ID" "${VERSION_CODENAME:-}" "${PRETTY_NAME:-}"',
     'printf "KERNEL=%s\\n" "$(uname -r)"',
+    'printf "VERSION=%s\\n" "${VERSION_ID:-}"',
     "if [ -f /var/run/reboot-required ]; then echo REBOOT=1; else echo REBOOT=0; fi",
     # 1.49: the ZFS module loaded in the running kernel and the userland installed; empty when ZFS is absent
     'printf "ZFS_RUNNING=%s\\n" "$(cat /sys/module/zfs/version 2>/dev/null)"',
     'printf "ZFS_INSTALLED=%s\\n" "$(dpkg-query -W -f=\'${Version}\' zfsutils-linux 2>/dev/null)"',
     PQ_PROBE,
 ])
+
+
+def ubuntu_version_key(version):
+    """1.70: "26.04" -> (26, 4); None when the version is not a release number."""
+    match = UBUNTU_VERSION_RE.match((version or "").strip())
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+def ubuntu_is_lts(version):
+    """1.70: an LTS release is published in April of an even year (24.04, 26.04)."""
+    key = ubuntu_version_key(version)
+    return key is not None and key[0] % 2 == 0 and key[1] == 4
+
+
+def ubuntu_pro_attached(output):
+    """1.70: True when Ubuntu Pro is attached, False when it is not (or no Pro client), None when the answer cannot be read."""
+    text = (output or "").strip()
+    if "NO_PRO_CLIENT" in text:
+        return False
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or "attached" not in data:
+        return None
+    return bool(data.get("attached"))
+
+
+def parse_meta_release_lts(text):
+    """1.70: version keys of the LTS releases listed in the Ubuntu meta-release file ("Version: 26.04 LTS")."""
+    versions = set()
+    for line in (text or "").splitlines():
+        if line.startswith("Version:") and line.strip().endswith(" LTS"):
+            key = ubuntu_version_key(line.split(":", 1)[1].strip()[:-len(" LTS")])
+            if key is not None:
+                versions.add(key)
+    return versions
+
+
+def ubuntu_lts_releases():
+    """1.70/1.71: LTS releases known from the Ubuntu meta-release file; read once per run (3 attempts, 5 s apart), empty when unreadable."""
+    if not UBUNTU_LTS_CACHE:
+        text = ""
+        for attempt in range(UBUNTU_RELEASES_ATTEMPTS):
+            if attempt:
+                time.sleep(UBUNTU_RELEASES_DELAY)
+            try:
+                with urllib.request.urlopen(UBUNTU_RELEASES_URL, timeout=30) as response:
+                    text = response.read().decode("utf-8", "replace")
+                break
+            except (OSError, ValueError):
+                continue
+        UBUNTU_LTS_CACHE.append(parse_meta_release_lts(text))
+    return UBUNTU_LTS_CACHE[0]
+
+
+def newer_lts_known(version, lts_versions):
+    """1.70: True when an LTS release newer than this release number is known."""
+    key = ubuntu_version_key(version)
+    return key is not None and any(item > key for item in lts_versions)
 
 
 def zfs_needs_reboot(running, installed):
@@ -222,6 +283,17 @@ AGENT_INSTALL = ("if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=no
                  "qemu-guest-agent >/dev/null 2>&1; echo AGENT_RC=$?; else echo AGENT_RC=127; fi; "
                  "systemctl start qemu-guest-agent >/dev/null 2>&1; echo AGENT_SVC=$(systemctl is-active qemu-guest-agent 2>/dev/null)")
 AGENT_POINTS = 5
+# 1.70: Ubuntu Pro (ESM) on an LTS release, and a non-LTS release while a newer LTS is available (points each, cap = points)
+UBUNTU_PRO_POINTS = 10
+NEWER_LTS_POINTS = 10
+UBUNTU_RELEASES_URL = "https://changelogs.ubuntu.com/meta-release-lts"
+UBUNTU_PRO_PROBE = ('if command -v pro >/dev/null 2>&1; then pro status --format json 2>/dev/null; '
+                    'elif command -v ubuntu-advantage >/dev/null 2>&1; then ubuntu-advantage status --format json 2>/dev/null; '
+                    'else echo NO_PRO_CLIENT; fi; true')
+UBUNTU_VERSION_RE = re.compile(r"^(\d{2})\.(\d{2})$")
+UBUNTU_LTS_CACHE = []                        # 1.70: read once per run by ubuntu_lts_releases()
+UBUNTU_RELEASES_ATTEMPTS = 3                 # 1.71: the file is read 3 times at most ...
+UBUNTU_RELEASES_DELAY = 5                    # 1.71: ... with 5 seconds between two attempts
 
 
 def parse_agent_config(text):
@@ -799,6 +871,12 @@ MESSAGES = {
     "debsecan_value": ("%d (corrigeables : %d ; suite %s)", "%d (fixable: %d; suite %s)"),
     "debsecan_na": ("non applicable (Ubuntu : autre suivi de sécurité)", "not applicable (Ubuntu: another security tracker)"),
     "label_ubuntu_security": ("Mises à jour de sécurité en attente (Ubuntu)", "Pending security updates (Ubuntu)"),   # 1.51
+    "label_ubuntu_pro": ("Ubuntu Pro (mises à jour de sécurité étendues)", "Ubuntu Pro (extended security updates)"),   # 1.70
+    "ubuntu_pro_on": ("actif", "active"),                                                                               # 1.70
+    "ubuntu_pro_off": ("non actif : voir https://ubuntu.com/pro", "not active: see https://ubuntu.com/pro"),             # 1.70
+    "label_ubuntu_lts": ("Version LTS plus récente", "Newer LTS release"),                                               # 1.70
+    "ubuntu_lts_newer": ("version non LTS : passer à la LTS %s (une version non LTS n'a que quelques mois de soutien)",
+                         "non-LTS release: upgrade to LTS %s (a non-LTS release has only a few months of support)"),     # 1.70
     "label_time_check": ("Heure et fuseau (par rapport à Proxmox)", "Time and zone (against Proxmox)"),   # 1.52
     "time_host": ("fuseau de référence : %s", "reference time zone: %s"),   # 1.52
     "time_ok": ("identiques à l'hôte (%s)", "same as the host (%s)"),   # 1.52
@@ -1849,6 +1927,8 @@ class Target:
         self.codename = ""
         self.os_pretty = ""
         self.kernel = ""
+        self.ubuntu_version = ""
+        self.ubuntu_pro = None
         self.openssh = ""
         self.openssl = ""
         self.reboot = False
@@ -1928,6 +2008,10 @@ class Target:
         self.kernel = info.get("KERNEL", "")
         self.openssh = info.get("OPENSSH", "")
         self.openssl = info.get("OPENSSL", "")
+        self.ubuntu_version = info.get("VERSION", "")
+        if self.os_id == "ubuntu":                   # 1.70: Ubuntu Pro (ESM) status
+            _, pro_out, _ = self.run(UBUNTU_PRO_PROBE, 120)
+            self.ubuntu_pro = ubuntu_pro_attached(pro_out)
         self.reboot_file = info.get("REBOOT") == "1"
         self.reboot = self.reboot_file
         self.zfs_running = info.get("ZFS_RUNNING", "")          # 1.49
@@ -2480,12 +2564,23 @@ class Target:
             ("score_agent", 1 if agent_problem(self.agent) else 0, AGENT_POINTS, AGENT_POINTS),   # 1.61
             ("score_tailscale", 1 if tailscale_problem(self.tailscale) else 0, TAILSCALE_POINTS, TAILSCALE_POINTS),   # 1.65
             ("score_pq", 1 if self.post_quantum_not_ready() else 0, 10, 10),   # 1.40: not ready for post-quantum
+            ("score_ubuntu_pro", 1 if self.ubuntu_pro_missing() else 0, UBUNTU_PRO_POINTS, UBUNTU_PRO_POINTS),   # 1.70
+            ("score_newer_lts", 1 if self.newer_lts_available() else 0, NEWER_LTS_POINTS, NEWER_LTS_POINTS),   # 1.70
         ]
         deductions = []
         for key, count, points, cap in rules:
             if count and cap:
                 deductions.append((key, count, points, min(count * points, cap)))
         return max(0, 100 - sum(item[3] for item in deductions)), deductions
+
+    def ubuntu_pro_missing(self):
+        """1.70: an Ubuntu LTS release without an attached Ubuntu Pro (a Pro status that cannot be read is not counted)."""
+        return self.os_id == "ubuntu" and ubuntu_is_lts(self.ubuntu_version) and self.ubuntu_pro is False
+
+    def newer_lts_available(self):
+        """1.70: a non-LTS Ubuntu release while a newer LTS release is published (the non-LTS release has only months of support)."""
+        return (self.os_id == "ubuntu" and not ubuntu_is_lts(self.ubuntu_version)
+                and newer_lts_known(self.ubuntu_version, ubuntu_lts_releases()))
 
     def post_quantum_not_ready(self):
         """1.40: True when OpenSSH or OpenSSL is known to be too old for the post-quantum exchange; an unknown version is not counted."""
@@ -4059,6 +4154,11 @@ def render_target(target):
 
     system = target.os_pretty if (target.codename or "") in target.os_pretty else "%s (%s)" % (target.os_pretty, target.codename or "?")
     lines.append(row(tr("label_os"), system))
+    if target.os_id == "ubuntu" and ubuntu_is_lts(target.ubuntu_version):       # 1.70: Ubuntu Pro
+        pro = tr("unknown_value") if target.ubuntu_pro is None else tr("ubuntu_pro_on" if target.ubuntu_pro else "ubuntu_pro_off")
+        lines.append(row(tr("label_ubuntu_pro"), pro))
+    if target.newer_lts_available():                                            # 1.70: newer LTS release
+        lines.append(row(tr("label_ubuntu_lts"), tr("ubuntu_lts_newer", "%02d.%02d" % max(ubuntu_lts_releases()))))
     if target.uptime_s is None:                      # 1.31: uptime in hours and days
         lines.append(row(tr("label_uptime"), tr("unknown_value")))
     else:

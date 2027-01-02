@@ -1195,6 +1195,26 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.71.20270102.141230 - Meta-release file read 3 times, 5 seconds apart
+
+- Title: Meta-release file read 3 times, 5 seconds apart.
+- Reason for the request: request of 2027-01-02: the program must try to read https://changelogs.ubuntu.com/meta-release-lts, three times, with a delay of 5 seconds.
+- Changes: ubuntu_lts_releases(), constants UBUNTU_RELEASES_ATTEMPTS (3) and UBUNTU_RELEASES_DELAY (5). Same file, same cache (read once per run). No new option nor key.
+- Bugs fixed: none.
+- Safeguards and edge cases: when the three attempts fail, the LTS list is empty and no point is removed for a non-LTS release; the sleep happens only between two attempts.
+- Checks performed: unit tests of test_ubuntu_pro.py (three failures: three attempts, two sleeps of 5 s; failure then success: one sleep).
+- Action required: none.
+
+### 1.70.20270102.140800 - Ubuntu Pro and newer LTS release in the security score
+
+- Title: Ubuntu Pro and newer LTS release in the security score.
+- Reason for the request: request of 2027-01-02: Ubuntu Pro (free for personal use on up to 5 machines, see https://ubuntu.com/pro) should be enabled on every Ubuntu LTS server, and a non-LTS release (supported for a few months only) should be upgraded to the newer LTS release when one exists.
+- Changes: OS_PROBE reads VERSION_ID; UBUNTU_PRO_PROBE (pro status --format json, or ubuntu-advantage); ubuntu_version_key(), ubuntu_is_lts(), ubuntu_pro_attached(), parse_meta_release_lts(), ubuntu_lts_releases() (UBUNTU_RELEASES_URL, read once per run), newer_lts_known(); Target.ubuntu_version, Target.ubuntu_pro, ubuntu_pro_missing(), newer_lts_available(); criteria score_ubuntu_pro and score_newer_lts (10 points each, cap 10); rows for Ubuntu Pro and the newer LTS release in the report. No new option nor key.
+- Bugs fixed: none.
+- Safeguards and edge cases: a Pro status that cannot be read is not counted; without the meta-release file, no point is removed for a non-LTS release; a non-LTS release with no newer LTS release (for example 26.10 before 28.04) loses no point; Ubuntu Pro is read only on Ubuntu; only LTS releases (even year, April) are checked for Pro.
+- Checks performed: see the tests of test_pve_security_audit.py (LTS detection, Pro status parsing, meta-release parsing, newer LTS rule).
+- Action required: none.
+
 ### 1.69.20261230.224318 - Old packages of a previous Debian release reported apart
 
 - Title: Old packages of a previous Debian release reported apart, removed packages no longer counted.
