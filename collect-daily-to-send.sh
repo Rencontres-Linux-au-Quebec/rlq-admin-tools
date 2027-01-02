@@ -35,7 +35,7 @@
 # ========================================================================================================================
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.20.20270101.183203"
+readonly SCRIPT_VERSION="1.21.20270101.212714"
 readonly SCRIPT_NAME="collect-daily-to-send"
 readonly SCRIPT_COLLECTE="collect-all-advise"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -592,9 +592,19 @@ extraire_csv() {
         manque "$(t "apps/_csv_collecte.py absent : pas de CSV" "apps/_csv_collecte.py missing: no CSV")"
         return 0
     fi
-    if ! python3 "$TOOLS_DIR/apps/_csv_collecte.py" "$OUT" "$OUT/csv" --partial "$partiel" >"$OUT/csv.txt" 2>&1; then
+    # 1.21: the attack-advise reports and the bans.tsv files are inside the archives (archives/*.tar.xz), not at the top of the
+    # collection: only those files are extracted, each archive in its own folder, then the tables are made from them.
+    local src archive
+    src="$(mktemp -d)"
+    for archive in "$OUT"/archives/*.tar.xz; do
+        [[ -e "$archive" ]] || continue
+        mkdir -p "$src/${archive##*/}"
+        tar -xJf "$archive" -C "$src/${archive##*/}" --wildcards '*attack-advise-*.md' '*bans.tsv' 2>/dev/null || true
+    done
+    if ! python3 "$TOOLS_DIR/apps/_csv_collecte.py" "$src" "$OUT/csv" --partial "$partiel" >"$OUT/csv.txt" 2>&1; then
         manque "$(t "aucun tableau CSV dans la collecte : voir csv.txt" "no CSV table in the collection: see csv.txt")"
     fi
+    rm -rf "$src"
 }
 
 statut_archives() {
