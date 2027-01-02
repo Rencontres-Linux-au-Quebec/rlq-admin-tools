@@ -8299,6 +8299,16 @@ Action required from the user: none. The section appears in the export on each g
 
 ## collect-daily-to-send.sh
 
+### 1.21.20270101.212714 - CSV tables read from the archives of the collection
+
+- Title: CSV tables read from the archives of the collection.
+- Reason for the request: on the servers, the CSV step of version 1.20 reported "no CSV table in the collection" (rc 3) on every run: the attack-advise reports and the bans.tsv files are inside archives/*.tar.xz, and the script gave the helper the top folder of the collection, where they are not. The test suite had the same failure (22 tests, rc 3, also on main).
+- Changes: collect-daily-to-send.sh: extraire_csv extracts only *attack-advise-*.md and *bans.tsv from each archive (one folder per archive, in a temporary folder removed after use), then runs apps/_csv_collecte.py on it. test_collect_daily_to_send.py: the fake collection holds an attack-advise report in its lxc archive, and TOOLS_DIR links the apps folder, so the helper is found.
+- Bugs fixed: symptom: rc 3 and "[ATTN] no CSV table in the collection" on every run. Diagnosis: the helper walked the top folder of the collection, and the reports are only in the archives; the test fixture had no report and no link to apps/. Fix: extraction from the archives, fixture with a report.
+- Safeguards and edge cases: tar errors for an archive without the wanted files are ignored (an archive without reports is normal); the helper still returns 1 when no table can be made from the files found, so a missing table stays visible.
+- Checks performed: test_collect_daily_to_send and test_csv_collecte (33 tests) pass with the system PATH; test_conventions and test_docs (see the pull request).
+- Action required: rlq.sh --update (or collect-daily-to-send.sh --install-timer) on each server that runs the collection; then check csv.txt in the next collection.
+
 ### 1.20.20270101.183203 - CSV tables of the collection, made on the host
 
 Reason: the daily analysis needed the two CSV tables (one row per day and machine, and the bans) in the .tar. They were made by hand from the collection, with a script kept outside the repository.

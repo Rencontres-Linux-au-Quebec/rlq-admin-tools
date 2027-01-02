@@ -33,6 +33,7 @@ for s in "$w/lxc/105-odoo/snapshot" "$w/host/snapshot"; do
     [[ -z "$FAKE_CHKROOTKIT" ]] || printf '%s\n' "$FAKE_CHKROOTKIT" > "$s/chkrootkit.txt"
     [[ -z "$FAKE_CRON" ]] || echo "$FAKE_CRON" > "$s/crontabs.txt"
 done
+mkdir -p "$w/lxc/105-odoo"; printf 'date received\n---\n%s 5\n' "$d" > "$w/lxc/105-odoo/attack-advise-$d.md"     # 1.21: a report in the archive, for the CSV table
 [[ -z "$FAKE_REPORT" ]] || { mkdir -p "$w/lxc/105-odoo/var/log/web-monitor"; cp "$FAKE_REPORT" "$w/lxc/105-odoo/var/log/web-monitor/run.log"; }
 ( cd "$dest" && tar -cJf "collect-all-advise.$h.$d.tar.xz" 20261222-125123 )
 tar -C "$w/host" -cJf "$v/collect-all-advise.$h.$d.logs.tar.xz" snapshot
@@ -51,6 +52,7 @@ class CollectDailyToSend(EnvTest):
         self.write("pve/firewall/cluster.fw", "[OPTIONS]\nenable: 1\n")
         self.write("pve/qemu-server/430.conf", "name: bbb\ncipassword: s3cret-value\nnet0: virtio=AA,bridge=vmbr0\n")
         os.makedirs(self.path("tools"))
+        os.symlink(script_path("apps"), self.path("tools/apps"))     # 1.21: the CSV tables come from apps/_csv_collecte.py
         self.env.update(COLLECT_DAILY_COLLECTOR=self.write("collector.sh", COLLECTOR), COLLECT_DAILY_TOOLS=self.path("tools"), COLLECT_DAILY_AUDIT_REPORTS=self.path("audit"),
                         PVE_TOOLS_PVE_DIR=self.path("pve"), NGINX_TOOLS_VAR_ROOT=self.path("var"), NGINX_TOOLS_SYSTEMD_DIR=self.path("systemd"),
                         NGINX_TOOLS_ETC_DEFAULT=self.path("etc"), HOME=self.d, FAKE_LOG=self.path("log"), FAKE_ACCOUNTS="", FAKE_PORTS="", FAKE_NO_VM="", FAKE_PROGRAMS="", FAKE_CRON="", FAKE_JOURNAL="", FAKE_REPORT="", FAKE_DOCKER="", FAKE_CHKROOTKIT="", SUDO_USER="",
