@@ -6,6 +6,7 @@ and the rule "a non-LTS release while a newer LTS release is published"."""
 ENVIRONNEMENT = "commun"   # program for the Proxmox host: tested everywhere
 import importlib.util
 import unittest
+import unittest.mock
 
 from helpers import EnvTest, script_path
 
@@ -58,6 +59,46 @@ class UbuntuLts(EnvTest):
         self.assertTrue(audit.newer_lts_known("25.10", lts))     # 26.04 is newer: points removed
         self.assertFalse(audit.newer_lts_known("26.10", lts))    # 26.04 is older: no point removed
         self.assertFalse(audit.newer_lts_known("26.10", set()))  # meta-release unreadable: no point removed
+
+class Response:
+    """Answer of urlopen: a context manager with the meta-release text."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return META.encode("utf-8")
+
+
+class MetaReleaseRetry(EnvTest):
+    def setUp(self):
+        audit.UBUNTU_LTS_CACHE.clear()
+
+    def tearDown(self):
+        audit.UBUNTU_LTS_CACHE.clear()
+
+    def test_three_failures_then_empty_list(self):
+        with unittest.mock.patch.object(audit.urllib.request, "urlopen", side_effect=OSError("down")) as opened, \
+                unittest.mock.patch.object(audit.time, "sleep") as sleep:
+            self.assertEqual(audit.ubuntu_lts_releases(), set())
+        self.assertEqual(opened.call_count, 3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 5])
+
+    def test_failure_then_success_on_second_attempt(self):
+        with unittest.mock.patch.object(audit.urllib.request, "urlopen", side_effect=[OSError("down"), Response()]) as opened, \
+                unittest.mock.patch.object(audit.time, "sleep") as sleep:
+            self.assertEqual(audit.ubuntu_lts_releases(), {(24, 4), (26, 4)})
+        self.assertEqual(opened.call_count, 2)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [5])
+
+    def test_read_once_per_run(self):
+        with unittest.mock.patch.object(audit.urllib.request, "urlopen", side_effect=[Response()]) as opened:
+            audit.ubuntu_lts_releases()
+            audit.ubuntu_lts_releases()
+        self.assertEqual(opened.call_count, 1)
 
 
 if __name__ == "__main__":

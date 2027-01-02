@@ -84,7 +84,7 @@ import urllib.request
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]          # "pve-security-audit": configuration file name, without version
-__version__ = "1.70.20270102.140800"
+__version__ = "1.71.20270102.141230"
 CHANGELOG_FILE = os.path.join(SCRIPT_DIR, "CHANGELOG.md")
 
 DEBIAN_TRACKER_URL = "https://security-tracker.debian.org/tracker/data/json"
@@ -236,13 +236,19 @@ def parse_meta_release_lts(text):
 
 
 def ubuntu_lts_releases():
-    """1.70: LTS releases known from the Ubuntu meta-release file; read once per run, empty when it cannot be read."""
+    """1.70/1.71: LTS releases known from the Ubuntu meta-release file; read once per run (3 attempts, 5 s apart), empty when unreadable."""
     if not UBUNTU_LTS_CACHE:
-        try:
-            with urllib.request.urlopen(UBUNTU_RELEASES_URL, timeout=30) as response:
-                UBUNTU_LTS_CACHE.append(parse_meta_release_lts(response.read().decode("utf-8", "replace")))
-        except (OSError, ValueError):
-            UBUNTU_LTS_CACHE.append(set())
+        text = ""
+        for attempt in range(UBUNTU_RELEASES_ATTEMPTS):
+            if attempt:
+                time.sleep(UBUNTU_RELEASES_DELAY)
+            try:
+                with urllib.request.urlopen(UBUNTU_RELEASES_URL, timeout=30) as response:
+                    text = response.read().decode("utf-8", "replace")
+                break
+            except (OSError, ValueError):
+                continue
+        UBUNTU_LTS_CACHE.append(parse_meta_release_lts(text))
     return UBUNTU_LTS_CACHE[0]
 
 
@@ -286,6 +292,8 @@ UBUNTU_PRO_PROBE = ('if command -v pro >/dev/null 2>&1; then pro status --format
                     'else echo NO_PRO_CLIENT; fi; true')
 UBUNTU_VERSION_RE = re.compile(r"^(\d{2})\.(\d{2})$")
 UBUNTU_LTS_CACHE = []                        # 1.70: read once per run by ubuntu_lts_releases()
+UBUNTU_RELEASES_ATTEMPTS = 3                 # 1.71: the file is read 3 times at most ...
+UBUNTU_RELEASES_DELAY = 5                    # 1.71: ... with 5 seconds between two attempts
 
 
 def parse_agent_config(text):

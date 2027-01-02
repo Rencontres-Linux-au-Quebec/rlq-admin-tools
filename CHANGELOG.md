@@ -1175,6 +1175,16 @@ Earlier history was archived outside this repository when this file was created.
 
 ## pve-security-audit.py
 
+### 1.71.20270102.141230 - Meta-release file read 3 times, 5 seconds apart
+
+- Title: Meta-release file read 3 times, 5 seconds apart.
+- Reason for the request: request of 2027-01-02: the program must try to read https://changelogs.ubuntu.com/meta-release-lts, three times, with a delay of 5 seconds.
+- Changes: ubuntu_lts_releases(), constants UBUNTU_RELEASES_ATTEMPTS (3) and UBUNTU_RELEASES_DELAY (5). Same file, same cache (read once per run). No new option nor key.
+- Bugs fixed: none.
+- Safeguards and edge cases: when the three attempts fail, the LTS list is empty and no point is removed for a non-LTS release; the sleep happens only between two attempts.
+- Checks performed: unit tests of test_ubuntu_pro.py (three failures: three attempts, two sleeps of 5 s; failure then success: one sleep).
+- Action required: none.
+
 ### 1.70.20270102.140800 - Ubuntu Pro and newer LTS release in the security score
 
 - Title: Ubuntu Pro and newer LTS release in the security score.
