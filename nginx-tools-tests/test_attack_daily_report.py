@@ -1159,13 +1159,25 @@ class MinuterieQuotidienne(Base):
         return 0, ""
 
     def test_activation_ecrit_les_deux_unites_a_2359(self):
-        ok, _message = PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        with unittest.mock.patch.object(PROG, "odoo_present", return_value=True):
+            ok, _message = PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
         self.assertTrue(ok)
         timer = open(os.path.join(self.systemd, "attack-daily-report-daily.timer"), encoding="utf-8").read()
         service = open(os.path.join(self.systemd, "attack-daily-report-daily.service"), encoding="utf-8").read()
         self.assertIn("OnCalendar=*-*-* 23:59:00", timer)
-        self.assertIn("ExecStart=/opt/outils/attack-daily-report.py --format html --html-odoo", service)
+        self.assertIn("ExecStart=/opt/outils/attack-daily-report.py --format text --html-odoo", service)
         self.assertIn(("enable", "--now", "attack-daily-report-daily.timer"), self.appels)
+
+    def test_sans_odoo_pas_d_option_odoo_et_sortie_au_journal(self):
+        """0.36: a server without Odoo (yunohost, BBB): no --html-odoo, and the output goes to the journal."""
+        with unittest.mock.patch.object(PROG, "odoo_present", return_value=False):
+            ok, _message = PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)
+        self.assertTrue(ok)
+        service = open(os.path.join(self.systemd, "attack-daily-report-daily.service"), encoding="utf-8").read()
+        self.assertIn("ExecStart=/opt/outils/attack-daily-report.py --format text\n", service)
+        self.assertNotIn("--html-odoo", service)
+        self.assertIn("StandardOutput=journal", service)
+        self.assertNotIn("null", service)
 
     def test_desactivation_supprime_les_unites(self):
         PROG.daily_timer(True, "/opt/outils/attack-daily-report.py", runner=self.faux)

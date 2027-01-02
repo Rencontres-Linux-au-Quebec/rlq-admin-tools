@@ -67,6 +67,32 @@ class Units(unittest.TestCase):
         self.assertEqual(self.m.stale(self.d), [])
         self.assertEqual(self.m.install_command("web-monitor", self.d), "web-monitor.py --install-timer --interval-hours 6")
 
+    def test_daily_report_logs_in_the_journal(self):
+        """0.36: the errors of the daily report reach the journal: no unit discards its output, without Odoo there is no --html-odoo."""
+        attack = load("_attack_units_journal", "attack-daily-report.py")
+        program = "/opt/rlq-admin-tools/attack-daily-report.py"
+        service, _timer = attack.daily_units(program)
+        self.assertIn("StandardOutput=journal", service)
+        self.assertIn("StandardError=journal", service)
+        self.assertNotIn("null", service)
+        self.assertIn(f"ExecStart={program} --format text\n", service)
+        self.assertNotIn("--html-odoo", service)
+        with_odoo, _timer = attack.daily_units(program, True)
+        self.assertIn(f"ExecStart={program} --format text --html-odoo\n", with_odoo)
+
+    def test_old_daily_unit_is_written_again_without_odoo(self):
+        """A unit of 0.35 (output discarded, --html-odoo) on a server without Odoo: to write again, and the option is not expected."""
+        old = ("[Service]\nType=oneshot\nNice=10\n"
+               "ExecStart=/opt/rlq-admin-tools/attack-daily-report.py --format html --html-odoo\nStandardOutput=null\n")
+        self.write("attack-daily-report-daily.service", old)
+        self.write("attack-daily-report-daily.timer", "[Timer]\nOnCalendar=*-*-* 23:59:00\nPersistent=true\n[Install]\nWantedBy=timers.target\n")
+        found = self.m.differences("attack-daily-report-daily", self.d, odoo=False)
+        self.assertIn("-StandardOutput=null", found)
+        self.assertIn("-option --html-odoo", found)
+        self.assertIn("+StandardOutput=journal", found)
+        self.assertNotIn("+--html-odoo", found)
+        self.assertEqual(self.m.install_command("attack-daily-report-daily", self.d), "attack-daily-report.py --enable-daily")
+
     def test_every_service_of_the_programs_is_in_the_table(self):
         """A program that writes a systemd unit is in UNITS, or here with its reason."""
         elsewhere = {"system-hardening.sh": "compares its own units (--check), and UPD-SYS after each new version", "apps/_pve.py": "called by the pve-*.py programs",
