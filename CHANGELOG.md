@@ -15548,6 +15548,16 @@ Action required from the user: none. The next .tar contains csv/.
 
 ## nginx-log-audit.sh
 
+### 2.217.20270101.200711 - Investigation shows the server name and reads every access log in the verification command
+
+- Title: Investigation shows the server name and reads every access log in the verification command.
+- Reason: Martial asked that each investigation say on which server it ran. On bbb3-30 the "Pour vérifier soi-même" command only read bigbluebutton.access.log, while the investigation itself reads access.log as well, so the command could miss requests (same gap as the 24 December false negative).
+- Details: `--investigate` header now names the host (`hostname -s`). The verification command reads `/var/log/nginx/*access.log*` (active and rotated, gz included), like the investigation. Files touched: nginx-log-audit.sh only.
+- Bugs fixed: symptom: verification command on bbb3-30 shows fewer requests than the investigation. Diagnosis: the command used the source file of the first match only. Fix: all access logs.
+- Guards and edge cases: no change to scoring, bans, thresholds or the gate. Host name falls back to "inconnu" if hostname is unavailable.
+- Checks: bash -n OK; run-all.sh by testeur (see PR).
+- User action required: none. The ISP ban duration (BAN_DAYS_ISP, 90 days) is unchanged and remains a decision for Martial.
+
 ### 2.216.20261231.091544 - Slow robots counted, and requests to the catch-all sensor shown by --investigate
 
 - Title: Slow robots counted, and requests to the catch-all sensor shown by --investigate.
