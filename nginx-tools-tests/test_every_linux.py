@@ -18,7 +18,7 @@ from unittest import mock
 
 from helpers import script_path
 
-PROGRAMS = ("admin-menu.sh", "attack-daily-report.py", "glances-events.py", "linux-scores.py", "nginx-hardening.sh", "nginx-link-page.sh", "nginx-log-audit.sh",
+PROGRAMS = ("admin-menu.sh", "attack-daily-report.py", "glances-events.py", "honeypot-sensor.py", "linux-scores.py", "nginx-hardening.sh", "nginx-link-page.sh", "nginx-log-audit.sh",
             "pve-config-sync.py", "rlq.sh", "sqli-investigate.py", "sync-crowdsec-blocklist.sh", "system-hardening.sh", "web-monitor.py", "zip-versions.py")
 SYSTEMS = (("fedora", 'ID=fedora\nVERSION_ID=44\n', "dnf"), ("rocky", 'ID="rocky"\nID_LIKE="rhel centos fedora"\nVERSION_ID="10.1"\n', "dnf"),
            ("opensuse", 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nVERSION_ID="20261201"\n', "zypper"), ("arch", "ID=arch\n", "pacman"))

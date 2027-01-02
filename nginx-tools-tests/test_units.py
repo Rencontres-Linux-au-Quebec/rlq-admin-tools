@@ -46,6 +46,7 @@ class Units(unittest.TestCase):
         program = "/opt/rlq-admin-tools/"
         self.write("app-log-live.service", load("_live_units", "app-log-live.py").service_unit_text())
         self.write("glances-events.service", load("_glances_units", "glances-events.py").unit_text())
+        self.write("honeypot-sensor.service", load("_honeypot_units", "honeypot-sensor.py").unit_text())
         self.write(WARMUP + ".service", load("_warmup_units", "odoo-warmup.py").systemd_content("odoo.service", program + "odoo-warmup.py", 60))
         attack = load("_attack_units", "attack-daily-report.py")
         for name, texts in (("daily", attack.daily_units), ("hourly", attack.hourly_units)):

@@ -23,11 +23,11 @@ import re
 import shlex
 import sys
 
-__version__ = "1.2.20270102.130802"
+__version__ = "1.3.20270102.135058"
 
 FOLDER = os.environ.get("NGINX_TOOLS_UNITS_DIR", "/etc/systemd/system")      # the variable: tests only
 VOLATILE = {"Description", "Documentation", "ExecStart", "ExecStartPre", "ExecStop", "OnCalendar", "EnvironmentFile"}
-CARRIED = ("-c", "--config", "--dest", "--send-user", "--service", "--wait", "--wait-sec")      # options with a value of this server, given again to the program
+CARRIED = ("-c", "--config", "--dest", "--listen", "--ports", "--send-user", "--service", "--wait", "--wait-sec")      # options with a value of this server, given again to the program
 SAFE = re.compile(r"[\w@%+=:,./-]+\Z")
 NETWORK = ("Wants=network-online.target", "After=network-online.target")
 ONESHOT = ("Type=oneshot", "Nice=10", "IOSchedulingClass=idle")
@@ -52,6 +52,16 @@ UNITS = {
                        ("After=local-fs.target", "Restart=always", "RestartSec=60", "Nice=10", "IOSchedulingClass=idle", "StateDirectory=glances-events",
                         "StateDirectoryMode=0750", "MemoryMax=512M", "NoNewPrivileges=yes", "PrivateTmp=yes", "ProtectHome=read-only", "ProtectSystem=strict",
                         "WantedBy=multi-user.target"), None, ()),
+    "honeypot-sensor": ("honeypot-sensor.py", "--install-service", ("--record",),
+                        ("Wants=network-online.target", "After=network-online.target", "Restart=always", "RestartSec=30",
+                         "DynamicUser=yes", "StateDirectory=honeypot-sensor", "StateDirectoryMode=0750", "UMask=0027",
+                         "SyslogIdentifier=honeypot-sensor", "AmbientCapabilities=CAP_NET_BIND_SERVICE", "CapabilityBoundingSet=CAP_NET_BIND_SERVICE", "NoNewPrivileges=yes",
+                         "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "PrivateDevices=yes",
+                         "ProtectClock=yes", "ProtectControlGroups=yes", "ProtectHostname=yes", "ProtectKernelLogs=yes",
+                         "ProtectKernelModules=yes", "ProtectKernelTunables=yes", "ProtectProc=invisible", "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX",
+                         "RestrictNamespaces=yes", "RestrictRealtime=yes", "RestrictSUIDSGID=yes", "LockPersonality=yes",
+                         "MemoryDenyWriteExecute=yes", "SystemCallArchitectures=native", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM",
+                         "MemoryMax=256M", "TasksMax=32", "LimitNOFILE=2048", "WantedBy=multi-user.target"), None, ()),
     "host-perf-audit-health": ("host-perf-audit.py", "--install-timer", ("--health", "--inside", "--notify"), ONESHOT + ("SuccessExitStatus=1 2",), DELAYED, ()),
     "odoo-backup": ("odoo-backup.sh", "--install-timer", (), ONESHOT + ("After=postgresql.service",), TIMER + ("RandomizedDelaySec=10min",), ()),
     "odoo-wait-low-activity": ("odoo-update-module.sh", "--install-service", ("--service", "--check-activity", "--wait-sec", "--yes"),
