@@ -328,7 +328,8 @@ class PremiereInstallation(unittest.TestCase):
     def depot(self):
         """The repository of the test becomes a git clone; origin.git, beside it, stands for GitHub."""
         shutil.copy(RLQ, os.path.join(self.repo, "rlq.sh"))
-        self.env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org", GIT_CONFIG_GLOBAL="/dev/null")
+        self.env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org", GIT_CONFIG_GLOBAL="/dev/null",
+                        TZ="America/Toronto", GIT_COMMITTER_DATE="2027-01-02T02:36:32Z")               # shown in local time: 21:36:32 the day before
         for commande in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "x"], ["clone", "-q", "--bare", ".", "../origin.git"],
                          ["remote", "add", "origin", os.path.join(self.d, "origin.git")]):
             self.git(*commande)
@@ -339,6 +340,7 @@ class PremiereInstallation(unittest.TestCase):
         self.git("clone", "-q", os.path.join(self.d, "origin.git"), other)
         with open(os.path.join(other, "completions", "bash", "rlq.sh"), "a", encoding="utf-8") as f:
             f.write("# new version\n")
+        self.env["GIT_COMMITTER_DATE"] = "2027-01-02T17:47:12Z"
         self.git("-C", other, "commit", "-q", "-a", "-m", "new version")
         self.git("-C", other, "push", "-q", "origin", "main")
 
@@ -346,11 +348,11 @@ class PremiereInstallation(unittest.TestCase):
         self.serveur("etc/pve")
         self.assertRegex(self.sans_terminal("--check")[1], r"\[\?\] +1\. .*n'est pas un dépôt git")
         self.depot()
-        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\. Programmes de la suite à jour")
+        self.assertRegex(self.sans_terminal("--check")[1], r"\[OK\] +1\. Programmes de la suite à jour \(GitHub\) : \w{7} \(2027-01-01 21:36:32\)\n")
         self.publier()
         avant = self.git("rev-parse", "HEAD")
         out = self.sans_terminal("--check")[1]
-        self.assertRegex(out, r"\[ATTN\] +1\. Programmes de la suite.*\n +ici : \w{7} ; sur GitHub : \w{7}\n +sudo .*/rlq\.sh --fetch\n")
+        self.assertRegex(out, r"\[ATTN\] +1\. Programmes de la suite.*\n +ici : \w{7} \(2027-01-01 21:36:32\) ; sur GitHub : \w{7} \(2027-01-02 12:47:12\)\n +sudo .*/rlq\.sh --fetch\n")
         self.assertEqual((self.git("rev-parse", "HEAD"), self.git("for-each-ref", "refs/remotes")), (avant, ""), "--check downloads nothing")
         with open(os.path.join(self.repo, "nginx-hardening.sh"), "a", encoding="utf-8") as f:
             f.write("# local\n")
